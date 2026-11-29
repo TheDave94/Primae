@@ -146,7 +146,7 @@ nonisolated struct LoopSeamRegressionTests {
         let flatEnd = Int(a.marks[r.attackFirstMark].rounded(.down)) - a.onset - 2
         let attackFrames = min(morphStart - a.onset - 2, flatEnd)
         #expect(morphStart - a.onset - 2 > 16)
-        #expect(attackFrames >= 0, "\(name): the flat grain ends before the onset (\(attackFrames))")
+        #expect(attackFrames >= 0, "\(name): the flat grain ends before the onset (\(attackFrames))") // unwired-guard-ok: attackFrames is a min of two frame-index differences and goes negative when the first PSOLA mark's grain starts before onset + 2
         // r33 (item 11): the marks move onto the waveform extremum (I's first PSOLA mark 2526.5 -> 2533.6), and the first
         // PSOLA'd grain's window now reaches into the last samples of the flat grain, where its weight is tiny (MEASURED, I:
         // first difference 62 samples before the end, at most 4.4e-6, about -107 dBFS; A, L, M bit for bit). So: bit for bit
