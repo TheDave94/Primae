@@ -557,14 +557,17 @@ struct StubLetterRecognizer: LetterRecognizerProtocol {
         // Inputs ignored — the stub returns its pre-configured result.
         _ = historicalFormScores
         _ = strokeStartIndices
-        // Truthfulness check (DEBUG only): asserting on an inconsistent
+        // Truthfulness check (DEBUG only): trapping on an inconsistent
         // stub setup keeps tests honest. Stripped from production so
-        // the stub stays zero-cost.
+        // the stub stays zero-cost. `precondition`, not `assert`: the
+        // package compiles at -O in Debug-Study (INTEG-R33), where
+        // `assert` compiles out; inside `#if DEBUG` it never reaches a
+        // Release-Study binary.
         #if DEBUG
         if let result, let expected = expectedLetter {
             let actuallyCorrect =
                 LetterMatch.matches(predicted: result.predictedLetter, expected: expected)
-            assert(
+            precondition(
                 result.isCorrect == actuallyCorrect,
                 "StubLetterRecognizer: result.isCorrect (\(result.isCorrect)) " +
                 "contradicts predicted='\(result.predictedLetter)' vs " +

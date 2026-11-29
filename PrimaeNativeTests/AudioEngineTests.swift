@@ -37,7 +37,9 @@ final class AudioEngineTests: XCTestCase {
         continueAfterFailure = false
         // Guard: skip on headless CI — AVAudioEngine crashes AudioConverterService in simulator
         #if targetEnvironment(simulator)
-        throw XCTSkip("AudioEngine tests require real hardware — skipped in simulator")
+        // XCTSkipIf, not a bare throw: code after an unconditional throw is a
+        // "will never be executed" warning in every simulator build.
+        try XCTSkipIf(true, "AudioEngine tests require real hardware — skipped in simulator")
         #else
         guard AVAudioSession.sharedInstance().isOtherAudioPlaying || !AVAudioSession.sharedInstance().currentRoute.outputs.isEmpty else {
             throw XCTSkip("AVAudioSession has no viable route on this runner")

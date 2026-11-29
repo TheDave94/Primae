@@ -59,13 +59,15 @@ struct StrokeMappingCacheTests {
         let src = Self.strokes()
         let direct = StrokeMapping.map(src, into: Self.rect)
 
-        // Golden literals: minX + x*w, minY + y*h; radius * sqrt(w*h).
+        // Golden literals: minX + x*w, minY + y*h; radius * h (the tracker's
+        // r16 height rule, R-014 follow-up: sqrt(w*h) would give 0.0283).
         let cps = try #require(direct.strokes.first?.checkpoints)
         #expect(cps.count == 3)
         #expect(abs(cps[0].x - 0.2) < 1e-12 && abs(cps[0].y - 0.3) < 1e-12)
         #expect(abs(cps[1].x - 0.4) < 1e-12 && abs(cps[1].y - 0.4) < 1e-12)
         #expect(abs(cps[2].x - 0.6) < 1e-12 && abs(cps[2].y - 0.5) < 1e-12)
-        #expect(abs(direct.checkpointRadius - 0.1 * (0.4 * 0.2).squareRoot()) < 1e-12)
+        #expect(abs(direct.checkpointRadius - 0.1 * 0.2) < 1e-12)
+        #expect(direct == StrokeTracker.cellDefinition(from: src, glyphRect: Self.rect))
         #expect(direct.letter == "T" && direct.strokes.map(\.id) == [1, 2])
 
         let cache = StrokeMappingCache()

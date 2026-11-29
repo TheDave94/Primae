@@ -69,6 +69,19 @@ let package = Package(
                 // takes with it (the casual Debug/Release configuration
                 // can no longer link at all) and scripts/build_study.sh's
                 // header for the mechanics.
+                // -O in Debug-Study too (INTEG-R33, 2026-11-28). Xcode maps
+                // the Debug-Study configuration to SwiftPM's `.debug`, which
+                // compiles this package at -Onone; Xcode's
+                // SWIFT_OPTIMIZATION_LEVEL does not reach a package target.
+                // At -Onone the nonisolated TDPSOLA2 render suites saturated
+                // the cooperative pool and starved the main actor: the
+                // on-device Swift Testing half took ~40 min, against ~1.6 min
+                // at -O (CLAUDE.md, Test Infrastructure; DECISIONS.md
+                // "Debug-Study at -O"). The last optimisation flag wins in
+                // swift-frontend, so this overrides Xcode's -Onone. DEBUG
+                // stays defined (#if DEBUG surfaces compile in); assert()
+                // compiles out, and there is no assert() left in this target.
+                .unsafeFlags(["-O"], .when(configuration: .debug)),
                 .define("STUDY_BUILD"),
             ]
         ),
@@ -101,6 +114,9 @@ let package = Package(
                 // .github/workflows/ios-build.yml) would fail to resolve it,
                 // and a test with its own `#if STUDY_BUILD` branch would take
                 // the wrong one relative to the production code it's testing.
+                // -O in Debug-Study, matching the PrimaeNative target above
+                // and the Xcode project's PrimaeNativeTests target.
+                .unsafeFlags(["-O"], .when(configuration: .debug)),
                 .define("STUDY_BUILD"),
             ]
         )

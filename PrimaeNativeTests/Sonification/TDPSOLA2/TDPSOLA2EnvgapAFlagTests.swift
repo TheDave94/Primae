@@ -3,8 +3,8 @@
 //
 // Items 13 (`seamAlignLag`, with `seamAlignSlope` / `seamAlignFade`) and 14 (`seamCrossfadeSeconds`) change how SEAM2
 // prepares a voiced phoneme's loop (`TDPSOLALoopSeam.Blend`). They are OFF in every shipped option set, and OFF they
-// leave the prepared loop, and so every render, bit for bit as r31 shipped it: production's render hashes stay pinned
-// to the pre-ENVGAP sources (612128f2, `TDPSOLA2EnvgapFlagTests.productionHashes`) with the items spelled out OFF and
+// leave the prepared loop, and so every render, bit for bit as r31 shipped it: `.r32`'s render hashes (production's set
+// through r32) stay pinned to the pre-ENVGAP sources (612128f2, `TDPSOLA2EnvgapFlagTests.r32Hashes`) with the items spelled out OFF and
 // with only their parameters (inert while the item is off) set. Each item ON changes A's prepared loop, so the
 // identity is not vacuous. The same comparison runs offline in `scripts/envgap_harness/HashMode.swift`.
 
@@ -27,24 +27,24 @@ nonisolated struct TDPSOLA2EnvgapAFlagTests {
 
     @Test("every shipped option set leaves items 13 and 14 OFF, so SEAM2 runs as shipped")
     func shippedSetsAreOff() {
-        for o in [TDPSOLA2Options.default, .production, .r27] {
+        for o in [TDPSOLA2Options.default, .r32, .production, .r27] {
             #expect(o.seamAlignLag == 0)
             #expect(o.seamCrossfadeSeconds == 0)
             #expect(o.seamBlend == TDPSOLALoopSeam.Blend.shipped)
         }
     }
 
-    @Test("production with items 13 and 14 spelled OFF (and their inert parameters set) hashes as r31 (612128f2)",
+    @Test("r32 with items 13 and 14 spelled OFF (and their inert parameters set) hashes as r31 (612128f2)",
           arguments: names)
-    func offIsPinnedProduction(name: String) throws {
+    func offIsPinnedR32(name: String) throws {
         let s = try StudySources.load(name)
-        var off = TDPSOLA2Options.production
+        var off = TDPSOLA2Options.r32
         off.seamAlignLag = 0; off.seamCrossfadeSeconds = 0
         off.seamAlignSlope = 0.008; off.seamAlignFade = 0.1   // read only when item 13 is on
         #expect(off.seamBlend == TDPSOLALoopSeam.Blend.shipped)
         for (k, d) in TDPSOLA2EnvgapFlagTests.hashDrives.enumerated() {
             let h = TDPSOLA2EnvgapFlagTests.steadyHash(Self.make(s, off), rate: d.rate, cents: d.cents)
-            #expect(h == TDPSOLA2EnvgapFlagTests.productionHashes[name]?[k],
+            #expect(h == TDPSOLA2EnvgapFlagTests.r32Hashes[name]?[k],
                     "\(name) rate \(d.rate) cents \(d.cents): \(String(h, radix: 16))")
         }
     }

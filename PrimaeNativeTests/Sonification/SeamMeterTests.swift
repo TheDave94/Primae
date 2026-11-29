@@ -113,6 +113,11 @@ nonisolated struct LoopSeamRegressionTests {
         #expect(mean <= 1.8, "\(name) r\(rate): wrap pulse \(mean)x over \(ratios.count) wraps")
     }
 
+    /// `attackStillPlaysOnce`: the flat grain's last samples, where the first PSOLA'd grain's window may begin (r33, item 11),
+    /// and how far they may differ from the TDQ attack there (1e-5, -100 dBFS).
+    static let attackTail = 96
+    static let attackTailTolerance: Float = 1e-5
+
     @Test("the attack plays once, from silence, its pre-voicing transient as recorded; the loop never re-enters it", arguments: StudySources.voicedNames)
     func attackStillPlaysOnce(name: String) throws {
         let src = try StudySources.load(name)
@@ -142,7 +147,14 @@ nonisolated struct LoopSeamRegressionTests {
         let attackFrames = min(morphStart - a.onset - 2, flatEnd)
         #expect(morphStart - a.onset - 2 > 16)
         #expect(attackFrames >= 0, "\(name): the flat grain ends before the onset (\(attackFrames))")
-        #expect(Array(out.samples[0..<max(0, attackFrames)]) == Array(refOut[0..<max(0, attackFrames)]), "\(name): the attack's flat grain differs from the TDQ attack")
+        // r33 (item 11): the marks move onto the waveform extremum (I's first PSOLA mark 2526.5 -> 2533.6), and the first
+        // PSOLA'd grain's window now reaches into the last samples of the flat grain, where its weight is tiny (MEASURED, I:
+        // first difference 62 samples before the end, at most 4.4e-6, about -107 dBFS; A, L, M bit for bit). So: bit for bit
+        // up to `Self.attackTail` samples before the flat grain's end, within `Self.attackTailTolerance` in that tail.
+        let exact = max(0, attackFrames - Self.attackTail)
+        #expect(Array(out.samples[0..<exact]) == Array(refOut[0..<exact]), "\(name): the attack's flat grain differs from the TDQ attack")
+        let tailDiff = (exact..<max(exact, attackFrames)).map { abs(out.samples[$0] - refOut[$0]) }.max() ?? 0
+        #expect(tailDiff <= Self.attackTailTolerance, "\(name): the flat grain's last \(Self.attackTail) samples differ from the TDQ attack by \(tailDiff)")
         #expect(abs(out.samples[0]) < 0.05, "the onset starts from silence (the gate ramps in from 0)")
     }
 }

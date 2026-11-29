@@ -15,22 +15,15 @@ import SwiftUI
 enum StrokeMapping {
 
     /// JSON strokes are bbox-relative (0..1 of the glyph's bounding box).
-    /// Map them through the glyph rect into cell-fraction coordinates, and
-    /// scale the checkpoint radius by the rect's geometric-mean side.
+    /// Map them through the glyph rect into cell-fraction coordinates.
+    ///
+    /// One rule with the tracker: this IS `StrokeTracker.cellDefinition`,
+    /// so the radius scales by the glyph's height only (protocol r16, audit
+    /// B-2). It used to scale by `sqrt(width * height)` here while the
+    /// tracker used the height, two formulas for one mapping (audit R-014
+    /// follow-up, 2026-11-25).
     static func map(_ source: LetterStrokes, into gr: CGRect) -> LetterStrokes {
-        let mapped = source.strokes.map { def in
-            StrokeDefinition(
-                id: def.id,
-                checkpoints: def.checkpoints.map { cp in
-                    Checkpoint(x: gr.minX + cp.x * gr.width,
-                               y: gr.minY + cp.y * gr.height)
-                }
-            )
-        }
-        return LetterStrokes(letter: source.letter,
-                             checkpointRadius: source.checkpointRadius
-                                 * (gr.width * gr.height).squareRoot(),
-                             strokes: mapped)
+        StrokeTracker.cellDefinition(from: source, glyphRect: gr)
     }
 
     /// Catmull-Rom-to-Bezier smoothing. Replaces a polyline through the

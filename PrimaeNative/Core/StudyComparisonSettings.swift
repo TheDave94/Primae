@@ -365,9 +365,12 @@ enum StudyComparisonSettings {
     /// coordinates the running app compares in: they are the stroke JSON's
     /// glyph-bbox values. The shipped app remaps each checkpoint through the
     /// glyph rect — anisotropically, `x` by the rect's width and `y` by its
-    /// height — and scales `checkpointRadius` by `sqrt(width × height)`
-    /// instead (`TracingViewModel.swift:3007-3012`), so the effective ratio
-    /// is glyph-dependent rather than the flat 3.6×..15.2× above. Not
+    /// height — and scales `checkpointRadius` by the rect's height only
+    /// (`StrokeTracker.cellDefinition`, protocol r16, audit B-2; one rule
+    /// with `StrokeMapping.map` since R-014), so a gap's `x` part scales
+    /// by the width while the radius scales by the height, and the
+    /// effective ratio is glyph-dependent rather than the flat
+    /// 3.6×..15.2× above. Not
     /// reproduced here because `PrimaeLetterRenderer.normalizedGlyphRect`
     /// refuses to run under test (`guard !isRunningTests`). The conclusion
     /// is unaffected: the correction is an aspect ratio, not an order of

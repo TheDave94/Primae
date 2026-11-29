@@ -2,7 +2,7 @@
 // (must differ: the identity is not vacuous). Compiled only against the modified TDPSOLA2.
 @testable import PrimaeNative
 nonisolated enum EnvgapHash {
-    static func prod(_ f: (inout TDPSOLA2Options) -> Void) -> TDPSOLA2Options { var o = TDPSOLA2Options.production; f(&o); return o }
+    static func prod(_ f: (inout TDPSOLA2Options) -> Void) -> TDPSOLA2Options { var o = TDPSOLA2Options.r32; f(&o); return o }
     static let offVariants: [(String, TDPSOLA2Options)] = [
         ("production-flags-off", prod { $0.wideUpshiftWindow = false; $0.downshiftWindowScale = 1; $0.markPhaseShift = 0
                                         $0.extremumPhaseAlign = false; $0.extremumPhaseMinOffset = 0.025 }),

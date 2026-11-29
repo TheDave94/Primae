@@ -274,6 +274,24 @@ directory is named `Primae`" described the pre-#58 reference (a directory named
 `Primae` two levels up) and is history only. What to check on any new worktree: that the build
 resolves the worktree's own source, not the primary checkout's.
 
+**7. Debug-Study compiles the PrimaeNative package and the unit tests at
+`-O` (INTEG-R33, 2026-11-28).** At `-Onone` the nonisolated TDPSOLA2 render
+suites filled every cooperative-pool thread, so the main actor, and every
+`@MainActor` test queued on it, starved: on the iPad the Swift Testing half
+took 2419.9 s (2087 tests) and CI's "iOS Build & Test" on main was cancelled
+after 50+ min at `45dee907` and `d46e9e23`. SUITETIME measured the same build
+with the package at `-O`: XCTest 72 tests in 173.5 s, Swift Testing 2087 tests
+in 95.7 s, all green. Mechanism: `Package.swift` adds
+`.unsafeFlags(["-O"], .when(configuration: .debug))` to both package targets
+(Xcode's `SWIFT_OPTIMIZATION_LEVEL` does not reach a package target), and the
+Xcode project's `PrimaeNativeTests` target sets `SWIFT_OPTIMIZATION_LEVEL =
+-O` for Debug-Study. Xcode still passes `-Onone` to the package driver; the
+later `-O` wins, and `swiftc -###` shows the frontend gets `-O -D DEBUG`, so
+`#if DEBUG` surfaces still compile in. What `-O` takes away: `assert()` and
+`assertionFailure()` compile out. Use `precondition` inside `#if DEBUG`
+(never in code that reaches Release-Study) or a testable check instead. The
+host app target's few sources stay at `-Onone`.
+
 **5. A test must not mutate global state — Swift Testing runs suites in
 PARALLEL, and the failure shows up in someone else's test.** Measured the
 same day, by making the mistake: `LetterWeightFallbackTests` set
@@ -1131,7 +1149,7 @@ point: Xcode's own ⌘R now works too.
 | | `Debug-Study` | `Release-Study` |
 |---|---|---|
 | Purpose | simulator + CI | **the pilot artefact** |
-| Optimisation | `-Onone` | `-O` |
+| Optimisation | `-O` for the package and unit tests (host app shell `-Onone`; Test Infrastructure item 7) | `-O` |
 | `#if DEBUG` surfaces | compiled IN | compiled out |
 | `ENABLE_TESTABILITY` | YES | NO |
 

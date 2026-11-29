@@ -89,10 +89,11 @@ final class SonificationBakeoffBench: XCTestCase {
         }
 
         // Optional strict-pass assertion when requested (default off: bench records all PASS/FAIL rows honestly to gates.csv).
-        if mode.hasPrefix("pitch"), let r31 = gateSummary["r31"], env["PRIMAE_BAKEOFF_ASSERT_ZERO_FAILS"] == "1" {
-            let fails = r31["fail"] ?? 0
-            let passes = r31["pass"] ?? 0
-            XCTAssertEqual(fails, 0, "r31 pitch bench had \(fails) failing gate(s) out of \(passes + fails) at \(Int(sr)) Hz (\(seedCount) seeds)")
+        // r33: production (C3d-C5-M17), 491 / 0 offline at 48 and 44.1 kHz; the r31/r32 reference row ("r31") fails 7 / 6.
+        if mode.hasPrefix("pitch"), let r33 = gateSummary["r33"], env["PRIMAE_BAKEOFF_ASSERT_ZERO_FAILS"] == "1" {
+            let fails = r33["fail"] ?? 0
+            let passes = r33["pass"] ?? 0
+            XCTAssertEqual(fails, 0, "r33 pitch bench had \(fails) failing gate(s) out of \(passes + fails) at \(Int(sr)) Hz (\(seedCount) seeds)")
         }
     }
 

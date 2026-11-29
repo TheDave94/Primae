@@ -17,7 +17,8 @@ final class TDPSOLA2RealtimeTests: XCTestCase {
 
     static let sr = LiveSonificationKernel.referenceSampleRate
     static var variants: [(String, TDPSOLA2Options)] {
-        [("default", .default), ("gamma0.3", C1Make.with { $0.formantGamma = 0.3 }), ("production", .production)]
+        // r33: "production" is r32 + items 11, 15, 17; "r32" (the r31/r32 production set) is kept for the before/after.
+        [("default", .default), ("gamma0.3", C1Make.with { $0.formantGamma = 0.3 }), ("r32", .r32), ("production", .production)]
     }
 
     func testRenderAndSettersAllocateNothing() throws {

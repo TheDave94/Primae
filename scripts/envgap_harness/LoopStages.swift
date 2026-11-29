@@ -213,7 +213,7 @@ import Foundation
 
 /// ENVGAP-A option presets for the stages driver (harness only).
 func envgapAOptions(_ name: String) -> TDPSOLA2Options {
-    var o = TDPSOLA2Options.production
+    var o = TDPSOLA2Options.r32
     EnvgapACandidates.apply(name, to: &o)
     return o
 }

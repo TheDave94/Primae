@@ -56,7 +56,8 @@
 // PRODUCTION (protocol r31, lane PITCHWIN 2026-11-26): `LiveSonificationAudio.makeRenderer` builds every phoneme with
 // `TDPSOLA2Options.production` (items 1-5, item 7 at the steady F0, item 8; gamma 0) and the spatial carrier with
 // `.r27` (the r17-r28 TDPSOLA output, bit for bit). Chosen from the 2026-11-25 iPad bench (docs/DECISIONS.md,
-// "Phoneme pitch shift: TDPSOLA2 (protocol r31)").
+// "Phoneme pitch shift: TDPSOLA2 (protocol r31)"). From protocol r33 `.production` adds items 11, 15 and 17 (the
+// bench's C3d-C5-M17; docs/DECISIONS.md, "Phoneme renderer R33 (C3d-C5-M17)"); the r31/r32 set is `.r32`.
 //
 // Everything else (attack, loop seam, TDQ limiter, recorded onset, gate, smoothing, the carrier branch, the
 // real-time contract) is the shipped renderer's; see TDPSOLA.swift for those notes.
@@ -135,9 +136,10 @@ nonisolated struct TDPSOLA2Options: Sendable, Hashable {
     /// crossfade lasts this many seconds instead of the tuning's 0.4 s (`TDPSOLALoopSeam.Blend.crossfadeSeconds`).
     /// 0 leaves the prepared loop bit for bit.
     var seamCrossfadeSeconds: Double = 0
-    /// Item 15 (lane BENCHWIN2, 2026-11-28; candidate, OFF in every shipped option set): a voiced grain that repeats or
-    /// skips a period (item 4's non-natural grain) is spaced by the period of the donor mark item 4 draws for its noise,
-    /// instead of its own mark's period. Without it, a time-stretch (rate < 1) emits every analysis period twice in a
+    /// Item 15 (lane BENCHWIN2, 2026-11-28; ON in `.production` from r33): a voiced grain that repeats a period (item
+    /// 4's non-natural grain whose mark is not ahead of the previous grain's) is spaced by the period of the donor mark
+    /// item 4 draws for its noise, instead of its own mark's period. A grain that SKIPS a period (rate > 1) keeps its
+    /// own period (lane INTEG-R33: the donor's length there stranded hf pulses, A at rate 2.0: 5 `TDQPulseTests` ticks). Without it, a time-stretch (rate < 1) emits every analysis period twice in a
     /// row, so half of the consecutive period differences are zero and the output's local jitter is about half the
     /// source's (measured, Praat cc points on r31 L 0 c @0.5: |dT| alternates 1 ... 5 us / 17 ... 44 us; jitter ratio
     /// 0.56 ... 0.63). Needs item 4. Off leaves items 1-14 bit for bit.
@@ -155,6 +157,13 @@ nonisolated struct TDPSOLA2Options: Sendable, Hashable {
     var upshiftPowerCoherence: Double = -1
     /// Items 16-17: the smallest upshift (cents) they apply to.
     var upshiftMinCents: Double = 0
+    /// Item 17's ramp (lane R33B, 2026-11-28): above `upshiftMinCents` the coherence moves linearly from 1 (the
+    /// amplitude sum, i.e. item 17 off) to `upshiftPowerCoherence` across this many cents, so the level is continuous
+    /// in pitch: item 8's table interpolates between its 100 c grid points, and a hard switch between two of them
+    /// stepped the level ~0.8 dB at the switch (r33 draft, +450 c). At or below `upshiftMinCents` item 17 is off; from
+    /// `upshiftMinCents` + this width on it is `upshiftPowerCoherence` exactly. 0 (or not finite) is the hard switch at
+    /// `upshiftMinCents`, which leaves items 1-17 bit for bit. Item 16 is not ramped.
+    var upshiftRampCents: Double = 0
     /// The SEAM2 blend these options ask for (`.shipped` when items 13 and 14 are off).
     var seamBlend: TDPSOLALoopSeam.Blend {
         var b = TDPSOLALoopSeam.Blend.shipped
@@ -168,12 +177,30 @@ nonisolated struct TDPSOLA2Options: Sendable, Hashable {
     }
 
     static let `default` = TDPSOLA2Options()
-    /// The phoneme arm's renderer from protocol r31: the bake-off's "TDPSOLA2-sa" (items 1-5, the shifted attack at the
-    /// steady F0, gamma 0) plus item 8.
-    static let production: TDPSOLA2Options = {
+    /// The phoneme arm's renderer of protocols r31 and r32: the bake-off's "TDPSOLA2-sa" (items 1-5, the shifted attack
+    /// at the steady F0, gamma 0) plus item 8. Kept as the reference the R33 items are measured against (the pitch
+    /// bench's "r31" row, the flag tests' OFF identities, the pinned r31 render hashes).
+    static let r32: TDPSOLA2Options = {
         var o = TDPSOLA2Options()
         o.shiftedAttack = true
         o.levelCalibration = true
+        return o
+    }()
+    /// The phoneme arm's renderer from protocol r33: r32 plus the bench's C3d-C5-M17 (harness `M17-r0.25-u450`):
+    /// item 11 (marks phase-aligned to the waveform extremum, guard 0.025 T), item 15 (repeated-period donor) and
+    /// item 17 (upshift power normalisation, coherence 0.25). Offline pitch bench 491 / 0 rows at 48 and 44.1 kHz, every
+    /// row 8/8 seeds, against r32's 484 / 7 and 485 / 6 (docs/DECISIONS.md, "Phoneme renderer R33 (C3d-C5-M17)"). The
+    /// bench switched item 17 on hard at +450 c; production ramps it in from +400 to +500 c (lane R33B,
+    /// `upshiftRampCents`, `TDPSOLA2LevelContinuityTests`), which leaves every bench grid point (0, +-300, +-600 c) bit
+    /// for bit. The spatial carrier does not use this set (`.r27`).
+    static let production: TDPSOLA2Options = {
+        var o = TDPSOLA2Options.r32
+        o.extremumPhaseAlign = true
+        o.extremumPhaseMinOffset = 0.025
+        o.repeatedPeriodDonor = true
+        o.upshiftPowerCoherence = 0.25
+        o.upshiftMinCents = 400
+        o.upshiftRampCents = 100
         return o
     }()
     static let r27 = TDPSOLA2Options(unvoicedResample: false, voicedWindowCap: false, pulseDensityExponent: 0,
@@ -300,6 +327,9 @@ nonisolated final class TDPSOLA2: SonificationRenderer, @unchecked Sendable {
     private let optUpXf: Double
     private let optUpPn: Float
     private let optUpMinPf: Double
+    /// Item 17's ramp: its start (cents) and width (cents; 0 = the hard switch at optUpMinPf).
+    private let optUpMinCents: Double
+    private let optUpRampCents: Double
     private let optDensity: Double
     private let optGamma: Double
     private let optShiftAttack: Bool
@@ -439,7 +469,9 @@ nonisolated final class TDPSOLA2: SonificationRenderer, @unchecked Sendable {
         optUpXf = options.upshiftCrossfade.isFinite && isVoicedPhoneme ? min(1, max(0.05, options.upshiftCrossfade)) : 1
         optUpPn = options.upshiftPowerCoherence.isFinite && isVoicedPhoneme && options.upshiftPowerCoherence >= 0
             ? Float(min(1, options.upshiftPowerCoherence)) : -1
-        optUpMinPf = exp2(max(0, options.upshiftMinCents.isFinite ? options.upshiftMinCents : 0) / 1200)
+        optUpMinCents = max(0, options.upshiftMinCents.isFinite ? options.upshiftMinCents : 0)
+        optUpMinPf = exp2(optUpMinCents / 1200)
+        optUpRampCents = options.upshiftRampCents.isFinite ? max(0, options.upshiftRampCents) : 0
         optDensity = options.pulseDensityExponent
         // 0...1: beta <= 2 keeps every band-limited read of a bank slot inside its pad (TDPSOLA2HarmonicNoise.pad).
         optGamma = min(1, max(0, options.formantGamma.isFinite ? options.formantGamma : 0))
@@ -1060,7 +1092,18 @@ nonisolated final class TDPSOLA2: SonificationRenderer, @unchecked Sendable {
         // Items 16-17: the overlap between `last` and the new grain on a voiced upshift (never with item 9's halves).
         if isVoicedPhoneme && !optWide && pf > 1 && pf >= optUpMinPf {
             if optUpXf < 1 { grains[li].xfR = optUpXf; gr.xfL = optUpXf }
-            if optUpPn >= 0 { grains[li].pnR = optUpPn; gr.pnL = optUpPn }
+            if optUpPn >= 0 {
+                if optUpRampCents > 0 {
+                    // Item 17's ramp: 1 (off) at optUpMinCents to optUpPn at optUpMinCents + width, linear in cents.
+                    let u = (Double(cents) - optUpMinCents) / optUpRampCents
+                    if u > 0 {
+                        let pn = u >= 1 ? optUpPn : Float(1 + (Double(optUpPn) - 1) * u)
+                        grains[li].pnR = pn; gr.pnL = pn
+                    }
+                } else {
+                    grains[li].pnR = optUpPn; gr.pnL = optUpPn
+                }
+            }
         }
         gr.spacingPeriod = mark >= 0 ? spacingP[mark] : period
         // Item 3: pulse-density gain on downshift.
@@ -1084,8 +1127,11 @@ nonisolated final class TDPSOLA2: SonificationRenderer, @unchecked Sendable {
                 gr.hFrac = hnRadius + (marks[mark] - mi)
                 gr.nFrac = hnRadius + (marks[pick] - nj)
                 gr.anaInv = 1 / periods[mark]
-                // Item 15: the repeated / skipped period's length from the same donor.
-                if optPeriodDonor { gr.spacingPeriod = spacingP[pick] }
+                // Item 15: a REPEATED period's length from the same donor (a time-stretch, rate < 1, emits every period
+                // twice; that is what the item is for). A skipped period (rate > 1) keeps its own mark's period: the
+                // donor's length there stranded hf pulses (lane INTEG-R33, MEASURED offline and on the iPad: A at rate
+                // 2.0, `TDQPulseTests.noTick`, 1 hf tick on r32 -> 5 with the donor on skips -> 0 with it on repeats only).
+                if optPeriodDonor && last.mark >= 0 && mark <= last.mark { gr.spacingPeriod = spacingP[pick] }
             }
             st.pointee.recent1 = st.pointee.recent0
             st.pointee.recent0 = pick

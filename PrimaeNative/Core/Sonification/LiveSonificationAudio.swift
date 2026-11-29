@@ -345,7 +345,8 @@ final class LiveSonificationAudio: AudioControlling {
     }
 
     /// The renderer options for a source of `kind` (protocol r31). A phoneme plays through the bake-off winner
-    /// "TDPSOLA2-sa" plus the residual level table (`TDPSOLA2Options.production`); the spatial carrier keeps every
+    /// "TDPSOLA2-sa" plus the residual level table, and from r33 items 11, 15 and 17 (`TDPSOLA2Options.production`);
+    /// the spatial carrier keeps every
     /// option off (`.r27`), which is the r17-r28 TDPSOLA output bit for bit (`TDPSOLA2IdentityTests`,
     /// `ProductionRendererTests`): the spatial arm does not change.
     nonisolated static func rendererOptions(for kind: SourceKind) -> TDPSOLA2Options {

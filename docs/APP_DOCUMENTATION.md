@@ -1539,7 +1539,8 @@ glimpseHiddenToFirstTouchSeconds,glimpseRestarts
 ```
 
 (r17 appends `soundEngine`: the sound engine that rendered the row, `TDPSOLA` — a constant since the researcher
-A/B ended (2026-11-03); candidate builds from that A/B wrote `A` or `B`. Empty on rows written before r17.)
+A/B ended (2026-11-03); candidate builds from that A/B wrote `A` or `B`. Empty on rows written before r17. From r31
+phoneme-arm rows read `TDPSOLA2` (§7.1); r33 changes the renderer's options, not this value.)
 
 (r17, RULINGS 2026-11-05, appends the child's own envelope timing after `soundEngine`: `liftHoldSeconds` and `stallSeconds`,
 the hold that keeps the sound going across a pen lift and the stall cutoff in force at the end of the phase
@@ -1817,6 +1818,12 @@ the measurement tap and the lifecycle engine pause. Its only r17 change is graph
   that he A/B-tested time-shift, never pitch-shift. The phoneme arm's pitch shift that r26 made the default
   (§7.2) was chosen by listening to TDPSOLA renders (DECISIONS r26), not validated by an engine A/B; David
   reports the pitched phoneme sounds bad, the spatial arm's pitch fine (noted only, no behaviour change).
+* From protocol r31 the PHONEMES render with TDPSOLA2 (`TDPSOLA2Options.production`; DECISIONS "Phoneme pitch shift:
+  TDPSOLA2") and the spatial carrier with the same class at every option off (`.r27`, the r28 output bit for bit); the
+  `soundEngine` column reads `TDPSOLA2` on phoneme-arm rows and `TDPSOLA` on the others. From r33 `.production` adds
+  items 11 (marks on the waveform extremum), 15 (repeated-period donor) and 17 (upshift power normalisation, coherence
+  0.25, ramped in over +400 .. +500 c) to the r31/r32 set (`.r32`); DECISIONS "Phoneme renderer R33 (C3d-C5-M17)".
+  The column is unchanged at r33: a row tells r32 from r33 by `protocolRevision`.
 
 ### 7.2 Audio triggering
 

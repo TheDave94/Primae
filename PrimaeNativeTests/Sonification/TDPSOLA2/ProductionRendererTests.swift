@@ -4,7 +4,8 @@
 // The renderer the study plays from r31 (`LiveSonificationAudio.makeRenderer` / `makeRendererPair`):
 //   - the spatial carrier is the r17-r28 renderer, bit for bit, primary AND twin, under the identity drive (rate +
 //     pitch + gate cycles + odd buffers): the spatial arm does not change;
-//   - a phoneme is built with `TDPSOLA2Options.production` (the bake-off's TDPSOLA2-sa plus item 8), and its twin
+//   - a phoneme is built with `TDPSOLA2Options.production` (the bake-off's TDPSOLA2-sa plus item 8; from r33 also
+//     items 11, 15 and 17, `TDPSOLA2R33CandidateTests`), and its twin
 //     renders what the primary renders (the crossover voice plays the same sound);
 //   - item 8: a held phoneme (voiced, and F) keeps its 0-cent level within 0.5 dB at +-150 .. +-600 c and rates
 //     0.5 / 1 / 2 (the 2026-11-25 bench: TDPSOLA2-sa I +600 -1.51 dB; F +600 -0.94 dB without item 8, offline), and
@@ -67,14 +68,15 @@ nonisolated struct ProductionRendererTests {
         }
     }
 
-    @Test("item 8 is exactly 1 at 0 cents: 0 cents is TDPSOLA2-sa bit for bit",
+    @Test("item 8 is exactly 1 at 0 cents: 0 cents is production without item 8 bit for bit",
           arguments: StudySources.voicedNames + ["F_phoneme1"])
     func zeroCentsUnchanged(name: String) throws {
         let s = try StudySources.load(name)
         let prod = SonificationRendererUnderTest.make(s)
         #expect(prod.levelTableValues[LevelTable.zeroIndex] == 1)
         #expect(prod.levelTableValues.contains { $0 != 1 }, "\(name): the table measured something")
-        let sa = C1Make.make(s, C1Make.with { $0.shiftedAttack = true })
+        // r33: production without item 8 (TDPSOLA2-sa plus items 11, 15, 17); through r32 this was TDPSOLA2-sa alone.
+        let sa = C1Make.make(s, { var o = TDPSOLA2Options.production; o.levelCalibration = false; return o }())
         let x = SonificationDriver.steady(prod, seconds: 2, rate: 1, cents: 0)
         let y = SonificationDriver.steady(sa, seconds: 2, rate: 1, cents: 0)
         #expect(Id.firstDifference(x, y) == nil)

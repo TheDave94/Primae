@@ -3,7 +3,7 @@ import Foundation
 @testable import PrimaeNative
 
 nonisolated enum EnvgapACandidates {
-    /// The ENVGAP-A presets (name -> edit of `TDPSOLA2Options.production`).
+    /// The ENVGAP-A presets (name -> edit of `TDPSOLA2Options.r32`).
     static let presets: [(String, @Sendable (inout TDPSOLA2Options) -> Void)] = [
         ("C14-xf0.2", { $0.seamCrossfadeSeconds = 0.2 }),
         ("C14-xf0.1", { $0.seamCrossfadeSeconds = 0.1 }),
@@ -18,5 +18,5 @@ nonisolated enum EnvgapACandidates {
     static func apply(_ name: String, to o: inout TDPSOLA2Options) {
         presets.first { $0.0 == name }?.1(&o)
     }
-    static let all: [BakeoffCandidate] = presets.map { p in BakeoffCandidate.tdpsola2(p.0, base: .production, p.1) }
+    static let all: [BakeoffCandidate] = presets.map { p in BakeoffCandidate.tdpsola2(p.0, base: .r32, p.1) }
 }

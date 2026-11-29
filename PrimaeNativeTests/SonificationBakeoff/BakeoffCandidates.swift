@@ -57,11 +57,19 @@ nonisolated struct BakeoffCandidate: Sendable {
                  onset: s.onset, outputGain: s.gain, file: s.fileSource)
     }
 
-    /// Protocol r31 production renderer: `LiveSonificationAudio.makeRenderer(s)` at `seedXor == 0`, and the same
-    /// production options with `noiseSeedXor = seedXor` across the bench's seed spread.
-    static let r31 = BakeoffCandidate(name: "r31", isSeedDependent: true) { s, _, seedXor, template in
-        if seedXor == 0 && template == nil { return LiveSonificationAudio.makeRenderer(s) }
-        var o = TDPSOLA2Options.production
+    /// The protocol r31/r32 renderer (`TDPSOLA2Options.r32`, built as production builds it), with
+    /// `noiseSeedXor = seedXor` across the bench's seed spread. The bench's reference row; from r33 production adds
+    /// items 11, 15 and 17 (`r33`).
+    static let r31 = seeded("r31", .r32)
+
+    /// Protocol r33 production: `LiveSonificationAudio.makeRenderer(s)` at `seedXor == 0` (the bench's C3d-C5-M17),
+    /// and the same production options with `noiseSeedXor = seedXor` across the bench's seed spread.
+    static let r33 = seeded("r33", .production, viaProduction: true)
+
+    static func seeded(_ name: String, _ base: TDPSOLA2Options, viaProduction: Bool = false) -> BakeoffCandidate {
+      BakeoffCandidate(name: name, isSeedDependent: true) { s, _, seedXor, template in
+        if viaProduction && seedXor == 0 && template == nil { return LiveSonificationAudio.makeRenderer(s) }
+        var o = base
         o.noiseSeedXor = seedXor
         if let t = template {
             return TDPSOLA2(source: s.samples, sampleRate: s.sampleRate, kind: s.kind,
@@ -72,22 +80,25 @@ nonisolated struct BakeoffCandidate: Sendable {
         return TDPSOLA2(source: s.samples, sampleRate: s.sampleRate, kind: s.kind,
                         maxFramesPerRender: LiveSonificationKernel.chunkFrames, tuning: .default, options: o,
                         onset: s.onset, outputGain: s.gain, file: s.fileSource)
+      }
     }
 
     /// The listening anchor: linear-interpolation varispeed (pitch and rate coupled by construction).
     static let naive = BakeoffCandidate.protocolInit(NaiveResampleRenderer.self)
 
     /// Control: production options with formant co-shift gamma = 0.3 (must fail env_warp and env_lsd gates).
-    static let g03 = tdpsola2("TDPSOLA2-g0.3", base: .production) { $0.formantGamma = 0.3 }
+    static let g03 = tdpsola2("TDPSOLA2-g0.3", base: .r32) { $0.formantGamma = 0.3 }
 }
 
 nonisolated enum BakeoffCandidates {
-    /// Default candidate set: the controls (`ours`, `NaiveResample`, `TDPSOLA2-g0.3`) and r31 production (`r31`).
+    /// Default candidate set: the controls (`ours`, `NaiveResample`, `TDPSOLA2-g0.3`), the r31/r32 renderer (`r31`) and
+    /// r33 production (`r33`).
     static let all: [BakeoffCandidate] = [
         .ours,
         .naive,
         .g03,
         .r31,
+        .r33,
     ]
 }
 

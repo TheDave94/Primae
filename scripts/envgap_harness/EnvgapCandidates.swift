@@ -3,33 +3,33 @@ import Foundation
 @testable import PrimaeNative
 
 nonisolated enum EnvgapCandidates {
-    /// One-item ablations of `TDPSOLA2Options.production` (diagnosis only; never a shipping candidate).
+    /// One-item ablations of `TDPSOLA2Options.r32` (diagnosis only; never a shipping candidate).
     static let ablations: [BakeoffCandidate] = [
-        .tdpsola2("abl-noCap", base: .production) { $0.voicedWindowCap = false },
-        .tdpsola2("abl-noHN", base: .production) { $0.harmonicNoiseSwap = false },
-        .tdpsola2("abl-noGCI", base: .production) { $0.gciSnap = false },
-        .tdpsola2("abl-noPD", base: .production) { $0.pulseDensityExponent = 0 },
-        .tdpsola2("abl-noLevel", base: .production) { $0.levelCalibration = false },
-        .tdpsola2("abl-noAttack", base: .production) { $0.shiftedAttack = false },
+        .tdpsola2("abl-noCap", base: .r32) { $0.voicedWindowCap = false },
+        .tdpsola2("abl-noHN", base: .r32) { $0.harmonicNoiseSwap = false },
+        .tdpsola2("abl-noGCI", base: .r32) { $0.gciSnap = false },
+        .tdpsola2("abl-noPD", base: .r32) { $0.pulseDensityExponent = 0 },
+        .tdpsola2("abl-noLevel", base: .r32) { $0.levelCalibration = false },
+        .tdpsola2("abl-noAttack", base: .r32) { $0.shiftedAttack = false },
     ]
     static let kappaSweep: [BakeoffCandidate] = [0.3, 0.5, 0.7, 0.85].map { k in
-        BakeoffCandidate.tdpsola2(String(format: "C2-k%.2f", k), base: .production) { $0.downshiftWindowScale = k }
+        BakeoffCandidate.tdpsola2(String(format: "C2-k%.2f", k), base: .r32) { $0.downshiftWindowScale = k }
     }
     static let phaseSweep: [BakeoffCandidate] = [-0.1, -0.05, -0.025, 0.025, 0.05, 0.075, 0.1].map { d in
-        BakeoffCandidate.tdpsola2(String(format: "P-%+.3f", d), base: .production) { $0.markPhaseShift = d }
+        BakeoffCandidate.tdpsola2(String(format: "P-%+.3f", d), base: .r32) { $0.markPhaseShift = d }
     }
     static let candidates: [BakeoffCandidate] = [
-        .tdpsola2("C1-wide", base: .production) { $0.wideUpshiftWindow = true },
-        .tdpsola2("C3-xphase", base: .production) { $0.extremumPhaseAlign = true },
-        .tdpsola2("C3-xphase-d", base: .production) { $0.extremumPhaseAlign = true; $0.extremumPhaseMinOffset = 0.025 },
+        .tdpsola2("C1-wide", base: .r32) { $0.wideUpshiftWindow = true },
+        .tdpsola2("C3-xphase", base: .r32) { $0.extremumPhaseAlign = true },
+        .tdpsola2("C3-xphase-d", base: .r32) { $0.extremumPhaseAlign = true; $0.extremumPhaseMinOffset = 0.025 },
         // Lane BENCHWIN2: item 15 (repeated-period donor) alone, and with C3d.
-        .tdpsola2("C5-pdonor", base: .production) { $0.repeatedPeriodDonor = true },
-        .tdpsola2("C3d-C5", base: .production) {
+        .tdpsola2("C5-pdonor", base: .r32) { $0.repeatedPeriodDonor = true },
+        .tdpsola2("C3d-C5", base: .r32) {
             $0.extremumPhaseAlign = true; $0.extremumPhaseMinOffset = 0.025; $0.repeatedPeriodDonor = true
         },
         // Lane BENCHWIN4: C3d-C5 + item 9 (wide upshift windows), for M +600 c's shimmer_ratio (the inter-pulse half
         // of each output cycle carries the excess cycle-energy variation when upshift grains are cut to the spacing).
-        .tdpsola2("C3d-C5-C1w", base: .production) {
+        .tdpsola2("C3d-C5-C1w", base: .r32) {
             $0.extremumPhaseAlign = true; $0.extremumPhaseMinOffset = 0.025; $0.repeatedPeriodDonor = true
             $0.wideUpshiftWindow = true
         },
@@ -37,7 +37,7 @@ nonisolated enum EnvgapCandidates {
     /// Lane MCELL: C3d-C5 + item 16 (steeper upshift cross-fade, fraction c) or item 17 (upshift power normalisation,
     /// coherence r), for M +600 c @2's shimmer_ratio without widening the window (item 9).
     static func c3dc5(_ name: String, _ f: @escaping (inout TDPSOLA2Options) -> Void) -> BakeoffCandidate {
-        .tdpsola2(name, base: .production) {
+        .tdpsola2(name, base: .r32) {
             $0.extremumPhaseAlign = true; $0.extremumPhaseMinOffset = 0.025; $0.repeatedPeriodDonor = true; f(&$0)
         }
     }
