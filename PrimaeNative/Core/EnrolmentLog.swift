@@ -91,6 +91,12 @@ protocol EnrolmentLogging {
     /// only for an enrolment with no activity at all, dropped at the next
     /// enrolment (fix 2026-11-02, B2, protocol r16).
     func remove(participantId: UUID)
+    /// Withdrawal (R-060): removes the record of `participantId` and every
+    /// file of it (a set-aside copy included), and returns only once the
+    /// disk holds none — unlike `remove`, whose delete runs detached. Throws
+    /// when a file is still there; the record then stays in `enrolments`, so
+    /// the child stays visible and the erasure can be retried.
+    func erase(participantId: UUID) async throws
     /// Every enrolment on this device, oldest `enrolledAt` first.
     var enrolments: [EnrolmentRecord] { get }
     /// Await every pending background write.
@@ -171,6 +177,24 @@ final class JSONEnrolmentLog: EnrolmentLogging {
                 center.reportFailure(store: "EnrolmentLog", error: error)
             }
         }
+    }
+
+    func erase(participantId: UUID) async throws {
+        // A write still in flight could recreate the file after the delete.
+        let pending = pendingSaves.removeValue(forKey: participantId)
+        pending?.cancel()
+        await pending?.value
+        let fm = FileManager.default
+        var firstError: Error?
+        for url in JSONParticipantArchiveStore.files(of: participantId, in: directoryURL) {
+            do { try fm.removeItem(at: url) } catch { firstError = firstError ?? error }
+        }
+        guard JSONParticipantArchiveStore.files(of: participantId, in: directoryURL).isEmpty else {
+            storePersistenceLogger.error(
+                "EnrolmentLog erase incomplete for \(participantId.uuidString, privacy: .private): \(firstError?.localizedDescription ?? "file still present", privacy: .private)")
+            throw firstError ?? ParticipantArchiveError.eraseIncomplete
+        }
+        enrolments.removeAll { $0.participantId == participantId }
     }
 
     func flush() async {

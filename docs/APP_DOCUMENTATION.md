@@ -1244,7 +1244,10 @@ per-letter, or include letter as a factor.
 ### 4.13 CoreML Letter Recognition
 
 **Description.** A 40 × 40 grayscale CNN trained to classify a stroke
-image into one of 53 classes (A–Z, a–z, ß). Used after each freeWrite
+image into one of 53 classes (A–Z, a–z, ß; no umlaut class: Ä/Ö/Ü are
+matched to their base letter by `LetterMatch`, and the model's embedded description,
+which claimed "incl. Ä/Ö/Ü/ß" until 2026-11-29, was wrong). It runs on the CPU
+(`CoreMLLetterRecognizer.computeUnits`, audit R-041). Used after each freeWrite
 trial and inside the freeform writing mode.
 
 **Papers.** (Underlying dataset and model design choices.)
@@ -1535,7 +1538,8 @@ stallSeconds,strokeGaps,strokeGapMedianSeconds,freeWriteAttempt,
 attemptCheckPassed,attemptCheckScore,attemptCheckLengthRatio,
 attemptCheckExtraReversals,spatialFitShearDegrees,armSoundDelivered,
 glimpseSecondsPlanned,glimpseSecondsShown,pauseSecondsPlanned,
-glimpseHiddenToFirstTouchSeconds,glimpseRestarts
+glimpseHiddenToFirstTouchSeconds,glimpseRestarts,recognizerModel,
+recognizerComputeUnits
 ```
 
 (r17 appends `soundEngine`: the sound engine that rendered the row, `TDPSOLA` — a constant since the researcher
@@ -1579,6 +1583,17 @@ hidden), `pauseSecondsPlanned` (the `pauseSeconds` setting), `glimpseHiddenToFir
 (how often an interruption cut the glimpse and it restarted in full). A final-test row's writing time stays the
 first-to-last-sample `phaseDurationSeconds`.)
 
+(Audit R-041, 2026-11-29, protocol r34, appends two columns last, after the final-test columns: `recognizerModel`, the letter
+recognizer that produced the row's recognition columns, as `sha256:` + 16 hex digits over the compiled model's program,
+weights and ordered class labels (`CoreMLLetterRecognizer.modelDigest`; the shipped model reads `sha256:2e745cb70b8752f7`;
+NOT over `coremldata.bin`, whose metadata map has no fixed byte order), and `recognizerComputeUnits`, the Core ML
+compute units it was loaded with: `cpuOnly`. Before this change the app ran the model on `.cpuAndNeuralEngine`, and the
+Neural Engine computes in fp16: on the study iPad it changed the exported confidence or raw score on 1474 of 1662 test
+drawings (largest class-score difference 0.125; the predicted letter never), so a recognition value was not
+reproducible off the device it was recorded on (docs/DECISIONS.md, "R-041"). Both are stamped on every row written
+while the recognizer was available (`recognizerAvailable` = `true`), also rows without a recognition; empty when it was
+not, and on every row written before this change, whose recognition values came from the Neural Engine path.)
+
 (As of protocol r14, checked 2026-11-01 against `StudyProtocol.revision` = 14:
 62 columns, identical to the header array in `ParentDashboardExporter.swift`.
 r12-r14 added no columns — r12 only stopped deriving the `probe = "posttest"`
@@ -1587,7 +1602,7 @@ hears and when a session runs, not what is exported. The last column change
 was r11's four observe-sound columns until r17, which appended five (`soundEngine`
 and the four envelope columns above), 67 in all; r25 appended five attempt-check columns (72) and r27 seven
 (`spatialFitShearDegrees`, `armSoundDelivered` and the five final-test columns), **79 at r27** (counted against the
-header array 2026-11-23). The authoritative order is the header
+header array 2026-11-23); audit R-041 appended `recognizerModel` and `recognizerComputeUnits`, **81**. The authoritative order is the header
 array in `ParentDashboardExporter.swift` — `phaseRowAppendedColumns` is the
 tail after `spatialDeviationRaw`.)
 
@@ -1736,11 +1751,12 @@ visible there and is not counted in `<N>`. The combined JSON is an array
 of participant objects; from r27 it carries the same information as ONE
 extra LAST element of that array (so a consumer that reads participants by
 `participantId` is unchanged: the extra element has none), written only when
-there is an enrolment or a set-aside file: `{"enrolments": [...], "setAside":
-[...]}`, each enrolment with `participantId`, `enrolledAt`, `audioCondition`,
+there is an enrolment, a set-aside file or a withdrawal: `{"enrolments": [...], "setAside":
+[...], "withdrawals": N}`, each enrolment with `participantId`, `enrolledAt`, `audioCondition`,
 `trainedSubset`, `protocolRevision`, `comparisonConfiguration`, `voiceId` and
 `environment` / `build` objects keyed by the CSV block's own column names,
-`setAside` (omitted when empty) with `fileName` and `participantId`. The
+`setAside` (omitted when empty) with `fileName` and `participantId`,
+`withdrawals` (omitted when zero; R-060, §6.5) a count only. The
 JSON is the only format with raw traces, so a zero-row child's arm and subset
 were lost from the one file an analyst re-derives from.
 
@@ -1767,6 +1783,18 @@ were lost from the one file an analyst re-derives from.
   the iPad.
 * For a full DSGVO Art. 13 disclosure note, the export's first line
   exposes the UUID so a participant can request deletion by reference.
+* **Withdrawal (R-060, 2026-11-29).** The Research Dashboard's
+  "Teilnahme widerrufen / Daten löschen" erases one child, picked by
+  participant id, after a confirm: every sealed archive file of that id
+  (a set-aside copy included), its enrolment record, its set-completion
+  entry, every export copy in `Exports/` and tmp/ that names it (a
+  combined export goes whole; the next export writes the other children
+  again), and, for the child on the device, the live stores, after which
+  nobody is enrolled. Only a count stays (`UserDefaultsWithdrawalTally`),
+  written into the export as `# withdrawals=<N>` (§6.4). Copies that have
+  left the device are out of the app's reach
+  (`ParticipantErasure.swift`; `docs/DECISIONS.md`, "Withdrawal and
+  erasure (R-060)").
 
 ---
 
@@ -2692,6 +2720,8 @@ Then a blank line, followed by five data sections. (In the combined export these
 
 **Archive files that could not be loaded (r16).** The combined CSV / TSV starts, before the first participant block, with one line per participant-archive file the app could not load (set aside as undecodable now or on an earlier launch, or unreadable): `# setAside=<file name> participantId=<UUID>`, then a blank line. The id is read from the file name (empty if the name does not start with one), since the file's content is lost. Such a child appears in the enrolment block but has no participant block; this line says the data was lost, so the child must not be counted as a dropout. No line is written when every archive file loaded. From r27 the combined JSON carries the same files as `setAside` in its last element (§6.4).
 
+**Withdrawals (R-060, 2026-11-29).** When children were withdrawn and their data erased on the device (§6.5), the combined CSV / TSV starts with `# withdrawals=<N>` (after any `# setAside=` lines), then a blank line: a count, with no id, time or arm, so a gap between children enrolled and children exported reads as withdrawal, not as dropout or lost data. No line is written when there was none. The combined JSON carries the same count as `withdrawals` in its last element, which is then written even when it holds nothing else.
+
 ## Format conventions (all CSV / TSV / JSON exports)
 
 - **Timestamps** (`recordedAt` in every section, `# enrolledAt=`, the enrolment block's `enrolledAt`, and every JSON date) are ISO 8601 UTC **with fractional seconds**, e.g. `2026-10-26T07:33:20.250Z` (millisecond resolution). Before protocol r16 they had whole-second resolution, so rows recorded within one second tied. A reader must accept both forms: files exported before r16 carry `…20Z`. Python: `datetime.fromisoformat(s.replace("Z", "+00:00"))` accepts both on 3.11+.
@@ -2766,7 +2796,7 @@ One row per phase × letter session, chronological order. Selected by enrolment 
 | `phaseDurationSeconds` | `PhaseSessionRecord.phaseDurationSeconds` | **Time outcome.** freeWrite rows only: measured-phase time = first sample → last sample, end-inclusive (§6.4.1). Excludes the trailing 2.0 s quiet-window auto-advance (`freeWriteQuietSeconds`) by construction; that constant is identical across arms. Blank otherwise. |
 | `frechetDistance` | `PhaseSessionRecord.frechetDistance` | **RETIRED (2026-09-04):** exports as `frechetDistance_RETIRED_alwaysEmpty`, always empty. Was the raw whole-letter discrete-Fréchet distance (§4.12.1). The primary accuracy outcome is `spatialDeviation` (see "Scoring in r16" and "`spatialDeviation` across revisions" below). |
 | `checkpointCoverage` | `PhaseSessionRecord.checkpointCoverage` | **Secondary accuracy outcome.** Reached ÷ total reference checkpoints for the freeWrite pass (0–1, 4 dp). Saturates at ceiling — §4.12.2. freeWrite rows only; blank otherwise and for legacy rows. |
-| `protocolRevision` | `PhaseSessionRecord.protocolRevision` | Added 2026-10-04 after `comparisonConfiguration`; **no longer the last column**: `spatialDeviationRaw` (r6) and, from r8, the `phaseRowAppendedColumns` follow it (`participantId` … `deviceModel`, 28 from r8; plus 4 observe-sound columns from r11, 32; `soundEngine` and 4 envelope columns from r17, 37; 5 attempt columns from r25, 42; 7 from r27, 49 — 79 columns in all). Which child-facing protocol revision wrote the row — `StudyProtocol.revision`, stamped when the record is created, never at export. The revisions and what changed in each are `StudyProtocol.history`. Blank for rows written before the field existed (revisions 1–3): separate those by `recordedAt` against the merge dates in `StudyProtocol.history` and the device's install log. |
+| `protocolRevision` | `PhaseSessionRecord.protocolRevision` | Added 2026-10-04 after `comparisonConfiguration`; **no longer the last column**: `spatialDeviationRaw` (r6) and, from r8, the `phaseRowAppendedColumns` follow it (`participantId` … `deviceModel`, 28 from r8; plus 4 observe-sound columns from r11, 32; `soundEngine` and 4 envelope columns from r17, 37; 5 attempt columns from r25, 42; 7 from r27, 49; `recognizerModel` and `recognizerComputeUnits` from R-041, 51 — 81 columns in all). Which child-facing protocol revision wrote the row — `StudyProtocol.revision`, stamped when the record is created, never at export. The revisions and what changed in each are `StudyProtocol.history`. Blank for rows written before the field existed (revisions 1–3): separate those by `recordedAt` against the merge dates in `StudyProtocol.history` and the device's install log. |
 
 > **This table is incomplete.** It does not yet list the columns between
 > `checkpointCoverage` and `protocolRevision` (`spatialDeviation`,
@@ -2787,8 +2817,9 @@ One row per phase × letter session, chronological order. Selected by enrolment 
 > `attemptCheckLengthRatio`, `attemptCheckExtraReversals`, and from r27
 > `spatialFitShearDegrees`, `armSoundDelivered`, `glimpseSecondsPlanned`,
 > `glimpseSecondsShown`, `pauseSecondsPlanned`,
-> `glimpseHiddenToFirstTouchSeconds`, `glimpseRestarts`; §6.4 describes
-> the r17-r27 columns). `voiceId` holds, from r9, the recorded prompt set
+> `glimpseHiddenToFirstTouchSeconds`, `glimpseRestarts`, and from R-041
+> `recognizerModel`, `recognizerComputeUnits`; §6.4 describes
+> the r17-r27 and R-041 columns). `voiceId` holds, from r9, the recorded prompt set
 > (`rec:kiki:<12 hex>`; rows of r8 and earlier carry the device voice
 > identifier or nothing; the id changed at r27, when the set grew from
 > five to seven phrases).

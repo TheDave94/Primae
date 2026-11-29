@@ -83,7 +83,7 @@ final class LiveSonificationAudio: AudioControlling {
 
     /// The r16 engine: session, mixer, probe tap, lifecycle engine pause.
     private let host: AudioControlling?
-    private var output: LiveSonificationOutput
+    private(set) var output: LiveSonificationOutput
     private(set) var kernel: LiveSonificationKernel
     /// Resolves a file name to a decoded source at a rate (production: bundle + decode at the kernel's rate +
     /// loudness gain; tests: synthetic sources).
@@ -99,6 +99,11 @@ final class LiveSonificationAudio: AudioControlling {
     private let rebuildOutput: ((LiveSonificationOutput, Double) -> (LiveSonificationKernel, LiveSonificationOutput)?)?
     /// How many times the voice re-rated (a test reads it).
     private(set) var rateRebuilds = 0
+    /// MEDIARESET: a fresh output on the host's REBUILT graph for the same kernel (production: a new source node
+    /// attached to the new engine's main mixer). Nil: a reset rebuilds the host only.
+    private let reattachOutput: ((LiveSonificationOutput, LiveSonificationKernel) -> LiveSonificationOutput?)?
+    /// Media-services resets the voice handled (a test reads it).
+    private(set) var mediaResets = 0
 
     private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "PrimaeNative",
                              category: "LiveSonification")
@@ -165,6 +170,10 @@ final class LiveSonificationAudio: AudioControlling {
     /// its own so a forged post reaches no other voice in a parallel suite).
     private let notificationCenter: NotificationCenter
     private var routeChangeTask: Task<Void, Never>?
+    /// R-038: `AVAudioEngineConfigurationChange` (the host's engine stopped itself).
+    private var configurationChangeTask: Task<Void, Never>?
+    /// MEDIARESET: `AVAudioSession.mediaServicesWereResetNotification` (every AVAudio object is dead).
+    private var mediaResetTask: Task<Void, Never>?
     /// The route's IO buffer (POP2), applied on every route change through
     /// `output.performSessionWork` (off the main thread). A seam for the test
     /// that pins where it runs.
@@ -181,6 +190,7 @@ final class LiveSonificationAudio: AudioControlling {
          ioBufferWork: @escaping @Sendable () -> Void = { SoundEnvelope.applyPreferredIOBuffer() },
          outputRate: (@Sendable () -> Double)? = nil,
          rebuildOutput: ((LiveSonificationOutput, Double) -> (LiveSonificationKernel, LiveSonificationOutput)?)? = nil,
+         reattachOutput: ((LiveSonificationOutput, LiveSonificationKernel) -> LiveSonificationOutput?)? = nil,
          sourceKey: @escaping (String) -> String? = { _ in nil },
          buildRenderers: @escaping RendererBuildRunner = LiveSonificationAudio.inlineRendererBuild,
          makePair: @escaping RendererPairMaker = { LiveSonificationAudio.makeRendererPair($0) },
@@ -191,6 +201,7 @@ final class LiveSonificationAudio: AudioControlling {
         self.ioBufferWork = ioBufferWork
         self.outputRate = outputRate
         self.rebuildOutput = rebuildOutput
+        self.reattachOutput = reattachOutput
         self.host = host
         self.output = output
         self.kernel = kernel
@@ -203,11 +214,14 @@ final class LiveSonificationAudio: AudioControlling {
     deinit {
         interruptionTask?.cancel()
         routeChangeTask?.cancel()
+        configurationChangeTask?.cancel()
+        mediaResetTask?.cancel()
     }
 
     /// The production voice: the r16 engine as host, a source node attached to
     /// its graph, sources from the bundle, renderers prewarmed off-main.
     static func production(host: AudioEngine, fadeOutSeconds: TimeInterval,
+                           notificationCenter: NotificationCenter = .default,
                            ioBufferWork: @escaping @Sendable () -> Void = { SoundEnvelope.applyPreferredIOBuffer() }) -> LiveSonificationAudio {
         var kernel = LiveSonificationKernel()
         var node = SourceNodeOutput(kernel: kernel, startGate: host.startGate)
@@ -227,12 +241,17 @@ final class LiveSonificationAudio: AudioControlling {
         #endif
         let voice = LiveSonificationAudio(host: host, output: node, kernel: kernel,
                                           fadeOutSeconds: fadeOutSeconds, observeSession: true,
+                                          notificationCenter: notificationCenter,
                                           ioBufferWork: ioBufferWork,
                                           outputRate: { AVAudioSession.sharedInstance().sampleRate },
                                           rebuildOutput: { current, rate in
                                               guard let node = current as? SourceNodeOutput else { return nil }
                                               let (kernel, next) = node.replaced(atRate: rate)
                                               return (kernel, next as LiveSonificationOutput)
+                                          },
+                                          reattachOutput: { [weak host] current, kernel in
+                                              guard let host, let node = current as? SourceNodeOutput else { return nil }
+                                              return node.reattached(kernel: kernel, to: host) as LiveSonificationOutput
                                           },
                                           sourceKey: Self.bundleSourceKey(named:),
                                           buildRenderers: Self.offMainRendererBuild,
@@ -773,6 +792,76 @@ final class LiveSonificationAudio: AudioControlling {
                 self.handleRouteChange(reasonRawValue: reason)
             }
         }
+        // R-038 (2026-11-29): the sequence is created HERE, so the observer is registered before this returns (SDK27
+        // item 2: one created inside the task missed a post one hop later). The study build runs one AVAudioEngine
+        // (the host's), so the object is not filtered.
+        let configurationChanges = center.notifications(named: .AVAudioEngineConfigurationChange)
+        configurationChangeTask = Task { [weak self] in
+            for await _ in configurationChanges {
+                guard let self else { break }
+                self.handleEngineConfigurationChange()
+            }
+        }
+        // MEDIARESET (2026-11-29): created here for the same reason (registered before init returns).
+        let mediaResets = center.notifications(named: AVAudioSession.mediaServicesWereResetNotification)
+        mediaResetTask = Task { [weak self] in
+            for await _ in mediaResets {
+                guard let self else { break }
+                self.handleMediaServicesReset()
+            }
+        }
+    }
+
+    /// The re-open fade after a media-services reset: the kernel's own duck/crossfade length (`Ramps.production`).
+    nonisolated static let mediaResetFadeInSeconds: TimeInterval = 0.020
+
+    /// MEDIARESET (2026-11-29, R-038 media half): the media server restarted and every AVAudio object is dead: the
+    /// host's engine, this voice's source node, the session's configuration. Up to now the study audio stayed silent
+    /// until the app was relaunched. One handler, one order: the host rebuilds its graph and re-runs its launch
+    /// start-up (session configuration, activation, start: `AudioEngine.rebuildAfterMediaReset`), THEN a fresh
+    /// source node for the SAME kernel is attached to the new graph (slots, loaded sound and controls survive), THEN
+    /// the rate is read back (a reset can come back at another rate, r31). A voice that was sounding (not fading out)
+    /// re-opens once the new engine runs, with a short fade-in (`mediaResetFadeInSeconds`); an idle voice opens nothing.
+    ///
+    /// Why a fade-in and not the lifecycle resume's `fadeInFrames: 0`: the rebuilt engine can render BEFORE this
+    /// continuation runs, and its first render applies the close above as the kernel's 20 ms duck. A zero-fade re-open
+    /// of the same slot during that duck takes the kernel's POP2 resume-same-sound path, which restores the envelope
+    /// but not the falling duck shape, so the voice dies with the gate open: silence while `isPlaying` reads true.
+    /// MEASURED on the iPad (AudioEngineRenderPinTests, 7-suite run, twice): one -6.0 dB bin, then exact zeros. A
+    /// re-open with a fade-in starts a fresh voice from its attack in both orders.
+    func handleMediaServicesReset() {
+        let intent = isPlaying && !isFadingOut
+        kernel.close(fadeOutFrames: 0)
+        isPlaying = false
+        host?.rebuildAfterMediaReset()
+        if let reattachOutput, let next = reattachOutput(output, kernel) { output = next }
+        mediaResets += 1
+        log.notice("Media services were reset: voice re-attached (sounding=\(intent))")
+        #if DEBUG || POPCAP
+        PopCapture.armed?.event("voice.mediaReset", "sounding=\(intent) loaded=\(loadedKey != nil)")
+        #endif
+        adoptSessionRate()
+        guard intent else { return }
+        output.startIfNeeded { [weak self] in
+            guard let self, self.canResumePlayback(), let slot = self.loadedSlot else { return }
+            self.kernel.open(slot: slot, fadeInFrames: self.frames(Self.mediaResetFadeInSeconds))
+            self.isPlaying = true
+            #if DEBUG || POPCAP
+            PopCapture.armed?.event("voice.mediaReset", "resumed")
+            #endif
+        }
+    }
+
+    /// R-038 (2026-11-29): AVAudioEngine STOPS ITSELF when the hardware format changes (sample rate or channel
+    /// count) and then posts `AVAudioEngineConfigurationChange`. A change that comes with a route change was already
+    /// covered (`handleRouteChange` restarts a sounding voice's engine), one without it was not: a held stroke went
+    /// silent until the next gate-open. A sounding voice restarts the engine through the start gate, as on a route
+    /// change; an idle one starts nothing (the next play starts it). The rate is read back too: a new format can
+    /// run at a new rate (r31).
+    func handleEngineConfigurationChange() {
+        adoptSessionRate()
+        guard appIsForeground && !interrupted && isPlaying && kernel.gateRequested else { return }
+        output.startIfNeeded()
     }
 
     /// `AudioEngine`'s interruption observer + `handleInterruptionBegan` +
@@ -925,6 +1014,18 @@ final class SourceNodeOutput: LiveSonificationOutput {
         }
         next.node.pan = pan
         return (kernel, next)
+    }
+
+    /// MEDIARESET: a fresh node for `kernel` (the SAME kernel: its slots and controls survive) on the host's rebuilt
+    /// graph, at this node's pan. This node belonged to the engine the reset killed and is left with it.
+    func reattached(kernel: LiveSonificationKernel, to host: AudioEngine) -> SourceNodeOutput {
+        let next = SourceNodeOutput(kernel: kernel, startGate: startGate)
+        host.attachLiveSonificationNode(next.node, format: next.format)
+        next.node.pan = node.pan
+        #if DEBUG || POPCAP
+        if let mixer = next.node.engine?.mainMixerNode { PopCapture.armed?.moveTap(to: mixer) }   // POPCAP
+        #endif
+        return next
     }
 
     /// Nonisolated so the render block is not main-actor isolated (it runs on

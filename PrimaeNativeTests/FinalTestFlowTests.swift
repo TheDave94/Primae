@@ -864,7 +864,7 @@ final class FinalTestRig {
         await store.flush()
 
         let block = try #require(DelimitedExport.block(in: csvText(store.snapshot), headerPrefix: "letter,phase,completed"))
-        #expect(Array(block.header.suffix(5)) == ["glimpseSecondsPlanned", "glimpseSecondsShown",
+        #expect(Array(block.header.dropLast(ParentDashboardExporter.recognizerColumns.count).suffix(5)) == ["glimpseSecondsPlanned", "glimpseSecondsShown",
                                                   "pauseSecondsPlanned", "glimpseHiddenToFirstTouchSeconds",
                                                   "glimpseRestarts"],
                 "the r27 columns must be the newest, last: \(block.header.suffix(6))")
@@ -873,7 +873,7 @@ final class FinalTestRig {
         let rows = block.rows
         let training = try #require(rows.first { $0[probeColumn].isEmpty })
         let test = try #require(rows.first { $0[probeColumn] == "finalTest" })
-        #expect(Array(training.suffix(5)) == ["", "", "", "", ""])
-        #expect(Array(test.suffix(5)) == ["3.000", "2.500", "45.000", "1.500", "0"], "\(Array(test.suffix(5)))")
+        #expect(Array(training.dropLast(ParentDashboardExporter.recognizerColumns.count).suffix(5)) == ["", "", "", "", ""])
+        #expect(Array(test.dropLast(ParentDashboardExporter.recognizerColumns.count).suffix(5)) == ["3.000", "2.500", "45.000", "1.500", "0"], "\(Array(test.suffix(7)))")
     }
 }

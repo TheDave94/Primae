@@ -194,6 +194,55 @@ Concurrency._
   path. Do not refactor it.
 - If CI fails on AudioEngine syntax errors, **revert** rather than
   attempt further fixes; the file is bigger than it looks.
+- MEDIARESET (2026-11-29): `engine`, `player` and `timePitch` are `var`s.
+  After `AVAudioSession.mediaServicesWereResetNotification` every AVAudio
+  object is dead, and `rebuildAfterMediaReset()` replaces all three (rate,
+  pitch, pan and loudness gain carried over, the probe tap re-armed before
+  any start, the launch start-up run again through `startGate`). So never
+  hold one of them anywhere but in these properties: the start gate takes a
+  provider (`EngineStartGate.production(engine:)`) and reads it at every
+  call, and a loop callback checks it is still the current player. A gate
+  that captured the first engine starts the dead one (mutation-checked: the
+  rebuilt engine never ran, and the host process crashed on the next play).
+- The notification is observed by the live voice, not here:
+  `LiveSonificationAudio.handleMediaServicesReset` rebuilds the host FIRST,
+  then attaches a fresh source node for the SAME kernel to the new graph,
+  then reads the rate back. One observer, one order. A sounding voice
+  re-opens with a 20 ms fade-in, never `fadeInFrames: 0`: the rebuilt engine
+  can render before the resume continuation runs, that render turns the
+  reset's close into the kernel's duck, and a zero-fade same-slot re-open
+  inside the duck dies with the gate open (measured on the iPad: one -6 dB
+  bin, then exact zeros, while `isPlaying` read true).
+  (KERNELFIX, 2026-11-29: the kernel no longer drops such a re-open, see
+  "`LiveSonificationKernel`: a resume must own the whole gain" below; the
+  20 ms fade-in stays.)
+- After a reset, never call `removeTap(onBus:)` (or anything else) on a node
+  of the dead graph: it raises an NSException and aborts the app (measured
+  on the iPad with a real Settings > Developer > Reset Media Services, crash
+  Primae-2026-11-29-203413, in `PopCapture.moveTap`). Forget the old node
+  (`PopCapture.moveTap`, `AudioSignalProbe.forgetTap`) and tap the new one.
+
+### `LiveSonificationKernel`: a resume must own the whole gain
+- A voice's level is `env * shape * gain * pressure`. `env` is the linear
+  envelope (fade-in, stop fade); `shape` is the raised-cosine onset, the
+  crossover halves, the duck and the ENV3 letter-end fade. A voice is retired
+  when EITHER reaches 0 while falling (`renderVoice`).
+- So any path that brings a closing voice back must turn BOTH round. POP2's
+  resume-same-sound path (`begin()`) restored `env` only; a zero-fade re-open
+  during the duck or the letter-end fade left `shape` falling and the voice
+  died with the gate open: silence while `isPlaying` read true, no error
+  anywhere. A child reached it in free writing by touching down again inside
+  the 50 ms letter-end fade (KERNELFIX, 2026-11-29; measured on the iPad on the
+  real graph: -200 dB before, 0 dB after).
+- The fix turns a falling shape into a raised-cosine rise from the level it
+  had reached (no step). Test it at the kernel with a render BETWEEN the close
+  and the re-open: a close and an open in the same render call never reach the
+  falling shape (`applyCommands` sees the gate open), so such a test passes
+  on the defective kernel.
+- A 2 ms RMS window on a voiced phoneme reads the waveform's phase within its
+  pitch period (0.65-0.76 of the previous window at a constant gain); check
+  level continuity on the steady carrier, and on phonemes only over windows
+  longer than a period.
 
 ### Never replace `hypot()` with `distSq` in `StrokeTracker.update()`
 ```swift

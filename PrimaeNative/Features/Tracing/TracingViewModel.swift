@@ -918,6 +918,8 @@ public final class TracingViewModel {
     /// Which participants finished their set — the end-of-set hold's
     /// durable half (R-033). See `SetCompletionLedger.swift`.
     private let setCompletion: SetCompletionRecording
+    /// Count-only record of withdrawals (R-060); read by the export.
+    let withdrawalTally: WithdrawalCounting
     /// Was `let` until 2026-09-14: a researcher override (pedagogical arm,
     /// audio arm, trained subset) is read ONCE at init in a non-study
     /// build, so a non-study session still needs the relaunch
@@ -1066,6 +1068,9 @@ public final class TracingViewModel {
     /// Whether the recognizer model loaded (R-034): nil until the warm-up
     /// answers.
     private(set) var recognizerAvailable: Bool?
+    /// Which model and compute units the loaded recognizer runs (R-041):
+    /// nil until the warm-up answers, and while the model is unavailable.
+    private(set) var recognizerIdentity: RecognizerIdentity?
     /// Bundled MP3 prompts (phase entries, praise tiers, paper cues,
     /// retrieval). Falls back to `speech` when missing; dynamic
     /// per-letter content goes through `speech` directly. `var` for the
@@ -1360,6 +1365,7 @@ public final class TracingViewModel {
         self.participantArchive     = deps.participantArchive
         self.enrolmentLog           = deps.enrolmentLog
         self.setCompletion          = deps.setCompletion
+        self.withdrawalTally        = deps.withdrawalTally
         self.onboardingStore        = deps.onboardingStore
         #if !STUDY_BUILD
         self.notificationScheduler  = deps.notificationScheduler
@@ -5483,7 +5489,7 @@ public final class TracingViewModel {
         if studyMode, let persistenceFailureMessage {
             return persistenceFailureMessage
         }
-        if studyMode, participantIdentityChanged {
+        if studyMode, identityRelaunchPending {
             return "Teilnehmer gewechselt — die App muss neu gestartet werden, damit Arm und Buchstaben des neuen Kindes gelten."
         }
         if studyMode, let message = RelaunchBlockCopy.message(assignmentChanged: assignmentOverrideChanged,
@@ -5526,7 +5532,14 @@ public final class TracingViewModel {
     /// a relaunch (study sessions only, as `sessionBlockReason`). The
     /// research screen's "Neustart nötig" line and the readiness copy read it.
     var relaunchPending: Bool {
-        studyMode && (participantIdentityChanged || assignmentOverrideChanged || comparisonSettingChanged)
+        studyMode && (identityRelaunchPending || assignmentOverrideChanged || comparisonSettingChanged)
+    }
+
+    /// A changed identity needs the relaunch only while a child is enrolled:
+    /// after a withdrawal of the child on the device (R-060) nobody is, and
+    /// enrolling the next child, not a relaunch, is what comes next.
+    private var identityRelaunchPending: Bool {
+        participantIdentityChanged && participantEnrolled
     }
 
     /// "…sofort startklar" is false while a relaunch is pending, so the
@@ -5597,6 +5610,68 @@ public final class TracingViewModel {
             environment: deliveryEnvironment.sample(),
             build: buildStamp))
         return newID
+    }
+
+    /// "Teilnahme widerrufen / Daten löschen" (R-060): the erasure over
+    /// this device's stores. `locations` is where export copies are looked
+    /// for; a test passes scratch directories.
+    func participantErasure(locations: ExportFileRetention.Locations = .live) -> ParticipantErasure {
+        ParticipantErasure(archive: participantArchive,
+                           enrolmentLog: enrolmentLog,
+                           setCompletion: setCompletion,
+                           withdrawals: withdrawalTally,
+                           exportDirectories: [locations.temporaryDirectory, locations.retainDirectory])
+    }
+
+    /// The child on the device now, as the erasure sees it: nil when nobody
+    /// is enrolled. Wiping them discards their in-flight trial WITHOUT
+    /// recording it (a withdrawn child's trial is not kept), empties the
+    /// live stores exactly as a hand-over does, and leaves the device
+    /// un-enrolled, as a fresh install is — the next "Nächstes Kind" enrols
+    /// a new child from there.
+    var liveParticipantForErasure: ParticipantErasure.LiveParticipant? {
+        guard participantEnrolled else { return nil }
+        return ParticipantErasure.LiveParticipant(id: ParticipantStore.participantId) { [weak self] in
+            guard let self else { return }
+            self.silenceOutgoingChildsVoice()
+            self.wipeLiveParticipantState()
+            ParticipantStore.withdrawCurrentParticipant()
+            self.participantEnrolled = ParticipantStore.isEnrolled
+            // `participantIdentityChanged` stays SET, as after every
+            // hand-over: it is what keeps the withdrawn child's letter from
+            // being recorded as an abandonment row (under a fresh,
+            // un-enrolled id) when the next "Nächstes Kind" runs, and that
+            // enrolment clears it (`reapplyParticipantIdentity`). It asks
+            // for no relaunch while nobody is enrolled
+            // (`identityRelaunchPending`): the start gate names enrolment.
+            self.assignmentOverrideChanged = false
+            self.refreshProgressMirror()
+        }
+    }
+
+    /// Every participant this device holds anything of, for the withdrawal
+    /// picker: oldest enrolment first, the live child marked.
+    struct WithdrawalCandidate: Identifiable, Equatable {
+        let id: UUID
+        let enrolledAt: Date?
+        let isLive: Bool
+    }
+
+    var withdrawalCandidates: [WithdrawalCandidate] {
+        let live = liveParticipantForErasure
+        return participantErasure().knownIDs(live: live).map { id in
+            let enrolledAt = enrolmentLog.enrolments.last(where: { $0.participantId == id })?.enrolledAt
+                ?? participantArchive.archivedParticipants.first(where: { $0.participantId == id })?.enrolledAt
+                ?? (live?.id == id ? ParticipantStore.enrolledAt : nil)
+            return WithdrawalCandidate(id: id, enrolledAt: enrolledAt, isLive: live?.id == id)
+        }
+        .sorted { ($0.enrolledAt ?? .distantFuture, $0.id.uuidString) < ($1.enrolledAt ?? .distantFuture, $1.id.uuidString) }
+    }
+
+    /// Erases every record of `id` (R-060). See `ParticipantErasure`.
+    func withdrawParticipant(_ id: UUID,
+                             locations: ExportFileRetention.Locations = .live) async -> ParticipantErasure.Outcome {
+        await participantErasure(locations: locations).erase(id, live: liveParticipantForErasure)
     }
 
     /// Records the live child's in-flight letter under the LIVE id, as a
@@ -6269,6 +6344,8 @@ extension TracingViewModel {
         // r31: the phoneme arm's renderer is TDPSOLA2 (pitch bake-off), so the stamp follows the arm.
         delivery.soundEngine = LiveSonificationKernel.engineStamp(for: audioCondition)
         delivery.recognizerAvailable = recognizerAvailable
+        delivery.recognizerModel = recognizerIdentity?.model
+        delivery.recognizerComputeUnits = recognizerIdentity?.computeUnits
         return PhaseRowContext(finalizedBy: finalizedBy,
                                probeAttempt: currentProbe != nil ? currentProbeAttempt : nil,
                                delivery: delivery,
@@ -6363,7 +6440,9 @@ extension TracingViewModel {
     /// Load the recognizer model now, not on the first child's first
     /// letter, and retry once on failure (R-034).
     func warmUpRecognizer() async {
-        recordRecognizerAvailability(await Self.loadRecognizer(letterRecognizer))
+        let available = await Self.loadRecognizer(letterRecognizer)
+        let identity = available ? await letterRecognizer.modelIdentity() : nil
+        recordRecognizerAvailability(available, identity: identity)
     }
 
     /// Start a warm-up that does NOT keep this view model alive: the load
@@ -6373,7 +6452,8 @@ extension TracingViewModel {
         let recognizer = letterRecognizer
         Task { [weak self] in
             let available = await TracingViewModel.loadRecognizer(recognizer)
-            self?.recordRecognizerAvailability(available)
+            let identity = available ? await recognizer.modelIdentity() : nil
+            self?.recordRecognizerAvailability(available, identity: identity)
         }
     }
 
@@ -6407,8 +6487,9 @@ extension TracingViewModel {
         return true
     }
 
-    func recordRecognizerAvailability(_ available: Bool) {
+    func recordRecognizerAvailability(_ available: Bool, identity: RecognizerIdentity? = nil) {
         recognizerAvailable = available
+        recognizerIdentity = available ? identity : nil
         if !available {
             lifecycleLogger.error("Recognizer model unavailable after warm-up and one retry — rows record recognizerAvailable=false")
         }

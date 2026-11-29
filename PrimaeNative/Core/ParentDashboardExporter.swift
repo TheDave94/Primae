@@ -107,7 +107,7 @@ struct ParentDashboardExporter {
         "outputRouteAtStart", "outputRouteAtEnd", "outputVolume", "outputLatency",
         "otherAudioPlaying", "secondaryAudioHint", "voiceId", "recognizerAvailable",
         "guidedAccess", "idleTimerDisabled", "lowPowerMode", "thermalState", "batteryLevel",
-    ] + buildColumns + observeSoundColumns + ["soundEngine"] + envelopeColumns + attemptColumns + r27Columns + finalTestColumns
+    ] + buildColumns + observeSoundColumns + ["soundEngine"] + envelopeColumns + attemptColumns + r27Columns + finalTestColumns + recognizerColumns
 
     /// Protocol r27's columns, newest-last (after the r25 attempt columns):
     /// the shear the primary `spatialDeviation`'s fit applied, in degrees
@@ -164,6 +164,12 @@ struct ParentDashboardExporter {
         "glimpseHiddenToFirstTouchSeconds", "glimpseRestarts",
     ]
 
+    /// Audit R-041's columns, newest-last (after the r27 final-test
+    /// columns): the recognizer model ("sha256:" + 16 hex of the compiled
+    /// model) and the compute units it ran on. Filled on every row written
+    /// once the model loaded; empty before.
+    static let recognizerColumns: [String] = ["recognizerModel", "recognizerComputeUnits"]
+
     /// The values for `phaseRowAppendedColumns`, in the same order.
     static func phaseRowAppendedFields(_ rec: PhaseSessionRecord, participantId: UUID) -> [String] {
         let d = rec.delivery
@@ -201,6 +207,7 @@ struct ParentDashboardExporter {
             rec.pauseSecondsPlanned.map { ParentDashboardExporter.fmt3($0) } ?? "",
             rec.glimpseHiddenToFirstTouchSeconds.map { ParentDashboardExporter.fmt3($0) } ?? "",
             int(rec.glimpseRestarts),
+            d?.recognizerModel ?? "", d?.recognizerComputeUnits ?? "",
         ]
     }
 
@@ -650,6 +657,7 @@ struct ParentDashboardExporter {
         participants: [ParticipantExportSource],
         enrolments: [EnrolmentRecord] = [],
         setAside: [ArchiveSetAside] = [],
+        withdrawals: Int = 0,
         separator sep: String,
         timeZone: TimeZone = .current
     ) -> Data {
@@ -665,7 +673,11 @@ struct ParentDashboardExporter {
         // — reads as lost data, not as a dropout. Nothing is written when
         // every archive file loaded, so such an export is unchanged.
         var out = setAside.map { setAsideLine($0) + "\n" }.joined()
-        if !setAside.isEmpty { out += "\n" }
+        // R-060: children withdrawn and erased on this device, as a count
+        // and nothing else, so they read as withdrawals, not as dropouts or
+        // lost data. Nothing is written when there were none.
+        if withdrawals > 0 { out += withdrawalsLine(withdrawals) + "\n" }
+        if !setAside.isEmpty || withdrawals > 0 { out += "\n" }
         out += blocks.joined(separator: Self.participantBlockSeparator)
         if !enrolments.isEmpty {
             out += Self.enrolmentBlockSeparator + enrolmentBlock(enrolments, separator: sep)
@@ -678,6 +690,13 @@ struct ParentDashboardExporter {
 
     /// `# setAside=<file> participantId=<id>` (B4, r16); the id is empty
     /// when the file name does not start with one.
+    /// `# withdrawals=<N>` (R-060): how many children were withdrawn and
+    /// their data erased on this device. A count only — no id, no time, no
+    /// arm.
+    static func withdrawalsLine(_ count: Int) -> String {
+        "# withdrawals=\(count)"
+    }
+
     static func setAsideLine(_ file: ArchiveSetAside) -> String {
         "# setAside=\(file.fileName) participantId=\(file.participantId?.uuidString ?? "")"
     }
@@ -749,8 +768,10 @@ struct ParentDashboardExporter {
     /// there is something to put in it, as the CSV's block is.
     static func combinedJSONData(participants: [ParticipantExportSource],
                                  enrolments: [EnrolmentRecord] = [],
-                                 setAside: [ArchiveSetAside] = []) throws(ExportError) -> Data {
-        try encodedJSON(combinedJSONExports(participants, enrolments: enrolments, setAside: setAside))
+                                 setAside: [ArchiveSetAside] = [],
+                                 withdrawals: Int = 0) throws(ExportError) -> Data {
+        try encodedJSON(combinedJSONExports(participants, enrolments: enrolments, setAside: setAside,
+                                            withdrawals: withdrawals))
     }
 
     /// The combined JSON's top-level array, built on the main actor (the
@@ -758,14 +779,16 @@ struct ParentDashboardExporter {
     /// yet encoded. Encoding it is `encodedJSON`, which runs anywhere.
     fileprivate static func combinedJSONExports(_ participants: [ParticipantExportSource],
                                                 enrolments: [EnrolmentRecord],
-                                                setAside: [ArchiveSetAside]) -> [CombinedJSONElement] {
+                                                setAside: [ArchiveSetAside],
+                                                withdrawals: Int) -> [CombinedJSONElement] {
         var elements: [CombinedJSONElement] = participants.map {
             .participant(snapshotWithMetrics(from: $0.snapshot, participantId: $0.participantId,
                                              progress: $0.progress, rawTraces: $0.rawTraces,
                                              enrolledAt: $0.enrolledAt))
         }
-        if !enrolments.isEmpty || !setAside.isEmpty {
-            elements.append(.enrolmentBlock(EnrolmentBlockJSON(enrolments: enrolments, setAside: setAside)))
+        if !enrolments.isEmpty || !setAside.isEmpty || withdrawals > 0 {
+            elements.append(.enrolmentBlock(EnrolmentBlockJSON(enrolments: enrolments, setAside: setAside,
+                                                               withdrawals: withdrawals)))
         }
         return elements
     }
@@ -893,10 +916,14 @@ struct ParentDashboardExporter {
         let enrolments: [EnrolmentJSON]
         /// Omitted when nothing was set aside, like the CSV lines.
         let setAside: [SetAsideJSON]?
+        /// The `# withdrawals=` count (R-060); omitted when zero, like the
+        /// CSV line.
+        let withdrawals: Int?
 
-        init(enrolments: [EnrolmentRecord], setAside: [ArchiveSetAside]) {
+        init(enrolments: [EnrolmentRecord], setAside: [ArchiveSetAside], withdrawals: Int) {
             self.enrolments = enrolments.map(EnrolmentJSON.init)
             self.setAside = setAside.isEmpty ? nil : setAside.map(SetAsideJSON.init)
+            self.withdrawals = withdrawals > 0 ? withdrawals : nil
         }
     }
 
@@ -1068,11 +1095,12 @@ struct ParentDashboardExporter {
         participants: [ParticipantExportSource],
         enrolments: [EnrolmentRecord] = [],
         setAside: [ArchiveSetAside] = [],
+        withdrawals: Int = 0,
         format: DashboardExportFormat,
         tempDirectory: URL = FileManager.default.temporaryDirectory
     ) throws(ExportError) -> URL {
         try writePrepared(prepareCombinedExport(participants: participants, enrolments: enrolments,
-                                                setAside: setAside, format: format),
+                                                setAside: setAside, withdrawals: withdrawals, format: format),
                           to: tempDirectory)
     }
 
@@ -1087,11 +1115,12 @@ struct ParentDashboardExporter {
         participants: [ParticipantExportSource],
         enrolments: [EnrolmentRecord] = [],
         setAside: [ArchiveSetAside] = [],
+        withdrawals: Int = 0,
         format: DashboardExportFormat,
         locations: ExportFileRetention.Locations = .live
     ) throws(ExportError) -> URL {
         let url = try combinedExportFileURL(participants: participants, enrolments: enrolments,
-                                            setAside: setAside, format: format,
+                                            setAside: setAside, withdrawals: withdrawals, format: format,
                                             tempDirectory: locations.temporaryDirectory)
         retainCopy(of: url, in: locations.retainDirectory)
         return url
@@ -1109,11 +1138,12 @@ struct ParentDashboardExporter {
         participants: [ParticipantExportSource],
         enrolments: [EnrolmentRecord] = [],
         setAside: [ArchiveSetAside] = [],
+        withdrawals: Int = 0,
         format: DashboardExportFormat,
         locations: ExportFileRetention.Locations = .live
     ) async throws(ExportError) -> URL {
         let prepared = prepareCombinedExport(participants: participants, enrolments: enrolments,
-                                             setAside: setAside, format: format)
+                                             setAside: setAside, withdrawals: withdrawals, format: format)
         let result = await Task.detached(priority: .userInitiated) { () -> Result<URL, ExportError> in
             do throws(ExportError) {
                 let url = try writePrepared(prepared, to: locations.temporaryDirectory)
@@ -1149,6 +1179,7 @@ struct ParentDashboardExporter {
         participants: [ParticipantExportSource],
         enrolments: [EnrolmentRecord] = [],
         setAside: [ArchiveSetAside] = [],
+        withdrawals: Int = 0,
         format: DashboardExportFormat
     ) -> PreparedCombinedExport {
         // Distinct participants, never the enrolments: N is the children
@@ -1160,16 +1191,19 @@ struct ParentDashboardExporter {
             return PreparedCombinedExport(
                 filename: "primae_progress_ALL_\(tag).csv",
                 body: .delimited(combinedDelimitedData(participants: participants, enrolments: enrolments,
-                                                       setAside: setAside, separator: ",")))
+                                                       setAside: setAside, withdrawals: withdrawals,
+                                                       separator: ",")))
         case .tsv:
             return PreparedCombinedExport(
                 filename: "primae_progress_ALL_\(tag).tsv",
                 body: .delimited(combinedDelimitedData(participants: participants, enrolments: enrolments,
-                                                       setAside: setAside, separator: "\t")))
+                                                       setAside: setAside, withdrawals: withdrawals,
+                                                       separator: "\t")))
         case .json:
             return PreparedCombinedExport(
                 filename: "primae_progress_ALL_\(tag).json",
-                body: .json(combinedJSONExports(participants, enrolments: enrolments, setAside: setAside)))
+                body: .json(combinedJSONExports(participants, enrolments: enrolments, setAside: setAside,
+                                                withdrawals: withdrawals)))
         }
     }
 

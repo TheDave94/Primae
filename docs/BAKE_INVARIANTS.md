@@ -201,6 +201,8 @@ judged not-viable (see `g3_curved_not_viable.md`). Threshold 5
 (Y-junction gap) is construction-enforced and reviewed by the
 visual-sweep workflow (§4).
 
+**Freeze gate, archival calibration (R-119, audit decision D13; recorded 2026-11-29).** The numeric thresholds in this section are constants in `scripts/audit_invariants.py` (`G1_DEFAULT_THRESHOLD = 0.2005`, `G3_DEFAULT_THRESHOLD = 2.05`; read by `scripts/run_gates.py`). They were calibrated once, on the 2026-05 corpus and its session pairs, and that population is not the one they now gate (later bakes, other weights). They are freeze gates: a bake that fails one is rejected, and a threshold changes only by a deliberate, evidenced recalibration recorded here, never by editing the constant to admit a candidate. They are not re-derived per bake and do not claim to be optimal for the current corpus.
+
 ### Threshold 1 — Asymmetry-profile drift from reference (Rule 1)
 
 Per-point asymmetry computed via the perpendicular cross-section

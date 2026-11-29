@@ -8,6 +8,7 @@
 
 import CoreGraphics
 import CoreML
+import CryptoKit
 import Foundation
 import OSLog
 import Synchronization
@@ -79,6 +80,20 @@ struct RecognitionResult: Equatable, Sendable {
     }
 }
 
+// MARK: - Model identity
+
+/// Which model and which compute units produced a row's recognition
+/// columns (audit R-041). The model is named by a digest of the compiled
+/// `.mlmodelc` the loader loads (`CoreMLLetterRecognizer.modelDigest`),
+/// because the binary's Mach-O UUID (`BuildStamp.buildUUID`) does not cover
+/// a bundle resource; the units by `CoreMLLetterRecognizer.computeUnits`.
+struct RecognizerIdentity: Equatable, Sendable {
+    /// "sha256:" + the first 16 hex digits of the compiled model's digest.
+    let model: String
+    /// `MLComputeUnits` the model was loaded with ("cpuOnly", …).
+    let computeUnits: String
+}
+
 // MARK: - Protocol
 
 /// Async recognition seam. Swap `StubLetterRecognizer` in tests.
@@ -98,9 +113,14 @@ protocol LetterRecognizerProtocol: Sendable {
     /// every `recognize` call returns `nil`; the UI uses this to
     /// distinguish "model missing" from "model said no".
     func isModelAvailable() async -> Bool
+    /// The model and compute units behind `recognize` (R-041); nil when no
+    /// bundled model backs it (a stub, an injected classifier).
+    func modelIdentity() async -> RecognizerIdentity?
 }
 
 extension LetterRecognizerProtocol {
+    func modelIdentity() async -> RecognizerIdentity? { nil }
+
     /// Convenience overload omitting stroke breaks and
     /// `historicalFormScores` (single-stroke letters, freeform mode).
     func recognize(points: [CGPoint],
@@ -160,6 +180,9 @@ nonisolated final class CoreMLLetterRecognizer: LetterRecognizerProtocol, Sendab
     private static let modelCache = Mutex<ModelCache>(ModelCache())
 
     private let calibrator: ConfidenceCalibrator
+    /// False when a test injected the classifier: no bundled model backs
+    /// this instance, so it names none (`modelIdentity`).
+    private let usesBundledModel: Bool
     /// Classification is the only Vision-touching step — taking it as
     /// an injectable closure lets tests stub it without bundling a
     /// `.mlpackage`, so renderToImage + makeResult become testable.
@@ -171,6 +194,7 @@ nonisolated final class CoreMLLetterRecognizer: LetterRecognizerProtocol, Sendab
     init(calibrator: ConfidenceCalibrator = ConfidenceCalibrator(),
          classifier: Classifier? = nil) {
         self.calibrator = calibrator
+        self.usesBundledModel = classifier == nil
         self.classify = classifier ?? Self.defaultClassifier
     }
 
@@ -183,6 +207,14 @@ nonisolated final class CoreMLLetterRecognizer: LetterRecognizerProtocol, Sendab
     /// on the `Classifier` typealias here.
     private static let defaultClassifier: @Sendable (CGImage) -> [LetterClassification] = { image in
         guard let model = CoreMLLetterRecognizer.loadModelIfNeeded() else { return [] }
+        return CoreMLLetterRecognizer.classify(image, with: model)
+    }
+
+    /// One Vision request against `model`, projected onto
+    /// `LetterClassification`. `internal` so the compute-units device
+    /// instrument (`RecognizerComputeUnitsDeviceTests`, R-041) runs the
+    /// production request on models loaded with other units.
+    static func classify(_ image: CGImage, with model: VNCoreMLModel) -> [LetterClassification] {
         let request = VNCoreMLRequest(model: model)
         request.imageCropAndScaleOption = .centerCrop
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
@@ -223,6 +255,19 @@ nonisolated final class CoreMLLetterRecognizer: LetterRecognizerProtocol, Sendab
     nonisolated static func loadModelBlocking() -> Bool {
         loadModelIfNeeded() != nil
     }
+
+    /// The bundled model's identity (R-041). The digest reads the ~4 MB
+    /// compiled model once, so it runs on a detached Task, never on main.
+    func modelIdentity() async -> RecognizerIdentity? {
+        guard usesBundledModel else { return nil }
+        return await Task.detached(priority: .utility) { Self.bundledIdentity }.value
+    }
+
+    /// Computed once per process, from the compiled model the loader loads.
+    nonisolated static let bundledIdentity: RecognizerIdentity? = {
+        guard let url = compiledModelURL(), let digest = modelDigest(at: url) else { return nil }
+        return RecognizerIdentity(model: digest, computeUnits: name(of: computeUnits))
+    }()
 
     func recognize(points: [CGPoint],
                    strokeStartIndices: [Int],
@@ -330,6 +375,17 @@ nonisolated final class CoreMLLetterRecognizer: LetterRecognizerProtocol, Sendab
         modelCandidates().first
     }
 
+    /// The compute units the study's recognizer runs on (R-041). Pinned to the
+    /// CPU by the device measurement (`RecognizerComputeUnitsDeviceTests`, iPad,
+    /// 2026-11-29, 1662 inputs): `.cpuAndNeuralEngine` (what the app used
+    /// until now) and `.all` run fp16 and changed the exported confidence /
+    /// raw score on 1474 of 1662 inputs (max class-score difference 0.125, top
+    /// label never); `.cpuAndGPU` was bit-identical to the CPU. The CPU is the
+    /// reference, repeatable (0 of 1662 differ run to run) and as fast per
+    /// request (median 0.939 ms vs 0.931–0.989 ms for the others). See
+    /// DECISIONS.md, "R-041".
+    static let computeUnits: MLComputeUnits = .cpuOnly
+
     private static func loadModel() -> VNCoreMLModel? {
         let candidates = modelCandidates()
         guard !candidates.isEmpty else {
@@ -341,13 +397,86 @@ nonisolated final class CoreMLLetterRecognizer: LetterRecognizerProtocol, Sendab
         // in `Package.swift`), so a raw `.mlpackage` is no longer a shipping
         // form and the former `MLModel.compileModel(at:)` fallback here was
         // unreachable (R-098).
-        guard let url = candidates.first(where: { $0.isCompiled })?.url else {
+        guard let url = compiledModelURL() else {
             recognizerLogger.warning("GermanLetterRecognizer found but unusable — letter recognition disabled")
             return nil
         }
+        return makeVisionModel(at: url, computeUnits: computeUnits)
+    }
+
+    /// The compiled `.mlmodelc` the loader loads: the first compiled
+    /// candidate, or nil when none shipped.
+    nonisolated static func compiledModelURL() -> URL? {
+        modelCandidates().first(where: { $0.isCompiled })?.url
+    }
+
+    /// "sha256:" + 16 hex digits naming the compiled model at `url`: its
+    /// program, its weights and its ordered class labels (`modelDigest(
+    /// directory:classLabels:)`). Nil when the model cannot be read.
+    nonisolated static func modelDigest(at url: URL) -> String? {
+        let config = MLModelConfiguration()
+        config.computeUnits = .cpuOnly
+        guard let model = try? MLModel(contentsOf: url, configuration: config),
+              let labels = model.modelDescription.classLabels as? [String] else { return nil }
+        return modelDigest(directory: url, classLabels: labels)
+    }
+
+    /// The digest over `model.mil`, every file under `weights/` (sorted by
+    /// relative path, each as path, NUL, bytes, NUL) and the class labels in
+    /// model order (newline-joined, after "classLabels" and a NUL). NOT the
+    /// whole directory: `coremldata.bin` serialises the model's metadata
+    /// map in no fixed order, so two compilations of the same .mlpackage in
+    /// one build differed there by 187 bytes (measured 2026-11-29, lane
+    /// MLCU) while `model.mil` and the weights were byte-identical; the
+    /// labels, which only that file carries, are read through
+    /// `MLModelDescription` instead. Nil without `model.mil`.
+    nonisolated static func modelDigest(directory url: URL, classLabels: [String]) -> String? {
+        let root = url.resolvingSymlinksInPath()
+        guard let walker = FileManager.default.enumerator(
+            at: root, includingPropertiesForKeys: [.isRegularFileKey]) else { return nil }
+        var files: [(rel: String, url: URL)] = []
+        let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
+        for case let file as URL in walker {
+            let f = file.resolvingSymlinksInPath()
+            guard (try? f.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+                  f.path.hasPrefix(prefix) else { continue }
+            let rel = String(f.path.dropFirst(prefix.count))
+            if rel == "model.mil" || rel.hasPrefix("weights/") { files.append((rel, f)) }
+        }
+        guard files.contains(where: { $0.rel == "model.mil" }) else { return nil }
+        var hasher = SHA256()
+        for file in files.sorted(by: { $0.rel < $1.rel }) {
+            guard let data = try? Data(contentsOf: file.url) else { return nil }
+            hasher.update(data: Data(file.rel.utf8))
+            hasher.update(data: Data([0]))
+            hasher.update(data: data)
+            hasher.update(data: Data([0]))
+        }
+        hasher.update(data: Data("classLabels".utf8))
+        hasher.update(data: Data([0]))
+        hasher.update(data: Data(classLabels.joined(separator: "\n").utf8))
+        hasher.update(data: Data([0]))
+        let hex = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return "sha256:" + hex.prefix(16)
+    }
+
+    /// The export's name for a compute-units choice.
+    nonisolated static func name(of units: MLComputeUnits) -> String {
+        switch units {
+        case .cpuOnly: return "cpuOnly"
+        case .cpuAndGPU: return "cpuAndGPU"
+        case .cpuAndNeuralEngine: return "cpuAndNeuralEngine"
+        case .all: return "all"
+        @unknown default: return "unknown(\(units.rawValue))"
+        }
+    }
+
+    /// The compiled model at `url`, loaded with `computeUnits`, uncached.
+    /// `internal` for the compute-units device instrument (R-041).
+    static func makeVisionModel(at url: URL, computeUnits: MLComputeUnits) -> VNCoreMLModel? {
         do {
             let config = MLModelConfiguration()
-            config.computeUnits = .cpuAndNeuralEngine
+            config.computeUnits = computeUnits
             let core = try MLModel(contentsOf: url, configuration: config)
             return try VNCoreMLModel(for: core)
         } catch {
@@ -529,9 +658,12 @@ nonisolated final class CoreMLLetterRecognizer: LetterRecognizerProtocol, Sendab
 /// a missing model.
 struct StubLetterRecognizer: LetterRecognizerProtocol {
     let result: RecognitionResult?
+    /// What `modelIdentity()` reports (R-041); nil by default.
+    let identity: RecognizerIdentity?
 
-    init(result: RecognitionResult? = nil) {
+    init(result: RecognitionResult? = nil, identity: RecognizerIdentity? = nil) {
         self.result = result
+        self.identity = identity
     }
 
     /// Convenience: build a recognizer that always reports the given
@@ -580,4 +712,5 @@ struct StubLetterRecognizer: LetterRecognizerProtocol {
     }
 
     func isModelAvailable() async -> Bool { result != nil }
+    func modelIdentity() async -> RecognizerIdentity? { identity }
 }

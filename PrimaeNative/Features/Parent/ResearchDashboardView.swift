@@ -32,6 +32,11 @@ struct ResearchDashboardView: View {
     /// error for a malformed one.
     @State private var restoreIDText = ""
     @State private var restoreError: String?
+    /// "Teilnahme widerrufen / Daten löschen" (R-060): the child picked by
+    /// participant id, the one awaiting the confirm, and the outcome text.
+    @State private var withdrawalSelection: UUID?
+    @State private var pendingWithdrawal: TracingViewModel.WithdrawalCandidate?
+    @State private var withdrawalMessage: String?
     /// Proctor-facing refusal reason from a cold-probe button
     /// (`startColdProbe`/`startPostTest` return non-nil on refusal).
     /// Surfaced via `.alert` so a silent VM refusal is never
@@ -476,6 +481,8 @@ struct ResearchDashboardView: View {
             .buttonStyle(.bordered)
             .disabled(restoreIDText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
+            withdrawalControls
+
             // Absent in the study build (r27, audit 2026-11-23): stored
             // calibrations are ignored there, and "Nächstes Kind" wipes them.
             if ProctorControls.isShown(.calibrationWipe) {
@@ -532,6 +539,69 @@ struct ResearchDashboardView: View {
         } message: { probe in
             Text(probe.warning)
         }
+    }
+
+    // MARK: - Withdrawal (R-060)
+
+    /// "Teilnahme widerrufen / Daten löschen": pick one child by id, confirm,
+    /// erase every record of them (`TracingViewModel.withdrawParticipant`).
+    @ViewBuilder
+    private var withdrawalControls: some View {
+        let candidates = vm.withdrawalCandidates
+        Divider().padding(.vertical, 2)
+        Text(WithdrawalCopy.title)
+            .font(.body(FontSize.md, weight: .semibold))
+        Text(WithdrawalCopy.explanation)
+            .font(.caption)
+            .foregroundStyle(Color.inkSoft)
+        Picker("Teilnehmer-ID", selection: $withdrawalSelection) {
+            Text("Kind auswählen …").tag(UUID?.none)
+            ForEach(candidates) { c in
+                Text(withdrawalLabel(c)).tag(UUID?.some(c.id))
+            }
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("withdrawalPicker")
+        if let withdrawalMessage {
+            statusLabel(withdrawalMessage, systemImage: "info.circle.fill", tint: .orange)
+                .font(.caption)
+        }
+        Button(role: .destructive) {
+            pendingWithdrawal = candidates.first { $0.id == withdrawalSelection }
+        } label: {
+            Label(WithdrawalCopy.title, systemImage: "person.crop.circle.badge.xmark")
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+        }
+        .buttonStyle(.bordered)
+        .tint(.red)
+        .disabled(!candidates.contains { $0.id == withdrawalSelection })
+        .accessibilityIdentifier("withdrawalButton")
+        .confirmationDialog(WithdrawalCopy.confirmTitle,
+                            isPresented: Binding(get: { pendingWithdrawal != nil },
+                                                 set: { if !$0 { pendingWithdrawal = nil } }),
+                            titleVisibility: .visible,
+                            presenting: pendingWithdrawal) { candidate in
+            Button("Endgültig löschen", role: .destructive) {
+                Task {
+                    let outcome = await vm.withdrawParticipant(candidate.id)
+                    withdrawalMessage = WithdrawalCopy.message(for: outcome)
+                    if case .erased = outcome { withdrawalSelection = nil }
+                }
+            }
+            Button("Abbrechen", role: .cancel) {}
+        } message: { candidate in
+            Text(WithdrawalCopy.confirmMessage(for: candidate))
+        }
+    }
+
+    private func withdrawalLabel(_ c: TracingViewModel.WithdrawalCandidate) -> String {
+        var label = c.id.uuidString
+        if let at = c.enrolledAt {
+            label += " · " + at.formatted(date: .numeric, time: .shortened)
+        }
+        if c.isLive { label += " · aktuelles Kind" }
+        return label
     }
 
     // MARK: - Phoneme coverage (phoneme-arm pilot-readiness check)

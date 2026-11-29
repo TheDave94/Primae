@@ -2322,7 +2322,17 @@ Six papers read in full (both sides):
 
 - Default iOS file protection (`NSFileProtectionCompleteUntilFirstUserAuthentication`) is kept; `.complete` is not set, because it makes writes fail while the device is locked and could lose child data mid-session (`docs/AUDIT_2026-10-01.md`, F4).
 - Per-child data are excluded from backup (R-061), to make thesis §6.8 true.
-- On-device erasure (R-060) waits on the withdrawal policy, to be settled in the supervisor meeting.
+- On-device erasure (R-060) waits on the withdrawal policy, to be settled in the supervisor meeting. → **2026-11-29:** built; see "Withdrawal and erasure (R-060)" below.
+
+---
+
+## Withdrawal and erasure (R-060) (decided 2026-11-29, lane ERASE, dispatched by the supervisor seat; recorded as item 4 of protocol revision 34, integration INTEG-R34; feedback welcome)
+
+- **Authority, stated plainly.** No withdrawal-policy ruling of David's is on file. The TRIAGE row cites "Policy D5"; no such policy is defined in this repo (D5 here is the `direct`-phase cut), and the only rule on record is the "Data at rest" bullet above, which deferred erasure to a policy. The supervisor seat dispatched the build on 2026-11-29; everything below is a seat decision David may override.
+- **What it does.** Research Dashboard → "Teilnahme widerrufen / Daten löschen": the proctor picks ONE child by participant id (every id the device holds anything of: sealed sessions, set-aside archive copies, enrolment records, the live child), confirms, and the app deletes, in this order: every export file in `Exports/` and tmp/ whose bytes name the id (a combined export goes whole; the other children are still on the device and the next export writes them again; an unreadable export file goes too, since it cannot be shown not to hold the child); for the child on the device, the live stores (as a hand-over wipes them, without recording the in-flight trial) and the identity keys, so the device stands un-enrolled as a fresh install does; the set-completion entry; the enrolment record; every archive file of the id (each session, a set-aside copy, a staging leftover). Each delete is checked on disk. The order keeps the archive and the enrolment record last, so a failure part-way leaves the child listed and the action can be run again (`ParticipantErasure.swift`).
+- **What stays: a count, nothing else.** `UserDefaultsWithdrawalTally` keeps how many children were withdrawn on the device, incremented once per completed erasure, and the export writes it as `# withdrawals=<N>` (JSON: `withdrawals`). No id, no time, no arm, no subset. **Why keep it at all:** without it a withdrawn child's enrolment simply vanishes, and the analysis cannot tell "enrolled n, withdrew k, analysed n−k" from a dropout or from lost data — the export already separates those two (`# setAside=` for lost files, the enrolment block for dropouts), and a third silent cause would blur both. A count is not personal data and identifies nobody. **Why not more:** an arm or a timestamp per withdrawal would, for a small pilot whose proctor knows which child withdrew, disclose that child's assignment — data about the child that the withdrawal asked to remove. Attrition by arm for withdrawals is therefore not reportable from the device; the thesis reports withdrawals as one number.
+- **Limits.** Copies that already left the device (shared, AirDropped, pulled with `devicectl`) are outside the app's reach and must be deleted where they are; the dashboard text says so. A live store file set aside as undecodable (`StoreFileQuarantine`) cannot be attributed to a child without decoding it and is not touched. Uninstalling the app remains the way to erase everything.
+- **Proposed protocol history text (number assigned at integration):** "R-060: a child can be withdrawn and erased on the device (Research Dashboard, 'Teilnahme widerrufen / Daten löschen'): archive, enrolment record, set-completion entry, export copies naming the child and, for the live child, the live stores and identity. The combined export gains a leading `# withdrawals=<N>` line (JSON: `withdrawals` in the last element), a count only, written only when N > 0; an export without withdrawals is unchanged."
 
 ---
 
@@ -2394,7 +2404,7 @@ NS_UNAVAILABLE, so they are allocated through the runtime after checking the bac
 mapping row and both owners' wiring were mutation-checked RED on the iPad.
 NOT observed: a real interruption by ANOTHER audio client (Siri, a call). `SessionInterruptionUITests` raises
 one through `XCUIDevice.siriService` with `-popCapture` logging both notifications, but the device's
-"Enable UI Automation" passcode sheet stopped the run; it needs a human at the iPad once.
+"Enable UI Automation" passcode sheet stopped the run; it needs a human at the iPad once. → **2026-11-29 (lane SIRI):** observed. `XCUIDevice.siriService` does not reach the app (no `app.resign`, no `session.*` lines; same as 5ddbe541). A real Clock timer alarm does: `session.inactive source=2 reason=0` 1.14 s into the observe voice, `voice.interruption began intent=true` 0.12 s later, no `session.resumption` posted and no resume, then the voice sounds again in guided. `check_interruption_capture.py` GREEN. Not observed in a real interruption: a posted `recommendation=1` (covered by the forged-notification tests). `testSiriInterruptionIsLogged`, which passed while observing nothing, is removed (INTEG-R34); `testClockTimerInterruptsVoice` is the instrument. The SIRI run's portrait tracing screenshot (the "I" stroke horizontal while the log said Landscape Right) is a capture artefact, not a canvas/chrome mismatch: a live `xcrun devicectl device capture screenshot` during tracing (INTEG-R34, 2026-11-29, `integ34/live-tracing-2.png`) shows the session landscape, the rail on the left and the "I" vertical, and that frame turned 90° clockwise reproduces the XCUITest shot element for element (XCUITest saves the native-portrait framebuffer without the interface rotation). Nothing to fix.
 
 **2. The observers register synchronously.** `AudioSessionInterruption.observe(on:_:)` creates the two
 notification sequences in the caller (registration happens when a sequence is created) and returns ONE task
@@ -2770,6 +2780,113 @@ The r32 failures it closes (median, seeds passing of 8, 48 kHz): I +600 c @0.5/1
 **Device verification (lane R33B, iPad13,8, head of the r33 branch):** measured 2026-11-28 on the branch head (Debug-Study unless named). `TDPSOLA2LevelContinuityTests` on the iPad: worst adjacent step A -0.024 dB, L +0.018, I +0.015, M +0.013, F -0.015 dB (the offline numbers to the printed digit); with the ramp width set to 0 it is RED (2 tests in 1 suite, 36 issues; worst I +0.758 dB at 390 -> 400 c), restored GREEN. Touched suites (TDPSOLA2LevelContinuity, R33Candidate, ProductionRenderer, Envgap and EnvgapA flags, StudyProtocol, HarmonicNoise, PitchGate): 39 tests in 8 suites passed; `TDPSOLA2RealtimeTests` 3 of 3 passed, production against `.r32` per 256 frames: voiced median 91.5-108.1 against 91.3-105.8 us, p99 at most 119.4 against 118.5 us, F median 466 against 462 us (within about 2 %). Trajectory goldens re-frozen for A, I, L, M (this drive holds the phonemes at 0 c, so the ramp does not act; items 11 and 15 move the blocks, worst 1.3 %, I; F and the carrier unmoved): `SonificationRegressionTests`, `TDPSOLA2IdentityTests`, `PhonemeOnsetTests` 25 tests in 3 suites passed. `LoopSeamRegressionTests.attackStillPlaysOnce`: under item 11 I's first PSOLA'd grain reaches the last 62 samples of the flat grain (at most 4.4e-6, about -107 dBFS), so the attack is bit for bit up to 96 samples before the flat grain's end and within 1e-5 in that tail; with the tail set to 0 it records the I failure. Seam and output-rate suites: 18 tests in 5 suites passed. `Primae-DeviceTests`: `PitchMetricSelfTests`, `BakeoffMetricSelfTests`, R20 capture (control and all, phoneme and spatial), R20 onset (off), R20 offline listening: 46 tests, 0 failures; R20 onset to -20 dB at the mixer: phoneme median 22.5 ms (4 valid runs of 8), spatial 10.0 ms (8 of 8). UI: `LetterSwitchCaptureUITests` 3 of 3, `RealTracingUITests` in all three arms, `FinalTestSessionUITests` 3 of 3; `scripts/r072_switch.py --expect-fade-ms 400` PASS in every arm (phoneme kernel fades 399/399/394/399 ms, largest disc_db 15.8 dB; spatial 394/394/399/399 ms, 18.3 dB; silent peak -240 dBFS). Release-Study build: 0 warnings, `_primae_build_identity_study`, installed clean-slate on the iPad.
 
 **Item 15 acts on repeated periods only (lane INTEG-R33).** As the bench built it, item 15 also respaced a SKIPPED period (rate > 1) by its noise donor's period. The full suite on the integration build caught it: `TDQPulseTests.noTick`, A at rate 2.0, 5 isolated hf ticks (limit 1; r32 1). The ticks came from item 15 alone (offline, r32 + item 15 = 5, r32 + item 11 = 1) and were the same on the iPad and in the macOS driver. Item 15 is for the time-stretch (rate < 1), where every period plays twice, so it now applies only where the grain's mark is not ahead of the previous grain's (a repeat). With that change, A at rate 2.0 has 0 ticks, and every voiced letter at rates 0.5 / 0.7 / 1.2 / 1.4 / 1.6 / 1.7 / 1.8 / 2.0 has at most 1 (r32: A 2 at 1.7). The offline pitch bench is still 491 / 0 at 48 and 44.1 kHz with every row 8/8 seeds. The rate 0.5 and rate 1 listening cells are unchanged bit for bit. The two rate-2 listening cells (I and M at +600 c) were re-pinned in `TDPSOLA2R33CandidateTests`.
+
+## Media-services reset rebuilds the audio graph (decided 2026-11-29, supervisor ruling, lane MEDIARESET; R-038 media half)
+
+Ruling (supervisor, under David's "nothing is off limits, core changes tested extra thoroughly"): handle
+`AVAudioSession.mediaServicesWereResetNotification` so the study audio works again without a relaunch. This
+restructures `AudioEngine.swift` under the careful-change procedure.
+
+**1. The graph is rebuilt, not repaired.** After a reset every AVAudio object the process held is dead.
+`AudioEngine.rebuildAfterMediaReset()` builds a fresh `AVAudioEngine`, player and time-pitch unit (`engine`,
+`player`, `timePitch` are `var`s now), carries rate, pitch, pan and loudness gain over, re-arms the launch-armed
+probe tap before any start, and re-runs the launch start-up through `startGate`: its prepare re-applies the
+session category and the IO buffer the reset discarded, then activates, then starts. In the background nothing
+starts; the next play starts the engine.
+
+**2. Nothing captures an engine.** `EngineStartGate.production(engine:)` takes a provider and reads it at every
+call (it captured the launch engine before). Mutation-checked: a gate holding the first engine never started the
+rebuilt one, and the next host play crashed the test process.
+
+**3. One observer, one order.** The live voice observes the notification (the study always hosts `AudioEngine`
+under it) and does, in order: host rebuild, a fresh `SourceNodeOutput` for the SAME kernel attached to the new
+graph (slots, the loaded sound and the controls survive), rate read-back (r31). AudioEngine has no observer of
+its own for it; the `nonisolated deinit` observer store is unchanged.
+
+**4. A sounding voice resumes with a 20 ms fade-in; an idle one opens nothing.** Not `fadeInFrames: 0`: the
+rebuilt engine can render before the resume continuation runs; that render applies the reset's close as the
+kernel's duck, and a zero-fade same-slot re-open inside the duck takes POP2's resume-same-sound path, which
+restores the envelope but not the falling duck shape, so the voice dies with the gate open. Measured on the iPad
+(the 7-suite run, twice): one -6.0 dB bin, then exact zeros while `isPlaying` read true. The fake-output test
+renders between the close and the re-open and pins it (mutation to zero fade: RED).
+
+**5. Dead taps are forgotten, never removed.** Measured on the iPad with a REAL reset (Settings > Developer >
+Reset Media Services > Reset Audio Services, driven by `MediaServicesResetUITests`): `removeTapOnBus:` on the
+dead mixer raised an NSException and aborted the app (DEBUG capture's tap). `PopCapture.moveTap` and
+`AudioSignalProbe.forgetTap` drop the old node without touching it.
+
+Evidence (physical iPad 00008103-000E60311AE8801E, Debug-Study): see TRIAGE R-038 and the lane commit's
+Evidence section. Protocol: a session no longer goes silent until relaunch after a media-services reset; the
+change is recorded as protocol revision 34 (integration INTEG-R34, with R-041 and the configuration-change half).
+
+## R-041 — the letter recognizer runs on the CPU, and every row names its model (lane MLCU, 2026-11-29; export change)
+
+**Question.** The recognizer loaded `GermanLetterRecognizer` with `.cpuAndNeuralEngine`, and no row said which model or
+which compute units produced its recognition columns. Is a recognition value reproducible, and attributable?
+
+**Measurement (M8), on the study iPad.** `RecognizerComputeUnitsDeviceTests` (scheme `Primae-DeviceTests`; it fails on a
+simulator) runs the production Vision request on 1662 drawings: every bundled Regular letter on the study canvas in seven
+forms (reference, two wobbles, shear, narrow, two seeded jitters) plus 10 seeded scribbles, once per `MLComputeUnits` and
+twice per unit for repeatability.
+
+| units | load | median / p95 per request | run-to-run | vs `cpuOnly`: top label / export fields differ |
+|---|---|---|---|---|
+| `cpuOnly` | 1.5 ms | 0.939 / 1.011 ms | 0 of 1662 | — |
+| `cpuAndGPU` | 68.9 ms | 0.931 / 0.979 ms | 0 of 1662 | 0 / 0 (max score diff 0) |
+| `cpuAndNeuralEngine` | 158.0 ms | 0.989 / 1.260 ms | 0 of 1662 | 0 / 1474 (max score diff 0.125) |
+| `all` | 64.7 ms | 0.966 / 1.050 ms | 0 of 1662 | 0 / 1474 (max score diff 0.125) |
+
+The Neural Engine computes in fp16, so the calibrated confidence and the raw top score the export writes moved on 89 % of
+inputs (e.g. `A/wob3` 0.9965/9.1719 on the CPU, 0.9964/9.1328 on the Neural Engine); the predicted letter never did.
+Every unit repeats itself exactly, so the problem is not noise on one device but a value that depends on which
+silicon ran it. (The first request of the first unit tested, `cpuOnly`, took 76 ms: that is the process's first Vision
+request, which the app's recognizer warm-up absorbs, not a property of the CPU path.)
+
+**Decision.** `CoreMLLetterRecognizer.computeUnits = .cpuOnly`. The rule was: accuracy-identical to the CPU and
+repeatable, and on a tie the fastest. `cpuOnly` and `cpuAndGPU` tie on outputs and per-request time (0.939 vs 0.931 ms
+median, inside one run's noise); `cpuOnly` loads in 1.5 ms against 68.9 ms, is the reference itself rather than equal
+to it on this device, and needs no GPU path to stay equal. On the CPU, a recognition value can be recomputed off the
+device from the raw trace.
+
+**Data (protocol revision 34, integration INTEG-R34).** Every phase row written while the recognizer was available now carries `recognizerModel` (`sha256:` + 16 hex
+over the compiled model's program, weights and ordered class labels; the shipped model reads `sha256:2e745cb70b8752f7`)
+and `recognizerComputeUnits` (`cpuOnly`), the export's last two columns (81). Rows written before carry neither, and
+their recognition values came from the Neural Engine path. The child sees and hears nothing different: the predicted
+letter did not change on any of the 1662 inputs, and in study mode the recognition is not shown to the child.
+
+**Umlauts.** The model's embedded description claimed "53 classes incl. Ä/Ö/Ü/ß". Its class labels, read from the
+model, are A–Z, a–z and ß: 53 classes, no umlaut class, as the code comment and `LetterMatch` (which folds Ä/Ö/Ü onto
+the base letter) assume. The description was corrected in `model.mlmodel` (metadata only; the program, weights and
+labels are byte-identical and the digest, which excludes the metadata, is unchanged), and
+`RecognizerIdentityStampTests.bundledClassLabels` pins the labels, the description and the digest.
+
+## A same-slot re-open turns a falling shape round (decided 2026-11-29, lane KERNELFIX; follow-up to MEDIARESET item 4)
+
+**Defect.** A zero-fade open of the SAME slot while that slot's voice still sounds takes POP2's resume-same-sound
+path (`LiveSonificationKernel.begin()`): the voice is continued, not crossed over to a second copy. The resume
+restored the linear envelope but left a FALLING shape falling, so a re-open during the 20 ms duck
+(`close(fadeOutFrames: 0)`) or during the ENV3 letter-end fade (`closeRaisedCosine`, 50 ms) let the shape reach 0 and
+retire the voice with the gate open: silent while `isPlaying` read true. MEDIARESET worked around it for the reset
+path (item 4 above); the kernel itself was still defective.
+
+**Reachable by a child.** In free writing, in both sound arms: the letter's last stroke reaches its end
+(`TouchDispatcher`: `letterEndLatched`, `requestLetterEndIdle` → `stop(fadeOutSeconds: 0.05)`), or the lift ends the
+letter (`finishTouch` → `requestLetterEndIdle`); the child touches down again inside the 50 ms fade (`beginTouch`
+reloads the same file because the machine is idle) and the first move plays (`play()` → `open(slot, 0)`). That
+stroke was silent for its whole length. Measured on the iPad with the production voice on the real graph
+(`AudioEngineRenderPinTests.testLetterEndThenReTouch_soundsOnTheRealGraph`, re-touch 13 ms into the fade): before,
+loudest 20 ms bin -200 dB, 0.06 s audible of 3.0 s, `isPlaying=true`; after, 0.0 dB re before, 1.0 s of 1.0 s.
+
+**Fix.** In the resume branch, a voice whose shape is falling (`shapeDir == -1`) turns round: it rises on a raised
+cosine over the crossover length (20 ms) from the level it had reached (`shapePos = acos(1 - 2s) / pi * len`), so
+there is no step. A voice under the linear stop fade has no falling shape (`shapeDir == 0`) and is resumed exactly
+as before; the cross-over and from-silence paths are untouched. Pinned: an ordinary re-stroke (re-open inside the
+0.4 s stop fade, from silence, a letter switch) renders the same 10 ms-window levels as before the fix, recorded
+on the iPad at dd4474f8 and matched within 1e-4 relative after it (`SameSlotReopenTests.anOrdinaryReStrokeIsUnchanged`).
+
+MEDIARESET's 20 ms fade-in re-open stays as it is (it is not needed for correctness now, and changing it would move
+a measured level). Protocol: a re-touch inside the letter-end fade now sounds; recorded as item 3 of protocol revision 34
+(integration INTEG-R34).
 
 ## Related separate workstreams (not the Primae freeze)
 

@@ -239,6 +239,20 @@ enum ParticipantStore {
         return new
     }
 
+    /// Withdrawal of the child on the device (R-060): removes the
+    /// participant IDENTITY, so the device stands as a fresh install does —
+    /// not enrolled, no id, no enrolment instant, no assignment overrides,
+    /// no activity mark, no retrieval counter. The next "Nächstes Kind"
+    /// enrols a new child from there (`startNewParticipant`). The data
+    /// stores are wiped by the caller first. `defaults` is injectable so a
+    /// test never touches the app's own keys.
+    static func withdrawCurrentParticipant(defaults: UserDefaults = .standard) {
+        for k in [key, enrolledKey, enrolledAtKey, conditionOverrideKey, audioConditionOverrideKey,
+                  trainedSubsetOverrideKey, activityKey, retrievalCounterKey] {
+            defaults.removeObject(forKey: k)
+        }
+    }
+
     /// Restores an EXISTING participant's identity on this device for a
     /// later session — the delayed retention test (thesis Ch.6) some
     /// weeks after training (2026-09-04). Until this existed the only

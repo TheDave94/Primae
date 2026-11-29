@@ -84,6 +84,14 @@ protocol ParticipantArchiving {
     /// earlier launch, or unreadable. The export names each one, so a
     /// child lost to a corrupt file does not read as a dropout.
     var setAsideArchiveFiles: [ArchiveSetAside] { get }
+    /// Withdrawal (R-060): deletes EVERY archive file of `participantId` —
+    /// each sealed session, a set-aside copy, a staging leftover — and drops
+    /// them from `archivedParticipants` and `setAsideArchiveFiles`. The one
+    /// exception to "append-only": a child whose consent is withdrawn may
+    /// not stay in any export. Throws when a file is still on disk
+    /// afterwards; the in-memory lists then still name it, so the child
+    /// stays visible and the erasure can be retried.
+    func erase(participantId: UUID) throws
     /// Await every pending background write. See ProgressStoring.flush().
     func flush() async
 }
@@ -112,6 +120,8 @@ struct ArchiveSetAside: Equatable {
 enum ParticipantArchiveError: Error, Equatable {
     /// The file was written but did not read back as this child's record.
     case verificationFailed
+    /// A withdrawn child's archive file could not be deleted (R-060).
+    case eraseIncomplete
 }
 
 /// JSON-backed implementation: one file per participant under
@@ -217,6 +227,32 @@ final class JSONParticipantArchiveStore: ParticipantArchiving {
         }
         archivedParticipants.append(record)
         archivedParticipants.sort { ($0.enrolledAt ?? .distantPast) < ($1.enrolledAt ?? .distantPast) }
+    }
+
+    func erase(participantId: UUID) throws {
+        let fm = FileManager.default
+        var firstError: Error?
+        for url in Self.files(of: participantId, in: directoryURL) {
+            do { try fm.removeItem(at: url) } catch { firstError = firstError ?? error }
+        }
+        // Verified on disk, not assumed from the calls above.
+        guard Self.files(of: participantId, in: directoryURL).isEmpty else {
+            storePersistenceLogger.error(
+                "ParticipantArchiveStore erase incomplete for \(participantId.uuidString, privacy: .private): \(firstError?.localizedDescription ?? "file still present", privacy: .private)")
+            throw firstError ?? ParticipantArchiveError.eraseIncomplete
+        }
+        archivedParticipants.removeAll { $0.participantId == participantId }
+        setAsideArchiveFiles.removeAll { $0.participantId == participantId }
+    }
+
+    /// Every file in `directory` that belongs to `id`: each name this store
+    /// writes starts with the id (`<uuid>.json`, `<uuid>_<ms>[-n].json`, its
+    /// `.sealing` staging file, and a set-aside `…undecodable-…` copy).
+    static func files(of id: UUID, in directory: URL) -> [URL] {
+        let prefix = id.uuidString.uppercased()
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.lastPathComponent.uppercased().hasPrefix(prefix) }
     }
 
     // MARK: Private

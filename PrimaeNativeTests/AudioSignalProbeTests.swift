@@ -399,6 +399,41 @@ struct AudioSignalProbeTests {
         mixer.removeTap(onBus: 0)
     }
 
+    /// KERNELFIX (2026-11-29), MEDIARESET's `forgetTap`: after a media-services reset the probe forgets the dead
+    /// graph's tap WITHOUT touching it (`removeTap` on a dead node raises) and can arm on the rebuilt engine.
+    /// Two OFFLINE engines stand in for the dead and the rebuilt graph; a tap's presence is read through
+    /// `installAudioTap`, which throws while one is on the bus.
+    /// Mutations: an empty `forgetTap` (the second arm is refused) - RED; `forgetTap` removing the tap - RED.
+    @MainActor
+    @Test("forgetTap leaves the old graph's tap alone and lets the probe arm on a new engine")
+    func forgetTapRearmsOnANewEngine() throws {
+        func offline() throws -> AVAudioEngine {
+            let e = AVAudioEngine()
+            let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
+            try e.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 1024)
+            _ = e.mainMixerNode
+            return e
+        }
+        let dead = try offline(), rebuilt = try offline()
+        let noop: @Sendable (AVReadOnlyAudioPCMBuffer, AVAudioTime) -> Void = { _, _ in }
+        let probe = AudioSignalProbe()
+        probe.arm(on: dead)
+        #expect(throws: (any Error).self, "precondition: the probe's tap is on the first engine") {
+            try dead.mainMixerNode.installAudioTap(onBus: 0, bufferSize: 1024, format: nil, tapProvider: noop)
+        }
+
+        probe.forgetTap()
+        #expect(throws: (any Error).self, "forgetTap touched the dead graph's tap") {
+            try dead.mainMixerNode.installAudioTap(onBus: 0, bufferSize: 1024, format: nil, tapProvider: noop)
+        }
+        probe.arm(on: rebuilt)
+        #expect(throws: (any Error).self, "after forgetTap the probe did not arm on the rebuilt engine") {
+            try rebuilt.mainMixerNode.installAudioTap(onBus: 0, bufferSize: 1024, format: nil, tapProvider: noop)
+        }
+        probe.remove(from: rebuilt)
+        dead.mainMixerNode.removeTap(onBus: 0)
+    }
+
     // MARK: - The call-site guard
 
     /// MEASURED LIMITATION, 2026-10-02, and why this test exists.

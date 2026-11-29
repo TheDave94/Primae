@@ -283,6 +283,9 @@ final class StubParticipantArchive: ParticipantArchiving {
     func archive(_ record: ArchivedParticipant) {
         archivedParticipants.append(record)
     }
+    func erase(participantId: UUID) {
+        archivedParticipants.removeAll { $0.participantId == participantId }
+    }
     func flush() async { flushCount += 1 }
 }
 
@@ -298,12 +301,21 @@ final class StubEnrolmentLog: EnrolmentLogging {
     func remove(participantId: UUID) {
         enrolments.removeAll { $0.participantId == participantId }
     }
+    func erase(participantId: UUID) async {
+        enrolments.removeAll { $0.participantId == participantId }
+    }
 }
 
 final class StubSetCompletionLedger: SetCompletionRecording {
     private(set) var completed: Set<UUID> = []
     func isSetComplete(for participantId: UUID) -> Bool { completed.contains(participantId) }
     func markSetComplete(for participantId: UUID) { completed.insert(participantId) }
+    func forget(participantId: UUID) { completed.remove(participantId) }
+}
+
+final class StubWithdrawalTally: WithdrawalCounting {
+    private(set) var withdrawalCount = 0
+    func recordWithdrawal() { withdrawalCount += 1 }
 }
 
 // MARK: - No-op onboarding store
@@ -406,6 +418,8 @@ extension TracingDependencies {
             // UserDefaults key, and a hold written by one test must never
             // park another test's VM.
             setCompletion:        StubSetCompletionLedger(),
+            // In memory, for the same reason as the ledger above.
+            withdrawalTally:      StubWithdrawalTally(),
             onboardingStore:      StubOnboardingStore(),
             thesisCondition:      .guidedOnly,
             // Pin the audio arm too so tests don't depend on global

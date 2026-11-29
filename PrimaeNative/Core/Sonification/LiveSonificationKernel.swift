@@ -574,6 +574,19 @@ nonisolated final class LiveSonificationKernel: @unchecked Sendable {
             voices[old].closing = false
             voices[old].envTarget = 1
             voices[old].envStep = max((1 - voices[old].env) / max(1, crossFrames), 1e-9)
+            // KERNELFIX (2026-11-29): a FALLING shape (the duck, `close(fadeOutFrames: 0)`; the ENV3 letter-end fade,
+            // `closeRaisedCosine`) turns round too. Left falling, it reached 0 and retired the voice with the gate open:
+            // silent while playing (a re-touch inside the 50 ms letter-end fade). It now rises on a raised cosine over
+            // the crossover length from the level it had reached (no step). A voice under the linear stop fade has no
+            // falling shape (`shapeDir == 0`) and is resumed exactly as before.
+            if voices[old].shapeDir < 0 {
+                let s = min(1, max(0, voices[old].shape))
+                voices[old].shapeDir = 1
+                voices[old].raised = true
+                voices[old].raisedFall = false
+                voices[old].shapeLen = crossFrames
+                voices[old].shapePos = acos(1 - 2 * s) / Float.pi * crossFrames
+            }
             startCount.wrappingAdd(1, ordering: .relaxed)
             #if DEBUG || POPCAP
             cap?.kernelEvent(2, a: Int32(slot), x: Double(Float(bitPattern: rateBits.load(ordering: .relaxed))), y: 0, z: Double(old) + 0.25)

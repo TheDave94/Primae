@@ -211,6 +211,27 @@ nonisolated final class PopCapture: @unchecked Sendable {
         } catch { event("tap.failed", "\(error)") }
     }
 
+    /// MEDIARESET: the mixer tap follows the rebuilt graph after a media-services reset (the old mixer is dead).
+    /// Same channel count only: the tap thread reads `tapChannels`, so it is never changed under it.
+    func moveTap(to node: AVAudioNode) {
+        guard let old = tapInstalledOn else { installTap(on: node); return }
+        guard old !== node else { return }
+        let format = node.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, Int(format.channelCount) == tapChannels, format.commonFormat == .pcmFormatFloat32 else {
+            event("tap.moveSkipped", "format=\(format)"); return
+        }
+        // The old node is NOT touched: after a real reset it is dead, and `removeTap` on it raised an
+        // NSException and aborted the app (MEASURED on the iPad, Settings > Developer > Reset Audio Services,
+        // 2026-11-29, crash Primae-2026-11-29-203413). It is dropped with its engine.
+        _ = old
+        tapInstalledOn = nil
+        do {
+            try node.installAudioTap(onBus: 0, bufferSize: 1024, format: format, tapProvider: Self.makeTapHandler(self))
+            tapInstalledOn = node
+            event("tap.moved", "rate=\(format.sampleRate) ch=\(format.channelCount)")
+        } catch { event("tap.failed", "\(error)") }
+    }
+
     /// Built outside any actor-isolated context (the probe's lesson, AudioSignalProbe.swift).
     nonisolated static func makeTapHandler(_ cap: PopCapture) -> @Sendable (AVReadOnlyAudioPCMBuffer, AVAudioTime) -> Void {
         { buffer, time in

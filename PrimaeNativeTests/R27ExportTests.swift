@@ -46,10 +46,10 @@ import Foundation
     @Test("r27: spatialFitShearDegrees and armSoundDelivered are the two phase-row columns before the final-test columns, and carry the row's values")
     func theTwoColumnsAreAppendedLast() throws {
         #expect(ParentDashboardExporter.r27Columns == ["spatialFitShearDegrees", "armSoundDelivered"])
-        #expect(Array(ParentDashboardExporter.phaseRowAppendedColumns.dropLast(ParentDashboardExporter.finalTestColumns.count).suffix(2)) == ParentDashboardExporter.r27Columns)
+        #expect(Array(ParentDashboardExporter.phaseRowAppendedColumns.dropLast(ParentDashboardExporter.finalTestColumns.count + ParentDashboardExporter.recognizerColumns.count).suffix(2)) == ParentDashboardExporter.r27Columns)
         let text = delimited(snapshot([record(shear: -7.25)]), separator: ",")
         let block = try #require(DelimitedExport.block(in: text, headerPrefix: "letter,phase,completed"))
-        #expect(Array(block.header.dropLast(ParentDashboardExporter.finalTestColumns.count).suffix(2)) == ["spatialFitShearDegrees", "armSoundDelivered"])
+        #expect(Array(block.header.dropLast(ParentDashboardExporter.finalTestColumns.count + ParentDashboardExporter.recognizerColumns.count).suffix(2)) == ["spatialFitShearDegrees", "armSoundDelivered"])
         #expect(block.rows.first?.count == block.header.count)
         #expect(block.value("spatialFitShearDegrees") == "-7.250", "\(String(describing: block.value("spatialFitShearDegrees")))")
         #expect(block.value("armSoundDelivered") == "true")
@@ -117,7 +117,7 @@ import Foundation
     func armSoundDeliveredRule(audio: PilotAudioCondition, probe: String?, revision: Int?, expected: String) throws {
         let rec = record(audio: audio, probe: probe, revision: revision)
         let fields = ParentDashboardExporter.phaseRowAppendedFields(rec, participantId: pid)
-        let cell = fields.dropLast(ParentDashboardExporter.finalTestColumns.count).last
+        let cell = fields.dropLast(ParentDashboardExporter.finalTestColumns.count + ParentDashboardExporter.recognizerColumns.count).last
         #expect(cell == expected, "\(audio) probe=\(String(describing: probe)) r\(String(describing: revision)): \(String(describing: cell))")
         #expect(rec.audioCondition == audio, "audioCondition stays the ASSIGNED arm")
     }

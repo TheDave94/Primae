@@ -202,6 +202,13 @@ final class AudioSignalProbe {
         }
     }
 
+    /// MEDIARESET: the tapped graph is dead after a media-services reset. Forget the tap without touching it
+    /// (`removeTap` on a dead node raises), so `arm(on:)` can install one on the rebuilt graph.
+    func forgetTap() {
+        isInstalled = false
+        tappedNode = nil
+    }
+
     func remove(from engine: AVAudioEngine) {
         guard isInstalled else { return }
         engine.mainMixerNode.removeTap(onBus: 0)

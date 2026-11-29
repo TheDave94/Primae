@@ -33,6 +33,9 @@ struct TracingDependencies {
     /// Which participants have finished their trained set, so the
     /// end-of-set hold survives a relaunch. See `SetCompletionLedger.swift`.
     var setCompletion: SetCompletionRecording
+    /// How many children were withdrawn and erased on this device — a
+    /// count only (R-060). See `ParticipantErasure.swift`.
+    var withdrawalTally: WithdrawalCounting
     var onboardingStore: OnboardingStoring
     #if !STUDY_BUILD
     // Daily streak reminder; compiled out of a study build (R-065). Not an
@@ -329,6 +332,7 @@ struct TracingDependencies {
         participantArchive: ParticipantArchiving = JSONParticipantArchiveStore(),
         enrolmentLog: EnrolmentLogging = JSONEnrolmentLog(),
         setCompletion: SetCompletionRecording = UserDefaultsSetCompletionLedger(),
+        withdrawalTally: WithdrawalCounting = UserDefaultsWithdrawalTally(),
         onboardingStore: OnboardingStoring = JSONOnboardingStore(),
         // Default to the full three-phase flow unless the install opted
         // into the thesis A/B study; gate lives on ThesisCondition for
@@ -452,6 +456,7 @@ struct TracingDependencies {
         self.participantArchive = participantArchive
         self.enrolmentLog = enrolmentLog
         self.setCompletion = setCompletion
+        self.withdrawalTally = withdrawalTally
         self.onboardingStore = onboardingStore
         self.thesisCondition = thesisCondition
         self.audioCondition = audioCondition

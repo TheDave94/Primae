@@ -55,6 +55,12 @@ protocol AudioControlling: AnyObject {
     func suspendForLifecycle()
     func resumeAfterLifecycle()
     func cancelPendingLifecycleWork()
+    /// MEDIARESET (2026-11-29): rebuild the audio graph after
+    /// `AVAudioSession.mediaServicesWereResetNotification` (every AVAudio
+    /// object is dead then). A requirement, not extension-only, for the
+    /// dispatch trap recorded below: the live voice calls it on its host
+    /// through this existential, and only `AudioEngine` implements it.
+    func rebuildAfterMediaReset()
 
     // MARK: - Test-only measurement hooks
     //
@@ -112,6 +118,9 @@ protocol AudioControlling: AnyObject {
 extension AudioControlling {
     /// No start-up to wait for (test doubles, `SilentAudio`).
     func settleStartup() async {}
+
+    /// No graph to rebuild (test doubles, `SilentAudio`, the live voice itself).
+    func rebuildAfterMediaReset() {}
 
     /// No-op default so non-pitch conformers (test doubles, previews)
     /// satisfy the requirement without change. Declared as a protocol

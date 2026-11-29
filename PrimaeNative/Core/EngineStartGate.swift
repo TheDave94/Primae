@@ -166,11 +166,14 @@ final class EngineStartGate {
 }
 
 extension EngineStartGate {
-    /// The production gate for `engine` on the shared session.
+    /// The production gate for the engine `engine` returns, on the shared session.
     /// `sessionPreparation` (the r17 IO buffer, `SoundEnvelope.makeHostEngine`)
     /// runs in the same off-main prepare, before the configuration, so it is
     /// set before every activation and therefore before the first start.
-    static func production(for engine: AVAudioEngine,
+    /// MEDIARESET (2026-11-29): `engine` is read at every call, not captured
+    /// once, so the gate starts the engine `AudioEngine.rebuildAfterMediaReset`
+    /// built; nil (the owner is gone) is not running and starts nothing.
+    static func production(engine: @escaping @MainActor () -> AVAudioEngine?,
                            sessionPreparation: (@Sendable () -> Void)? = nil) -> EngineStartGate {
         EngineStartGate(operations: Operations(
             prepare: offMain {
@@ -178,8 +181,8 @@ extension EngineStartGate {
                 try AudioEngine.configureSessionIfNeeded()
             },
             activate: { _ = try await AVAudioSession.sharedInstance().activate(options: []) },
-            isRunning: { engine.isRunning },
-            start: { try engine.start() }
+            isRunning: { engine()?.isRunning ?? false },
+            start: { try engine()?.start() }
         ))
     }
 

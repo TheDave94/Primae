@@ -201,10 +201,10 @@
 				};
 			};
 			buildConfigurationList = DBDE4FA52F632FC30052F95D /* Build configuration list for PBXProject "Primae" */;
-			developmentRegion = en;
+			developmentRegion = de;
 			hasScannedForEncodings = 0;
 			knownRegions = (
-				en,
+				de,
 				Base,
 			);
 			mainGroup = DBDE4FA12F632FC30052F95D;

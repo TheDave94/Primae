@@ -208,6 +208,9 @@
                   Identifier = "R20StageMeasurementTests">
                </Test>
                <Test
+                  Identifier = "RecognizerComputeUnitsDeviceTests">
+               </Test>
+               <Test
                   Identifier = "SonificationBakeoffBench">
                </Test>
                <Test

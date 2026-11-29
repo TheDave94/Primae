@@ -306,7 +306,7 @@ empty runtime-issue summaries (no Hang Risk); mutation checks 5/11, 4/43 and 4/1
    stopped it (2026-11-24). Run it once with someone at the iPad, pull
    `Documents/popcap/sdk27siri-*/events.tsv` with `xcrun devicectl device copy from`, and check: a
    `session.inactive source=2` while sounding, the voice stopped, and resumption only after
-   `recommendation=1`.
+   `recommendation=1`. → **2026-11-29 (lane SIRI):** observed. `XCUIDevice.siriService` does not reach the app (no `app.resign`, no `session.*` lines; same as 5ddbe541). A real Clock timer alarm does: `session.inactive source=2 reason=0` 1.14 s into the observe voice, `voice.interruption began intent=true` 0.12 s later, no `session.resumption` posted and no resume, then the voice sounds again in guided. `check_interruption_capture.py` GREEN. Not observed in a real interruption: a posted `recommendation=1` (covered by the forged-notification tests). `testSiriInterruptionIsLogged`, which passed while observing nothing, is removed (INTEG-R34); `testClockTimerInterruptsVoice` is the instrument.
 2. **`UIRequiresFullScreen`: removed (protocol r30, David's ruling 2026-11-26, "Real fix + turn prompt").** All
    four iPad orientations are declared; the session is kept landscape at runtime (orientation lock) and a portrait
    or windowed scene holds it under the turn prompt. Zero build warnings. Re-run `SceneResizeUITests` on every
@@ -326,7 +326,7 @@ empty runtime-issue summaries (no Hang Risk); mutation checks 5/11, 4/43 and 4/1
 2. **`PhaseDotIndicator`'s Reduce Motion `onChange` (#114, F3) has no test.** `PhaseDotIndicatorTests` (`ChildFacingCountsTests.swift`) cover `dot(for:)`; the pulse stopping or resuming when Reduce Motion changes while the indicator is shown is view animation state, which nothing in either test target observes. Covering it means extracting the pulse decision into a value (the `CanvasDrawPlan` pattern, CLAUDE.md "Test Infrastructure" 3) and testing that.
    **Done (code), with audit F2:** `PhaseDotPulse.step`/`scale` decide the pulse for `onAppear` and `onChange`; `CanvasDrawPlan.ghost` and `TracingCanvasView.inkDrawOps` hand the canvas its ghost stroke and ink casing as values (`CanvasDrawnStyleTests`, `PhaseDotPulseTests`). Device-verified 2026-11-16: the plan's ghost stroke, the ghost opacity constant, casing width, casing-before-ink order, pulse scale, current-dot guard, the pulse's appear target and its Reduce Motion animation choice were each mutated on the iPad, and each mutation turned at least one of the two suites RED (7 tests ran in every round).
 
-### R-014 — `StrokeMapping.map` scales the checkpoint radius by sqrt(w·h), the tracker by height *(recorded 2026-11-28; Done (code) 2026-11-28, branch `t3/r014`)*
+### R-014 — `StrokeMapping.map` scales the checkpoint radius by sqrt(w·h), the tracker by height *(recorded 2026-11-28; Done 2026-11-28; landed in #163 (`779c007a`))*
 **Effort:** S · **Priority:** P3
 
 **The divergence.** Two functions map a letter's bbox-relative strokes into a cell, and they scale `checkpointRadius` differently:

@@ -57,6 +57,7 @@ final class HostSpy: AudioControlling {
     func suspendForLifecycle() { calls.append("suspend") }
     func resumeAfterLifecycle() { calls.append("resume") }
     func cancelPendingLifecycleWork() { calls.append("cancelPending") }
+    func rebuildAfterMediaReset() { calls.append("mediaReset") }
 }
 
 @Suite("r17 live voice: r16 semantics re-derived")
@@ -217,6 +218,138 @@ final class HostSpy: AudioControlling {
         r.voice.handleRouteChange(reasonRawValue: Reason.routeConfigurationChange.rawValue)
         r.voice.handleRouteChange(reasonRawValue: nil)
         #expect(r.output.sessionWorkCalls == 2)
+    }
+
+    @Test("R-038: an engine configuration change while sounding restarts the engine it stopped; while idle it starts nothing")
+    func configurationChangeRestartsTheStoppedEngine() async throws {
+        let center = NotificationCenter()
+        let output = FakeLiveOutput()
+        let src = Self.tone("a")
+        let voice = LiveSonificationAudio(host: HostSpy(), output: output, kernel: LiveSonificationKernel(),
+                                          fadeOutSeconds: 0.05, observeSession: true,
+                                          notificationCenter: center,
+                                          resolve: { name, _ in name == "a" ? src : nil })
+        voice.loadAudioFile(named: "a", autoplay: true)
+        #expect(voice.isPlaying)
+        // AVAudioEngine stops ITSELF on a configuration change, then posts it.
+        output.isRunning = false
+        let starts = output.startCalls
+        center.post(name: .AVAudioEngineConfigurationChange, object: nil)
+        for _ in 0..<200 where output.startCalls == starts { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(output.startCalls == starts + 1, "a sounding voice's stopped engine was not restarted")
+        #expect(output.isRunning)
+        #expect(voice.isPlaying)
+        #expect(voice.kernel.gateRequested)
+
+        // Idle: the next play starts the engine; the change itself starts nothing.
+        output.isRunning = false
+        voice.stop()
+        #expect(!voice.isPlaying)
+        let idleStarts = output.startCalls
+        center.post(name: .AVAudioEngineConfigurationChange, object: nil)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(output.startCalls == idleStarts, "a configuration change while idle started the engine")
+        #expect(!output.isRunning)
+    }
+
+    /// The fresh outputs a reset handed the voice, in order.
+    final class ReattachLog { var outputs: [FakeLiveOutput] = []; var kernels: [LiveSonificationKernel] = [] }
+
+    @Test("MEDIARESET: a media-services reset rebuilds the host, then re-attaches the voice, and resumes only a sounding voice")
+    func mediaServicesResetRebuildsReattachesAndResumes() async throws {
+        let center = NotificationCenter()
+        let host = HostSpy()
+        let log = ReattachLog()
+        let src = Self.tone("a")
+        let kernel = LiveSonificationKernel()
+        let voice = LiveSonificationAudio(host: host, output: FakeLiveOutput(), kernel: kernel,
+                                          fadeOutSeconds: 0.05, observeSession: true,
+                                          notificationCenter: center,
+                                          reattachOutput: { _, k in
+                                              host.calls.append("reattach")
+                                              log.kernels.append(k)
+                                              // The rebuilt engine is not running yet: the voice must start it.
+                                              let fresh = FakeLiveOutput()
+                                              fresh.isRunning = false
+                                              // The start is held, as the start gate holds it for the activation.
+                                              fresh.deferStart = true
+                                              log.outputs.append(fresh)
+                                              return fresh
+                                          },
+                                          resolve: { name, _ in name == "a" ? src : nil })
+        func sounds() -> Double {
+            let n = Int(0.15 * Self.sr)
+            var y = [Float](repeating: 0, count: n)
+            var pos = 0
+            y.withUnsafeMutableBufferPointer { b in
+                while pos < n { let k = min(256, n - pos); voice.kernel.render(into: b.baseAddress! + pos, frames: k); pos += k }
+            }
+            return SonificationMetrics.rms(y[(n - Int(0.05 * Self.sr))...])
+        }
+        voice.loadAudioFile(named: "a", autoplay: true)
+        #expect(voice.isPlaying)
+        #expect(sounds() > 0.01, "precondition: the voice sounds before the reset")
+
+        // Sounding: host rebuilt FIRST, then the voice re-attached to it, then the new engine started and the voice re-opened.
+        center.post(name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+        for _ in 0..<200 where voice.mediaResets == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(voice.mediaResets == 1, "the reset notification was not handled")
+        #expect(host.calls.filter { $0 == "mediaReset" || $0 == "reattach" } == ["mediaReset", "reattach"],
+                "the host must be rebuilt before the voice re-attaches: \(host.calls)")
+        let fresh = try #require(log.outputs.first, "the voice did not re-attach an output")
+        #expect(voice.output === fresh, "the voice still drives the output the reset killed")
+        #expect(fresh.startCalls == 1, "a sounding voice must start the rebuilt engine")
+        #expect(!voice.isPlaying, "nothing sounds before the rebuilt engine runs")
+        // The rebuilt engine renders BEFORE the resume continuation runs (measured on the iPad): that render applies
+        // the reset's close as the kernel's 20 ms duck, and the re-open lands inside it.
+        let duck = UnsafeMutablePointer<Float>.allocate(capacity: 256)
+        defer { duck.deallocate() }
+        voice.kernel.render(into: duck, frames: 256)
+        fresh.completeStart()
+        #expect(fresh.isRunning)
+        #expect(voice.isPlaying, "a sounding voice must resume after the reset")
+        #expect(voice.kernel.gateRequested)
+        #expect(log.kernels.count == 1 && log.kernels[0] === kernel,
+                "the SAME kernel must go onto the new graph (its slots and controls survive)")
+        #expect(sounds() > 0.01, "the resumed voice renders nothing")
+
+        // Idle: the reset still rebuilds and re-attaches, but opens nothing and starts nothing.
+        voice.stop()
+        for _ in 0..<400 where voice.isFadingOut || voice.isPlaying { try await Task.sleep(for: .milliseconds(25)) }
+        #expect(!voice.isPlaying)
+        center.post(name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+        for _ in 0..<200 where voice.mediaResets == 1 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(voice.mediaResets == 2)
+        #expect(host.calls.filter { $0 == "mediaReset" }.count == 2)
+        let idleFresh = try #require(log.outputs.count == 2 ? log.outputs[1] : nil)
+        #expect(voice.output === idleFresh)
+        #expect(idleFresh.startCalls == 0, "a reset while idle started the engine from the voice")
+        #expect(!voice.isPlaying)
+        #expect(!voice.kernel.gateRequested)
+        #expect(sounds() == 0, "an idle voice sounds after a reset")
+    }
+
+    @Test("R-037/087/089/095: the study voice never drives the host's player path (load, play, stop, restart, rate)")
+    func hostPlayerPathIsNeverDriven() async {
+        let r = Rig()
+        r.voice.loadAudioFile(named: "a", autoplay: true)
+        r.voice.setAdaptivePlayback(speed: 1.5, horizontalBias: 0.2)
+        r.voice.play()
+        r.voice.play(fadeInSeconds: 0.1)
+        r.voice.restart()
+        r.voice.handleRouteChange(reasonRawValue: Reason.newDeviceAvailable.rawValue)
+        r.voice.handleInterruption(.began)
+        r.voice.handleInterruption(.ended(shouldResume: true))
+        r.voice.suspendForLifecycle()
+        r.voice.resumeAfterLifecycle()
+        r.voice.stop(fadeOutSeconds: 0.05)
+        r.voice.loadAudioFile(named: "m", autoplay: false)
+        r.voice.play()
+        r.voice.stop()
+        await Self.waitPastFade(r)
+        let playerPath: Set<String> = ["load", "play", "stop", "restart", "rate"]
+        #expect(!r.host.calls.isEmpty, "the spy saw nothing: the host is not wired")
+        #expect(r.host.calls.filter(playerPath.contains).isEmpty, "host calls: \(r.host.calls)")
     }
 
     @Test("route: a new device while idle starts nothing")

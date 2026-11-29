@@ -696,6 +696,162 @@ final class AudioEngineTests: XCTestCase {
         // Reaching here = no EXC_BAD_ACCESS from dangling observer
     }
 
+    // MARK: - MEDIARESET: rebuild after AVAudioSession.mediaServicesWereResetNotification (2026-11-29)
+    //
+    // After a media-services reset every AVAudio object is dead; up to now the
+    // study audio stayed silent until relaunch. The engine is reached through
+    // `Mirror` (as AudioEngineRenderPinTests does), so these compile in
+    // Release-Study too and AudioEngine.swift carries no test hook.
+
+    @MainActor private func avEngine(_ host: AudioEngine) throws -> AVAudioEngine {
+        try XCTUnwrap(Mirror(reflecting: host).children.first { $0.label == "engine" }?.value as? AVAudioEngine,
+                      "AudioEngine's stored AVAudioEngine must be reachable")
+    }
+
+    @MainActor private func avNode(_ host: AudioEngine, _ label: String) throws -> AVAudioNode {
+        try XCTUnwrap(Mirror(reflecting: host).children.first { $0.label == label }?.value as? AVAudioNode,
+                      "AudioEngine's \(label) must be reachable")
+    }
+
+    @MainActor func testRebuildAfterMediaReset_replacesTheGraphAndStartsTheNewEngine() async throws {
+        continueAfterFailure = true   // see the HARDENING note in setUp
+        let host = try XCTUnwrap(self.engine, "AudioEngine must be initialized")
+        let old = try avEngine(host)
+        let oldPlayer = try avNode(host, "player")
+        XCTAssertTrue(old.isRunning, "precondition: the launch start ran")
+        let startsBefore = host.startGate.startCount
+        host.setAdaptivePlayback(speed: 1.5, horizontalBias: 0.25)
+        host.pitchCents = 300
+
+        host.rebuildAfterMediaReset()
+
+        let new = try avEngine(host)
+        XCTAssertFalse(new === old, "the reset must replace the dead AVAudioEngine")
+        XCTAssertFalse(old.isRunning, "the dead engine must be stopped")
+        let player = try avNode(host, "player"), timePitch = try avNode(host, "timePitch")
+        XCTAssertFalse(player === oldPlayer, "the player node must be rebuilt too")
+        XCTAssertTrue(player.engine === new && timePitch.engine === new, "the rebuilt nodes must hang off the new engine")
+        XCTAssertEqual(host.pitchCents, 300, "the time-pitch settings must survive the rebuild")
+        XCTAssertEqual((timePitch as? AVAudioUnitTimePitch)?.rate, 1.5)
+        XCTAssertEqual((player as? AVAudioPlayerNode)?.pan, 0.25)
+        await host.startGate.settle()
+        XCTAssertTrue(new.isRunning, "the launch start-up must run again on the rebuilt engine")
+        XCTAssertEqual(host.startGate.startCount, startsBefore + 1, "the gate must start the NEW engine once")
+        XCTAssertEqual(host.mediaResetCount, 1)
+        XCTAssertNil(host.initializationError)
+        XCTAssertEqual(AVAudioSession.sharedInstance().category, .playback, "the session configuration must be re-applied")
+        // The r16 player path still works on the new graph.
+        host.loadAudioFile(named: SpatialSonification.carrierToneFile, autoplay: true)
+        await host.startGate.settle()
+        XCTAssertTrue(host.isPlaying, "the host cannot play on the rebuilt graph")
+        host.stop()
+    }
+
+    /// KERNELFIX (2026-11-29): `scheduleLooping`'s player-identity guard. A completion callback from a player that a
+    /// media reset replaced must not schedule the file again (it would loop twice on the new player). The callback is
+    /// fired by stopping a player node (AVAudioPlayerNode calls a pending file's completion on `stop()`, and the rebuild's
+    /// `old.stop()` of the dead engine does it too); its
+    /// effect is read off the shared `AVAudioFile`: a callback that passes the guard rewinds `framePosition` to 0.
+    /// Precondition, same instrument: the CURRENT player's callback does pass (the rewind is seen).
+    /// Mutation: drop `self.player === scheduledOn` - RED.
+    @MainActor func testScheduleLooping_aReplacedPlayersCallbackDoesNotScheduleAgain() async throws {
+        continueAfterFailure = true   // see the HARDENING note in setUp
+        let host = try XCTUnwrap(self.engine, "AudioEngine must be initialized")
+        host.loadAudioFile(named: SpatialSonification.carrierToneFile, autoplay: true)
+        await host.startGate.settle()
+        let file = try XCTUnwrap(Mirror(reflecting: host).children.first { $0.label == "currentFile" }?.value as? AVAudioFile)
+        let first = try XCTUnwrap(try avNode(host, "player") as? AVAudioPlayerNode)
+        XCTAssertEqual(Mirror(reflecting: host).children.first { $0.label == "shouldResumePlayback" }?.value as? Bool, true, "precondition: the loop is wanted")
+
+        file.framePosition = 1234
+        first.stop()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNotEqual(file.framePosition, 1234, "precondition: the current player's callback must reschedule (rewind)")
+
+        // The marker goes on BEFORE the rebuild: the rebuild's own `old.stop()` fires the replaced player's completion
+        // (measured on the iPad: with the guard dropped, a marker set after the rebuild survived, because the stale
+        // callback had already run). So the guard is reachable in production, on every media reset that finds a file
+        // scheduled; the explicit stop below is a second firing.
+        file.framePosition = 1234
+        host.rebuildAfterMediaReset()
+        await host.startGate.settle()
+        XCTAssertFalse(try avNode(host, "player") === first, "precondition: the player was replaced")
+        XCTAssertEqual(Mirror(reflecting: host).children.first { $0.label == "shouldResumePlayback" }?.value as? Bool, true, "precondition: the loop is still wanted after the reset")
+        first.stop()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(file.framePosition, 1234, "the replaced player's callback scheduled the file again")
+        host.stop()
+    }
+
+    /// LOOPLEAK (2026-11-29): the player and engine a media reset replaced are deallocated. `scheduleLooping`'s
+    /// completion closure holds the player it was scheduled on (`scheduledOn`) for the identity guard above, and the
+    /// player holds the closure while the file is pending: a strong capture there is a player -> closure -> player cycle
+    /// that keeps a replaced player (and, through it, its dead engine) alive for as long as the schedule stays pending.
+    /// Read off weak references taken with a file scheduled and the loop wanted, after the rebuild has settled.
+    /// MEASURED on the iPad: no leak. The rebuild's `old.stop()` fires the pending completion, which releases the
+    /// closure; and with `old.stop()` removed (mutation) the old player is STILL released, because releasing the dead
+    /// engine drops its nodes' pending schedules. So the strong `scheduledOn` capture is not a cycle that outlives the
+    /// reset, and it stays as it is. Mutation: keep the old player in a closure stored on `self` - RED (player alive).
+    @MainActor func testRebuildAfterMediaReset_releasesTheReplacedPlayerAndEngine() async throws {
+        continueAfterFailure = true   // see the HARDENING note in setUp
+        let host = try XCTUnwrap(self.engine, "AudioEngine must be initialized")
+        host.loadAudioFile(named: SpatialSonification.carrierToneFile, autoplay: true)
+        await host.startGate.settle()
+        XCTAssertTrue(host.isPlaying, "precondition: a file is scheduled and playing")
+        weak var oldPlayer: AVAudioNode?
+        weak var oldEngine: AVAudioEngine?
+        do {
+            oldPlayer = try avNode(host, "player")
+            oldEngine = try avEngine(host)
+        }
+        XCTAssertNotNil(oldPlayer, "precondition: the weak reference observes the live player")
+
+        host.rebuildAfterMediaReset()
+        await host.startGate.settle()
+        // The stale completion hops to the main queue once; let that and any autorelease drain run.
+        for _ in 0..<100 where oldPlayer != nil || oldEngine != nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNil(oldPlayer, "the replaced AVAudioPlayerNode is still alive after the media reset")
+        XCTAssertNil(oldEngine, "the replaced AVAudioEngine is still alive after the media reset")
+        XCTAssertEqual(Mirror(reflecting: host).children.first { $0.label == "shouldResumePlayback" }?.value as? Bool, true,
+                       "precondition: the loop was still wanted, so the guard path was the one exercised")
+        host.stop()
+    }
+
+    /// Driven by a forged `mediaServicesWereResetNotification` on a private
+    /// center (only this voice hears it): the production voice rebuilds its
+    /// host, re-attaches a fresh source node to the NEW engine and, because it
+    /// was sounding, sounds again.
+    @MainActor func testLiveVoice_mediaResetNotification_reattachesToTheNewEngineAndResumes() async throws {
+        continueAfterFailure = true   // see the HARDENING note in setUp
+        let center = NotificationCenter()
+        let host = AudioEngine()
+        let voice = LiveSonificationAudio.production(host: host, fadeOutSeconds: SoundEnvelope.fadeOutSeconds,
+                                                     notificationCenter: center)
+        defer { voice.stop() }
+        voice.loadAudioFile(named: SpatialSonification.carrierToneFile, autoplay: true)
+        await host.startGate.settle()
+        for _ in 0..<1200 where !voice.awaitingRenderers.isEmpty || !voice.isPlaying { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(voice.isPlaying, "precondition: the voice sounds")
+        let old = try avEngine(host)
+        let oldNode = try XCTUnwrap((voice.output as? SourceNodeOutput)?.node)
+        XCTAssertTrue(oldNode.engine === old)
+
+        center.post(name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+        for _ in 0..<200 where voice.mediaResets == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(voice.mediaResets, 1, "the forged reset was not handled")
+        XCTAssertEqual(host.mediaResetCount, 1, "the voice must rebuild its host")
+        let new = try avEngine(host)
+        XCTAssertFalse(new === old)
+        let node = try XCTUnwrap((voice.output as? SourceNodeOutput)?.node)
+        XCTAssertFalse(node === oldNode, "the voice must attach a FRESH source node")
+        XCTAssertTrue(node.engine === new, "the voice's node must hang off the rebuilt engine")
+        await host.startGate.settle()
+        for _ in 0..<200 where !voice.isPlaying { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(new.isRunning, "the rebuilt engine must run")
+        XCTAssertTrue(voice.isPlaying, "a sounding voice must resume after the reset")
+        XCTAssertTrue(voice.kernel.gateRequested)
+    }
+
     // MARK: - AE-1: rate must not move pitch (driven offline through the same unit type)
 
     /// Ruling AE-1 (2026-09-06): the child's stroke velocity drives the

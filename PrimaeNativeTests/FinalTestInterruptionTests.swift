@@ -450,11 +450,11 @@ private func settle() async {
         let csv = String(data: ParentDashboardExporter.csvData(from: rig.store.snapshot, participantId: UUID(),
                                                                progress: [:], enrolledAt: nil), encoding: .utf8)!
         let block = try #require(DelimitedExport.block(in: csv, headerPrefix: "letter,phase,completed"))
-        #expect(block.header.last == "glimpseRestarts", "the new column must be the last: \(block.header.suffix(3))")
+        #expect(block.header.dropLast(ParentDashboardExporter.recognizerColumns.count).last == "glimpseRestarts", "glimpseRestarts must precede the R-041 recognizer columns: \(block.header.suffix(3))")
         let probeColumn = try #require(block.header.firstIndex(of: "probe"))
         let test = try #require(block.rows.first { $0[probeColumn] == "finalTest" })
-        #expect(test.last == "1", "the final-test row says \(String(describing: test.last))")
+        #expect(test.dropLast(ParentDashboardExporter.recognizerColumns.count).last == "1", "the final-test row says \(test.suffix(3))")
         let training = try #require(block.rows.first { $0[probeColumn].isEmpty })
-        #expect(training.last == "", "a training row carries a restart count")
+        #expect(training.dropLast(ParentDashboardExporter.recognizerColumns.count).last == "", "a training row carries a restart count")
     }
 }

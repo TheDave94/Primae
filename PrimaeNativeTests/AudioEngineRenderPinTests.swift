@@ -105,6 +105,22 @@ nonisolated final class RenderPinRecorder: @unchecked Sendable {
     }
 }
 
+/// Holds the start-gate's off-main prepare (the `applyIOBuffer` seam runs there, before every activation) until
+/// released, so a test can put its tap on a rebuilt engine BEFORE that engine starts: a tap installed on a
+/// running engine is the hazard `AudioEngine.init` records, and one such run recorded nothing after 20 ms.
+nonisolated final class PrepareHold: @unchecked Sendable {
+    private let lock = NSLock()
+    private var armed = false
+    private let release = DispatchSemaphore(value: 0)
+    func arm() { lock.withLock { armed = true } }
+    /// Called in the prepare: blocks once while armed.
+    func passIfReleased() {
+        let wait = lock.withLock { () -> Bool in let a = armed; armed = false; return a }
+        if wait { _ = release.wait(timeout: .now() + 10) }
+    }
+    func open() { release.signal() }
+}
+
 final class AudioEngineRenderPinTests: XCTestCase {
 
     static let carrier = "Resources/Sonification/spatial_carrier.wav"
@@ -253,6 +269,98 @@ final class AudioEngineRenderPinTests: XCTestCase {
         XCTAssertGreaterThan(ref, 1e-3, "the carrier must render before the interruption")
         XCTAssertTrue(resumed, "playback did not resume after .ended(shouldResume)")
         XCTAssertTrue(engine.isPlaying)
+    }
+
+    // MEDIARESET (2026-11-29): the level, not a flag. The production voice
+    // sounds the carrier through the real graph, a forged
+    // `mediaServicesWereResetNotification` (private center) makes it rebuild,
+    // and the NEW engine's main mixer must render the carrier again, at the
+    // level it had before. Before the fix the old mixer was the only one and
+    // nothing rendered after a real reset until relaunch.
+    @MainActor func testMediaReset_liveVoiceSoundComesBackOnTheRebuiltGraph() async throws {
+        let center = NotificationCenter()
+        let hold = PrepareHold()
+        let host = SoundEnvelope.makeHostEngine(applyIOBuffer: {
+            SoundEnvelope.applyPreferredIOBuffer()
+            hold.passIfReleased()
+        })
+        let voice = LiveSonificationAudio.production(host: host, fadeOutSeconds: SoundEnvelope.fadeOutSeconds,
+                                                     notificationCenter: center)
+        func av() throws -> AVAudioEngine {
+            try XCTUnwrap(Mirror(reflecting: host).children.first { $0.label == "engine" }?.value as? AVAudioEngine)
+        }
+        let before = try av()
+        let rec = RenderPinRecorder()
+        try RenderPinRecorder.install(on: before, recorder: rec)
+        voice.loadAudioFile(named: Self.carrier, autoplay: true)
+        let sounded = try await waitUntil(60) { rec.audibleSeconds(from: 0) >= 1.0 && rec.tailIsAudible() }
+        XCTAssertTrue(sounded, "precondition: the carrier never rendered 1 s on the launch graph")
+        let ref = rec.bins(from: 0).max() ?? 0
+
+        hold.arm()
+        center.post(name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+        let handled = try await waitUntil(5) { voice.mediaResets == 1 }
+        XCTAssertTrue(handled, "the forged reset was not handled")
+        let after = try av()
+        XCTAssertFalse(after === before, "the reset must rebuild the engine")
+        XCTAssertFalse(after.isRunning, "the rebuilt engine must wait for the held prepare")
+        let rec2 = RenderPinRecorder()
+        try RenderPinRecorder.install(on: after, recorder: rec2)
+        hold.open()
+        defer {
+            voice.stop()
+            after.mainMixerNode.removeTap(onBus: 0)
+            before.mainMixerNode.removeTap(onBus: 0)
+            after.stop()
+        }
+        let oldCount = rec.count
+        let resumed = try await waitUntil(15) { rec2.audibleSeconds(from: 0) >= 1.0 && rec2.tailIsAudible() }
+        let level = dB(rec2.bins(from: 0).max() ?? 0, ref)
+        print("MEDIARESET level: ref=\(ref) rms; after the reset: loudest 20 ms bin \(level) dB re before, "
+              + "audible \(rec2.audibleSeconds(from: 0)) s of \(Double(rec2.count) / rec2.sampleRate) s rendered; "
+              + "dead graph rendered \(rec.count - oldCount) samples after the reset")
+        XCTAssertTrue(resumed, "no sound on the rebuilt graph: \(rec2.audibleSeconds(from: 0)) s audible")
+        XCTAssertGreaterThan(level, -3, "the carrier came back \(level) dB quieter than before the reset")
+        XCTAssertEqual(rec.count, oldCount, "the dead graph kept rendering")
+        XCTAssertTrue(voice.isPlaying)
+    }
+
+    /// KERNELFIX (2026-11-29): the letter-end fade, then a re-touch inside it, on the REAL graph (production voice,
+    /// spatial carrier, the tap on the main mixer). The calls are the touch path's: `stop(fadeOutSeconds: 0.05)`
+    /// (`requestLetterEndIdle`), `stop()` (the lift), the same file reloaded (`beginTouch`), `play()` (the first move).
+    /// Before the fix the voice died inside the kernel with the gate open: silence while `isPlaying` read true.
+    @MainActor func testLetterEndThenReTouch_soundsOnTheRealGraph() async throws {
+        let host = SoundEnvelope.makeHostEngine()
+        let voice = LiveSonificationAudio.production(host: host, fadeOutSeconds: SoundEnvelope.fadeOutSeconds,
+                                                     notificationCenter: NotificationCenter())
+        let av = try XCTUnwrap(Mirror(reflecting: host).children.first { $0.label == "engine" }?.value as? AVAudioEngine)
+        let rec = RenderPinRecorder()
+        try RenderPinRecorder.install(on: av, recorder: rec)
+        defer { voice.stop(); av.mainMixerNode.removeTap(onBus: 0); av.stop() }
+        voice.loadAudioFile(named: Self.carrier, autoplay: true)
+        let sounded = try await waitUntil(60) { rec.audibleSeconds(from: 0) >= 1.0 && rec.tailIsAudible() }
+        XCTAssertTrue(sounded, "precondition: the carrier never rendered 1 s")
+        let ref = rec.bins(from: 0).max() ?? 0
+
+        // The gap is read off the clock: the tap delivers in batches, so its sample count does not move in 12 ms.
+        let t0 = CACurrentMediaTime()
+        voice.stop(fadeOutSeconds: SoundEnvelope.letterEndFadeSeconds)
+        try await sleep(0.012)
+        voice.stop()
+        voice.loadAudioFile(named: Self.carrier, autoplay: false)
+        voice.play()
+        let gapMS = (CACurrentMediaTime() - t0) * 1000
+        let atReTouch = rec.count
+        let back = try await waitUntil(3) { rec.audibleSeconds(from: atReTouch) >= 1.0 && rec.tailIsAudible() }
+        let after = rec.bins(from: atReTouch + Int(0.2 * rec.sampleRate))
+        let level = dB(after.max() ?? 0, ref)
+        print("KERNELFIX letter-end re-touch: gap \(gapMS) ms; after: loudest 20 ms bin \(level) dB re before, "
+              + "audible \(rec.audibleSeconds(from: atReTouch)) s of \(Double(rec.count - atReTouch) / rec.sampleRate) s; "
+              + "isPlaying=\(voice.isPlaying)")
+        XCTAssertTrue(gapMS > 5 && gapMS < 45, "precondition: the re-touch must land inside the 50 ms fade, after a render (\(gapMS) ms)")
+        XCTAssertTrue(voice.isPlaying)
+        XCTAssertTrue(back, "the re-touch inside the letter-end fade is silent on the real graph")
+        XCTAssertGreaterThan(level, -3, "the re-touch came back \(level) dB quieter")
     }
 
     // C3 (AUDIO-6): suspend/resume with NO file loaded (normal between

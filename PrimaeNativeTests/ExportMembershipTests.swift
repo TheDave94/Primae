@@ -226,6 +226,7 @@ private final class SetAsideArchive: ParticipantArchiving {
     let setAsideArchiveFiles: [ArchiveSetAside]
     init(_ files: [ArchiveSetAside]) { setAsideArchiveFiles = files }
     func archive(_ record: ArchivedParticipant) {}
+    func erase(participantId: UUID) {}
 }
 
 @MainActor

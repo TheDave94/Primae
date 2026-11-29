@@ -18,6 +18,8 @@ import Foundation
 protocol SetCompletionRecording {
     func isSetComplete(for participantId: UUID) -> Bool
     func markSetComplete(for participantId: UUID)
+    /// Withdrawal (R-060): drops `participantId` from the ledger.
+    func forget(participantId: UUID)
 }
 
 /// UserDefaults-backed: one small string array, written synchronously,
@@ -40,5 +42,11 @@ final class UserDefaultsSetCompletionLedger: SetCompletionRecording {
         guard !ids.contains(participantId.uuidString) else { return }
         ids.append(participantId.uuidString)
         defaults.set(ids, forKey: Self.key)
+    }
+
+    func forget(participantId: UUID) {
+        let ids = defaults.stringArray(forKey: Self.key) ?? []
+        guard ids.contains(participantId.uuidString) else { return }
+        defaults.set(ids.filter { $0 != participantId.uuidString }, forKey: Self.key)
     }
 }

@@ -17,14 +17,23 @@ public final class AudioEngine: AudioControlling, CustomStringConvertible {
 
     // MARK: - Private state
 
-    private let engine     = AVAudioEngine()
-    private let player     = AVAudioPlayerNode()
-    private let timePitch  = AVAudioUnitTimePitch()
+    // `var`, not `let` (MEDIARESET, 2026-11-29): after `AVAudioSession
+    // .mediaServicesWereResetNotification` every AVAudio object the process
+    // held is dead, so `rebuildAfterMediaReset()` replaces all three. Every
+    // use reads the CURRENT instance (the start gate too); nothing captures one.
+    private var engine     = AVAudioEngine()
+    private var player     = AVAudioPlayerNode()
+    private var timePitch  = AVAudioUnitTimePitch()
     private var currentFile: AVAudioFile?
     /// SDK27: the one start path for `engine` (see `EngineStartGate`). The
     /// live voice's source node renders into this engine, so it starts the
     /// engine through this same gate.
-    private(set) lazy var startGate = EngineStartGate.production(for: engine, sessionPreparation: sessionPreparation)
+    /// MEDIARESET: the gate reads `engine` at each call, so after a media
+    /// reset it starts the rebuilt engine, not the dead one.
+    private(set) lazy var startGate = EngineStartGate.production(engine: { [weak self] in self?.engine },
+                                                                 sessionPreparation: sessionPreparation)
+    /// Media-services resets this engine was rebuilt after (`rebuildAfterMediaReset`).
+    private(set) var mediaResetCount = 0
     /// Session settings applied in the gate's off-main prepare, before the
     /// configuration and every activation (`SoundEnvelope.makeHostEngine`: the
     /// r17 IO buffer). nil: none.
@@ -115,14 +124,11 @@ public final class AudioEngine: AudioControlling, CustomStringConvertible {
 
     public init(sessionPreparation: (@Sendable () -> Void)? = nil) {
         self.sessionPreparation = sessionPreparation
-        engine.attach(player)
-        engine.attach(timePitch)
         // SDK27: `connectNode` (iOS 27) throws where the deprecated `connect`
         // raised an Objective-C exception. A failure is logged and surfaced as
         // the init toast instead of ending the process.
         do {
-            try engine.connectNode(player,    to: timePitch,            format: engine.mainMixerNode.outputFormat(forBus: 0))
-            try engine.connectNode(timePitch, to: engine.mainMixerNode, format: engine.mainMixerNode.outputFormat(forBus: 0))
+            try attachAndConnectGraph()
         } catch {
             initializationError = "Audio nicht verfügbar"
             log.error("Audio graph connect failed: \(error.localizedDescription)")
@@ -239,6 +245,75 @@ public final class AudioEngine: AudioControlling, CustomStringConvertible {
 
     nonisolated deinit { AudioEngine.removeObservers(for: self) }
 
+    /// The player -> time-pitch -> main mixer chain on the CURRENT engine
+    /// (init, and `rebuildAfterMediaReset`).
+    private func attachAndConnectGraph() throws {
+        engine.attach(player)
+        engine.attach(timePitch)
+        try engine.connectNode(player,    to: timePitch,            format: engine.mainMixerNode.outputFormat(forBus: 0))
+        try engine.connectNode(timePitch, to: engine.mainMixerNode, format: engine.mainMixerNode.outputFormat(forBus: 0))
+    }
+
+    /// MEDIARESET (2026-11-29, R-038 media half): after
+    /// `AVAudioSession.mediaServicesWereResetNotification` the media server
+    /// has restarted and every AVAudio object the process held is invalid:
+    /// the engine, its nodes, the taps, the session's configuration. Apple's
+    /// guidance is to dispose of them and build new ones. Before this the app
+    /// stayed silent until relaunched.
+    ///
+    /// Builds a fresh engine, player and time-pitch unit (rate, pitch, pan and
+    /// the file's loudness gain carried over), re-arms the launch-armed probe
+    /// tap on the new mixer (before any start, as `init` does), and runs the
+    /// launch start-up again through `startGate`: its prepare re-applies the
+    /// session configuration and the IO buffer before the activation, because
+    /// the reset discarded both. A host file that was meant to play resumes
+    /// through `attemptResumePlayback` (r16 path; no study session drives it).
+    /// In the background nothing starts: the next play starts the engine.
+    ///
+    /// Called by the live voice (`LiveSonificationAudio.handleMediaServicesReset`),
+    /// which observes the notification, rebuilds the host FIRST and then
+    /// re-attaches its own source node to the new graph: one observer, one
+    /// order. The voice's node is the voice's to re-attach.
+    func rebuildAfterMediaReset() {
+        fadeOutTask?.cancel()
+        fadeOutTask = nil
+        isFadingOut = false
+        cancelPendingLifecycleWork()
+        let rate = timePitch.rate, pitch = timePitch.pitch, pan = player.pan
+        let old = engine
+        // The dead graph's tap is forgotten, never removed: `removeTap` on a node the reset killed raises an
+        // NSException (MEASURED on the iPad for the capture's own tap, 2026-11-29).
+        signalProbe.forgetTap()
+        old.stop()
+        engine    = AVAudioEngine()
+        player    = AVAudioPlayerNode()
+        timePitch = AVAudioUnitTimePitch()
+        do {
+            try attachAndConnectGraph()
+        } catch {
+            log.error("Audio graph reconnect after media reset failed: \(error.localizedDescription)")
+        }
+        player.prepare(withFrameCount: 1024)
+        timePitch.rate = rate; timePitch.pitch = pitch
+        player.pan = pan
+        player.volume = loudnessGain
+        if AudioSignalProbe.isArmedByLaunchArgument {
+            signalProbe.arm(on: engine)
+        }
+        isPlaying = false
+        mediaResetCount += 1
+        log.notice("Media services were reset: audio graph rebuilt (\(self.mediaResetCount))")
+        #if DEBUG || POPCAP
+        PopCapture.armed?.event("engine.rebuilt", "count=\(mediaResetCount) foreground=\(appIsForeground)")
+        #endif
+        guard appIsForeground else { return }
+        if shouldResumePlayback, currentFile != nil {
+            attemptResumePlayback()
+        } else {
+            startGate.whenRunning()
+        }
+    }
+
     /// The session configuration every engine needs: `.playback`, `.default`,
     /// `.interruptSpokenAudioAndMixWithOthers`.
     ///
@@ -320,7 +395,8 @@ public final class AudioEngine: AudioControlling, CustomStringConvertible {
     /// Protocol r17: the live sonification node (`LiveSonificationAudio`)
     /// renders into THIS graph's main mixer, beside the player, so it shares
     /// the session, the route and the measurement tap. Graph wiring only;
-    /// called once, at construction (`SoundEnvelope.makeAudioEngine`).
+    /// called at construction (`SoundEnvelope.makeAudioEngine`) and, with a
+    /// fresh node, after a media-services reset (`rebuildAfterMediaReset`).
     func attachLiveSonificationNode(_ node: AVAudioNode, format: AVAudioFormat) {
         engine.attach(node)
         do { try engine.connectNode(node, to: engine.mainMixerNode, format: format) } catch {
@@ -670,9 +746,12 @@ private extension AudioEngine {
     /// `.dataPlayedBack` only by the output latency, so the loop restarts at
     /// the same point within a few milliseconds.
     private func scheduleLooping(file: AVAudioFile) {
+        // MEDIARESET: a callback from a player that a media reset replaced must
+        // not schedule onto the new one (it would loop the file twice).
+        let scheduledOn = player
         player.scheduleFile(file, at: nil, completionCallbackType: .dataRendered) { [weak self] _ in
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.shouldResumePlayback, let f = self.currentFile else { return }
+                guard let self, self.player === scheduledOn, self.shouldResumePlayback, let f = self.currentFile else { return }
                 f.framePosition = 0
                 self.scheduleLooping(file: f)
             }

@@ -6,14 +6,17 @@
 // `-popCapture` (DEBUG only), whose events.tsv logs `session.inactive`
 // (didBecomeInactive: source 1 = app, 2 = system) and `session.resumption`
 // (recommendation 1 = shouldResume, 0 = shouldNotResume) plus the voice's
-// play/stop. The interruption is Siri, raised by XCUITest's own
-// `XCUIDevice.siriService` (no human, no alarm). The capture is pulled
-// afterwards with `xcrun devicectl device copy from` and read by hand; this
-// test asserts only that the flow reached the tracing screen.
+// play/stop. The capture is pulled afterwards with
+// `xcrun devicectl device copy from` and checked by
+// `scripts/check_interruption_capture.py`; `testClockTimerInterruptsVoice`
+// is the instrument (lane SIRI, 2026-11-29: a real Clock alarm posts
+// `session.inactive source=2` into the observe voice).
 //
-// It also attaches a screenshot of the tracing screen ("tracing-screen"), the
-// on-device look of the registered Primae faces after R-099's async
-// registration gate.
+// `testSiriInterruptionIsLogged` was REMOVED (INTEG-R34, 2026-11-29): Siri
+// raised by `XCUIDevice.siriService` never reaches the app (no `app.resign`,
+// no `session.*` line, measured twice), and the test asserted only that the
+// flow reached the tracing screen, so it passed while observing nothing. A
+// test that cannot fail does not count; see docs/DECISIONS.md "SDK27" item 1.
 //
 // Physical iPad only (not in CI), like the rest of PrimaeUITests.
 
@@ -22,38 +25,6 @@ import XCTest
 final class SessionInterruptionUITests: XCTestCase {
 
     override func setUpWithError() throws { continueAfterFailure = true }
-
-    @MainActor func testSiriInterruptionIsLogged() throws {
-        let app = XCUIApplication.primaeUnderTest()
-        app.launchArguments += [
-            LetterTracer.launchArgument,
-            "-popCapture", "-popCaptureTag", "sdk27siri",
-            "-de.flamingistan.primae.audioConditionOverride", "phoneme",
-        ]
-        app.launch()
-        XCTAssertTrue(app.enrolNextChildViaRail(), "the child must be enrolled")
-        var last: TracingHookSnapshot?
-        let snap = LetterTracer.waitForSnapshot(app, timeout: 15, last: &last, where: { _ in true })
-        XCTAssertNotNil(snap, "the tracing screen never published its geometry")
-        if let s = snap, s.parked {
-            let observe = app.descendants(matching: .any)["Beobachtungsphase"]
-            if observe.waitForExistence(timeout: 5) { observe.tap() }
-        }
-        Thread.sleep(forTimeInterval: 1.0)   // observe's demonstration is sounding now
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        shot.name = "tracing-screen"
-        shot.lifetime = .keepAlways
-        add(shot)
-
-        XCUIDevice.shared.siriService.activate(voiceRecognitionText: "Wie spät ist es")
-        Thread.sleep(forTimeInterval: 8)
-        app.activate()
-        Thread.sleep(forTimeInterval: 6)     // a resumption recommendation, if any, arrives here
-        let after = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        after.name = "after-siri"
-        after.lifetime = .keepAlways
-        add(after)
-    }
 
     // MARK: - Real-interruption instrument (SDK27 ruling, 2026-11-24)
     //

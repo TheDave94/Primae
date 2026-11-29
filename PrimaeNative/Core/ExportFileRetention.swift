@@ -111,6 +111,30 @@ nonisolated public enum ExportFileRetention {
             && (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
     }
 
+    /// Withdrawal (R-060): deletes every export file directly in
+    /// `directories` whose bytes name `participantId` (upper- or lower-case
+    /// UUID). A combined export holds every child, so such a file goes as a
+    /// whole; the other children are still on the device and a new export
+    /// writes them again. A file that cannot be read is deleted as well.
+    /// Returns how many files were deleted; throws when one could not be.
+    @discardableResult
+    static func removeExports(naming participantId: UUID, in directories: [URL]) throws -> Int {
+        let needles = [participantId.uuidString.uppercased(), participantId.uuidString.lowercased()]
+            .map { Data($0.utf8) }
+        var removed = 0
+        for directory in directories {
+            for file in exportFiles(in: directory) {
+                // A file that cannot be read cannot be shown NOT to hold the
+                // child, so it goes too: it is a copy, never the only one.
+                if let data = try? Data(contentsOf: file, options: .alwaysMapped),
+                   !needles.contains(where: { data.range(of: $0) != nil }) { continue }
+                try FileManager.default.removeItem(at: file)
+                removed += 1
+            }
+        }
+        return removed
+    }
+
     /// Deletes a share-sheet temp export. Only ever deletes a regular file
     /// whose name carries the export prefix.
     static func removeTemporaryExport(_ url: URL) {

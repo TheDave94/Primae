@@ -72,6 +72,21 @@ nonisolated struct LiveSonificationKernelTests {
         #expect(abs(ratio - 0.5) < 1e-3, "gain 0.5 rendered at \(ratio)")
     }
 
+    @Test("R-037: a loudness gain above 1 is applied: F at its gain renders at that multiple of gain 1")
+    @MainActor func gainAboveOneIsApplied() throws {
+        let url = try #require(ArmLevelMatchingTests.resolve("Resources/Letters/F/F_phoneme1.wav"))
+        let gain = AudioEngine.loudnessGain(forFileAt: url)
+        #expect(gain > 1.5, "F's gain \(gain) no longer tests a gain above 1")
+        let src = try StudySources.load("F_phoneme1")
+        let unity = Rig(sources: [src], gain: 1)
+        let scaled = Rig(sources: [src], gain: gain)
+        unity.kernel.open(slot: unity.slots["F_phoneme1"]!, fadeInFrames: 0)
+        scaled.kernel.open(slot: scaled.slots["F_phoneme1"]!, fadeInFrames: 0)
+        let a = unity.render(1.0), b = scaled.render(1.0)
+        let ratio = SonificationMetrics.rms(b[...]) / SonificationMetrics.rms(a[...])
+        #expect(abs(ratio / Double(gain) - 1) < 1e-3, "gain \(gain) rendered at \(ratio)x")
+    }
+
     @Test("stop: a linear fade over fadeOutFrames, then exact zeros")
     func stopFades() throws {
         let src = try StudySources.load("spatial_carrier")

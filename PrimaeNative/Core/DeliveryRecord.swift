@@ -212,6 +212,12 @@ struct PhaseDelivery: nonisolated Encodable, Decodable, Equatable {
     var stallSeconds: Double?
     var strokeGaps: Int?
     var strokeGapMedianSeconds: Double?
+    /// Audit R-041: which recognizer model wrote the row's recognition
+    /// columns ("sha256:" + 16 hex of the compiled model,
+    /// `RecognizerIdentity`) and the compute units it ran on. Set with
+    /// `recognizerAvailable` on every row once the model loaded; nil before.
+    var recognizerModel: String?
+    var recognizerComputeUnits: String?
 
     init(observeRestarts: Int? = nil, strokesCancelled: Int? = nil, routeChanges: Int? = nil,
          interruptions: Int? = nil, atStart: EnvironmentStamp? = nil, outputRouteAtEnd: String? = nil,
@@ -220,7 +226,8 @@ struct PhaseDelivery: nonisolated Encodable, Decodable, Equatable {
          observeSoundSeconds: Double? = nil, observeSoundDeliveredSeconds: Double? = nil,
          soundEngine: String? = nil,
          liftHoldSeconds: Double? = nil, stallSeconds: Double? = nil,
-         strokeGaps: Int? = nil, strokeGapMedianSeconds: Double? = nil) {
+         strokeGaps: Int? = nil, strokeGapMedianSeconds: Double? = nil,
+         recognizerModel: String? = nil, recognizerComputeUnits: String? = nil) {
         self.observeRestarts = observeRestarts
         self.strokesCancelled = strokesCancelled
         self.routeChanges = routeChanges
@@ -239,6 +246,8 @@ struct PhaseDelivery: nonisolated Encodable, Decodable, Equatable {
         self.stallSeconds = DeliveryCoding.finite(stallSeconds)
         self.strokeGaps = strokeGaps
         self.strokeGapMedianSeconds = DeliveryCoding.finite(strokeGapMedianSeconds)
+        self.recognizerModel = recognizerModel
+        self.recognizerComputeUnits = recognizerComputeUnits
     }
 
     init(from decoder: Decoder) throws {
@@ -261,6 +270,8 @@ struct PhaseDelivery: nonisolated Encodable, Decodable, Equatable {
         stallSeconds                 = try? c.decode(Double.self, forKey: .stallSeconds)
         strokeGaps                   = try? c.decode(Int.self, forKey: .strokeGaps)
         strokeGapMedianSeconds       = try? c.decode(Double.self, forKey: .strokeGapMedianSeconds)
+        recognizerModel              = try? c.decode(String.self, forKey: .recognizerModel)
+        recognizerComputeUnits       = try? c.decode(String.self, forKey: .recognizerComputeUnits)
     }
 }
 
