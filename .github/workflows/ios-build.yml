@@ -396,13 +396,65 @@ jobs:
       # Real device execution of PrimaeUITests is
       # scripts/run_device_uitests.sh, dispatched by hand from a
       # device-capable seat, not this job.
+      # Pre-boot (2026-11-29). The iPad Pro 13-inch (M5) leg was cancelled
+      # 3/3 times on main (jobs 141284861413, 141291420561, 141300153070):
+      # the build finished, xcodebuild printed nothing for ~9 minutes while
+      # it waited on the simulator, and the job was then cancelled with no
+      # test name and no failure. The image lists TWO devices per name (one
+      # per installed runtime), so `name=…,OS=latest` also left the device
+      # choice to xcodebuild. This step picks the device on the newest iOS
+      # runtime itself, boots it and waits for bootstatus under a 10-minute
+      # watchdog, so a simulator that never boots is a named failure here
+      # instead of a silent hang inside the test step. The test step then
+      # targets that exact device by id.
+      - name: Boot simulator — ${{ matrix.simulator }}
+        id: sim
+        env:
+          SIM_NAME: ${{ matrix.simulator }}
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, os, re, sys
+          name = os.environ["SIM_NAME"]
+          best = None
+          for rt, devs in json.load(sys.stdin)["devices"].items():
+              m = re.search(r"SimRuntime\.iOS-(\d+(?:-\d+)*)$", rt)
+              if not m:
+                  continue
+              ver = tuple(int(p) for p in m.group(1).split("-"))
+              for d in devs:
+                  if d["name"] == name and (best is None or ver > best[0]):
+                      best = (ver, d["udid"], rt)
+          if best is None:
+              sys.exit(f"no available simulator named {name!r}")
+          print(f"picked {best[1]} on {best[2]}", file=sys.stderr)
+          print(best[1])
+          ')
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          start=$(date +%s)
+          xcrun simctl boot "$UDID" || true   # "already booted" is fine
+          xcrun simctl bootstatus "$UDID" -b &
+          pid=$!
+          for _ in $(seq 1 600); do
+            if ! kill -0 "$pid" 2>/dev/null; then
+              wait "$pid"
+              echo "booted $UDID in $(( $(date +%s) - start ))s"
+              exit 0
+            fi
+            sleep 1
+          done
+          kill "$pid" 2>/dev/null || true
+          echo "::error title=Simulator boot::$SIM_NAME ($UDID) did not finish booting within 600s"
+          xcrun simctl list devices | grep "$UDID" || true
+          exit 1
+
       - name: Build & Test — iPad simulator
         run: |
           set -o pipefail
           xcodebuild test \
             -project Primae/Primae.xcodeproj \
             -scheme Primae \
-            -destination 'platform=iOS Simulator,name=${{ matrix.simulator }},OS=latest' \
+            -destination 'platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}' \
             -configuration Debug-Study \
             -enableCodeCoverage NO \
             -only-testing:PrimaeNativeTests \
