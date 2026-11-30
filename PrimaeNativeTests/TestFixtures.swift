@@ -17,24 +17,27 @@ final class StubAudio: AudioControlling {
     func cancelPendingLifecycleWork() {}
 }
 
-/// A recording engine double that MODELS the parts of `AudioEngine` a
-/// carry-over defect lives in (2026-10-13). Promoted from
+/// A recording engine double that MODELS the parts of the r16 `AudioEngine`
+/// a carry-over defect lives in (2026-10-13). Promoted from
 /// `ProtocolMatrixTests` (where it was the file-private `RecordingAudio`;
 /// that suite still names it so through a typealias), not a new double.
 ///
-/// What it models, each from the engine's own code:
-///   - `loadAudioFile` stops the player and plays only on autoplay
-///     (`AudioEngine.loadAudioFile` opens with `player.stop()`);
-///   - `stop()` stops AND drops the file (`finishStop` sets
-///     `currentFile = nil`);
+/// What it models, each from the r16 engine's code (deleted with its player
+/// path, AUDIOPATH 2026-11-30; the live voice, `LiveSonificationAudio`, is
+/// the conformer now and keeps the last two, while its load stops only a
+/// DIFFERENT sound, so the first is the stricter model):
+///   - `loadAudioFile` stops the sound and plays only on autoplay
+///     (r16: `AudioEngine.loadAudioFile` opened with `player.stop()`);
+///   - `stop()` stops AND drops the file (r16 `finishStop` set
+///     `currentFile = nil`; the live voice's sets `loadedKey = nil`);
 ///   - `play()` without a loaded file is a no-op in the engine
-///     (`play(fadeInSeconds:)` guards `currentFile != nil`) — recorded in
+///     (`play(fadeInSeconds:)` guards a loaded file) — recorded in
 ///     `plays` with a nil `file`, so a test can tell it from an audible
 ///     play. (`isPlaying` keeps the meaning it had in ProtocolMatrixTests:
 ///     the last call was a play or an autoplay load.)
 ///   - rate, pan and pitch are engine STATE: set by `setAdaptivePlayback`
 ///     / `setSpatialPitch`, start neutral (1.0 / 0 / 0 cents, the values
-///     `AudioEngine.init` sets), and are changed by nothing else — not by
+///     the r16 `AudioEngine.init` set), and are changed by nothing else — not by
 ///     a load, not by a stop. `plays` snapshots them at every play.
 @MainActor
 final class EngineModelAudio: AudioControlling {
@@ -66,7 +69,7 @@ final class EngineModelAudio: AudioControlling {
     /// The tuning is a push-once value, so "never delivered" and "delivered
     /// at the built-in defaults" are different facts.
     private(set) var roughnessTunings: [(depth: Float, frequencyHz: Float)] = []
-    /// Mirrors the engine: a load stops the player and plays only on
+    /// Mirrors the r16 engine: a load stops the sound and plays only on
     /// autoplay; `stop()` stops.
     private(set) var isPlaying = false
     /// Phase the view model was in at each `stop()`, read through

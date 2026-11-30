@@ -119,6 +119,12 @@ final class AudioEngineTests: XCTestCase {
         try check("after a media reset")
     }
 
+    // The tests from here to the matching `#endif` read `debugIsEngineRunning` /
+    // `debugAppIsForeground`, which AudioEngine declares only under `#if DEBUG`
+    // (R-108: absent from Release-Study, checked by ios-build.yml). Wrapped so the
+    // target compiles under Release-Study, as 6473b17e did per method.
+    #if DEBUG
+
     // MARK: - Interruption: .began
 
     @MainActor func testInterruptionBegan_pausesTheEngineAfterTheDebounce() async throws {
@@ -412,6 +418,7 @@ final class AudioEngineTests: XCTestCase {
         }
         await fulfillment(of: [exp], timeout: 2.0)
     }
+    #endif // DEBUG
 
     // MARK: - deinit: observer removal and retain cycle
 

@@ -552,7 +552,8 @@ enum ChildSpeechLibrary {
 
     /// Phase entry prompts. Imperative + short so the utterance
     /// finishes before the child plausibly touches the canvas
-    /// (AudioEngine's per-touch session reconfiguration cuts TTS short).
+    /// (written when the r16 AudioEngine re-activated the session on every
+    /// play, which cut TTS short; the live voice does not, since r17).
     ///
     /// REWORDED 2026-10-02 at the proctor's direction, from a device run
     /// through the three-letter sequence: "Pass jetzt gut auf!" -> "Schau

@@ -2,7 +2,7 @@
 //
 // D13.1 as an executable check (audit D2, from the 2026-11-01 protocol lane's
 // ExpProtocolMixingTests.armLevelsMatched): every sound arm reaches the same
-// loudness. Renders each arm's file OFFLINE through the engine's exact
+// loudness. Renders each arm's file OFFLINE through the r16 engine's
 // topology (player -> AVAudioUnitTimePitch -> mainMixer) at the gain the
 // engine itself computes (`AudioEngine.loudnessGain`), and compares the
 // rendered RMS with the spatial carrier's. No hardware, no AVAudioSession.
@@ -31,7 +31,8 @@ struct ArmLevelMatchingTests {
     }
 
     /// RMS of the left channel over 1 s after 0.5 s, file played at `volume`
-    /// through player -> time-pitch -> mixer (AudioEngine.init's connects).
+    /// through player -> time-pitch -> mixer (the r16 `AudioEngine.init`'s
+    /// connects; the host graph no longer carries them, AUDIOPATH).
     static func renderedLevel(file: String, volume: Float) throws -> Double {
         let url = try #require(resolve(file), "missing \(file)")
         let engine = AVAudioEngine()

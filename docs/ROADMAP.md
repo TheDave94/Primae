@@ -27,9 +27,7 @@ _**Correction (2026-11-28), against `main` at `45dee907`:** the surviving parts 
 
 ### Engineering ball (in-loop sessions with me)
 
-| Item | What I need from you | Why it can't be autonomous |
-|---|---|---|
-| **SDK27** residue: a real interruption by another audio client | Someone at the iPad for one `SessionInterruptionUITests` run (the "Enable UI Automation" passcode sheet stopped it on 2026-11-24) | The interruption path moved to the iOS 27 inactive / resumption pair in #155 and is unit- and device-tested, but no interruption by another audio client (Siri) has been observed on the iPad. See SDK27, §4, item 1. |
+_No item open (2026-11-30). The SDK27 residue row is removed: lane SIRI (2026-11-29) observed a real interruption by another audio client on the iPad (a Clock timer alarm, `testClockTimerInterruptsVoice`); what a real interruption has not shown, a posted `recommendation=1`, is covered by the forged-notification tests and stated in SDK27, §4, item 1._
 
 Everything in the **post-thesis** section (F1–F13) waits until the thesis ships.
 
@@ -300,7 +298,7 @@ set off the main thread too (in the gate's prepare before every activation, and 
 `EngineStartGate.performSessionWork`). Device evidence: `/tmp/dd-sdk27-s5-results/final-targeted3.xcresult`,
 eleven audio suites (incl. `IOBufferOffMainDeviceTests`), 113 tests, 0 failed, 0 skipped, `warningCount` 0,
 empty runtime-issue summaries (no Hang Risk); mutation checks 5/11, 4/43 and 4/11 RED. What is left:
-1. **A real interruption by another audio client is not yet observed on the iPad.** `SessionInterruptionUITests`
+1. **A real interruption by another audio client: observed on the iPad 2026-11-29 (lane SIRI, below); a posted `recommendation=1` is not.** Until then: `SessionInterruptionUITests`
    raises Siri through `XCUIDevice.siriService` with `-popCapture` logging `session.inactive` /
    `session.resumption`, and attaches a tracing-screen screenshot; the "Enable UI Automation" passcode sheet
    stopped it (2026-11-24). Run it once with someone at the iPad, pull
@@ -601,7 +599,8 @@ The at-a-glance table at the top of this file is the authoritative version. Repe
 
 1. **U5 + U10 device validation** — single iPad session: 30 minutes for the squeeze and double-tap check with a squeeze-capable Pencil (Pencil Pro; the squeeze is wired since `8bb28162`, #154, and a study build plays no replay by design, see U5), 2–3 hours for the VoiceOver walkthrough. Get these out of the way before a thesis reviewer ever opens the app.
 2. **r18 try-out** (the r17 LOOPX check closed on the device 2026-11-29, see the r17 LOOPX row) — on the current build, both sound arms; a try-out runs before a child's first row, because the Vergleichsmodus locks after it (r27).
-3. **SDK27 residue** — one `SessionInterruptionUITests` run with someone at the iPad (see SDK27, §4, item 1).
+
+The SDK27 residue (a real interruption by another audio client) left this list on 2026-11-30: lane SIRI observed one on 2026-11-29 (SDK27, §4, item 1).
 
 P6's pilot-blocking piece shipped 2026-09-14 (H5) and is off this list; its full-alphabet remainder moved to F13, §5, post-thesis.
 

@@ -946,7 +946,7 @@ jobs:
             # PRESENT in Debug-Study (otherwise the name was renamed and the
             # Release-Study absence check below is vacuous) and ABSENT from
             # Release-Study (a DEBUG surface shipped in the pilot artefact).
-            # Each name sits inside an `#if DEBUG` block (AudioEngine.swift:86-93,
+            # Each name sits inside an `#if DEBUG` block (AudioEngine.swift:86-89,
             # TracingViewModel.swift:3261) and was checked present in a
             # Debug-Study and absent from a Release-Study build.
             # `debugAudioSignalSummary` is NOT here: it is compiled in both
@@ -954,9 +954,10 @@ jobs:
             # `debugActivePathCount` and
             # `awaitPlaybackDebounce` are deliberately NOT here: they are
             # compiled in both configurations (6473b17e).
-            DEBUG_ONLY="debugShouldResumePlayback
-                        debugInterruptionResumeGateRequired
-                        thesisConditionRawName
+            # `debugShouldResumePlayback` and
+            # `debugInterruptionResumeGateRequired` left this list with the r16
+            # player path they read (AUDIOPATH, R-037/087/089/095).
+            DEBUG_ONLY="thesisConditionRawName
                         debugAppIsForeground
                         TracingInkDrawProbe
                         TracingSessionTimeline"

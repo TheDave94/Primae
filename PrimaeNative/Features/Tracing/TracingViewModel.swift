@@ -1931,8 +1931,8 @@ public final class TracingViewModel {
 
     /// Load the active cell's arm file WITHOUT autoplay. Called at every
     /// touch-down and — since 2026-09-06 — before every `play()`: the
-    /// engine's `stop()` discards its file (`finishStop`: `currentFile =
-    /// nil`) and `play()` is a no-op without one, so after the idle
+    /// arm sound's `stop()` discards its file (`finishStop`: `loadedKey =
+    /// nil`; r16: `currentFile = nil`) and `play()` is a no-op without one, so after the idle
     /// transition fired mid-stroke (a ≥ 0.12 s pause) the rest of that
     /// stroke was silent in both sound arms while `isPlaying` read true.
     /// Silent arm: no files, nothing loads.
@@ -2238,8 +2238,9 @@ public final class TracingViewModel {
                 self.audio.loadAudioFile(named: first, autoplay: true)
                 self.demonstratedAudioConditions.insert(armedCondition)
                 try? await Task.sleep(for: .seconds(duration))
-                // loadAudioFile(autoplay: true) schedules LOOPING
-                // playback (AudioEngine.scheduleLooping) — without this
+                // loadAudioFile(autoplay: true) starts LOOPING
+                // playback (the live voice loops from the file's attack
+                // end; r16: AudioEngine.scheduleLooping) — without this
                 // stop, the phoneme keeps looping past the intended
                 // 2.0 s window for the rest of the (touch-disabled)
                 // observe phase. Guarded like .spatial's own stop below:
@@ -4885,10 +4886,12 @@ public final class TracingViewModel {
                 // That replaces the 2 s pre-task demonstration here — the
                 // demonstration's own `audio.stop()` at 2 s would cut the
                 // whole-animation sound short. The sound itself starts
-                // BELOW, after this load's file reload, which stops
-                // playback (`AudioEngine.loadAudioFile` → `player.stop()`):
-                // started here, it would be silenced within the same call,
-                // which is exactly what happened to the spatial carrier.
+                // BELOW, after this load's file reload, which ends a
+                // different sound already playing (`LiveSonificationAudio
+                // .loadAudioFile`; r16: `AudioEngine.loadAudioFile` →
+                // `player.stop()`): started here, it would be silenced
+                // within the same call, which is exactly what happened to
+                // the spatial carrier under r16.
                 startWholeObserveSound = claimWholeObserveSound(for: letter)
                 if !startWholeObserveSound {
                     armPreTaskDemonstration(for: letter)

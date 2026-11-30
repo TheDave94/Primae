@@ -119,7 +119,7 @@ SwiftUI port of the Primae design tokens (see [`design-system/`](../design-syste
 | `OverlayQueueManager.swift` | Serialised FIFO of `CanvasOverlay` cases. Modal overlays carry nil duration (wait for explicit dismiss). `enqueueBeforeCelebration` interrupts an already-active celebration or paperTransfer to slot a late-arriving recognition badge ahead of it (C-4 + W-25). |
 | `AudioControlling.swift` | Protocol seam for the audio engine. |
 | `PlaybackStateMachine.swift` | Pure FSM idle ↔ active. |
-| `AudioEngine.swift` | ⚠️ **STABLE & FRAGILE** — change only under the careful-change procedure in `CLAUDE.md` ("DO NOT"). AVAudioEngine + AVAudioUnitTimePitch for time-stretching playback. Lifecycle observers via `nonisolated(unsafe)` static dict. From r17 the host of the live sonification voice (§7.1a); the child hears `Core/Sonification/`, not its player. |
+| `AudioEngine.swift` | ⚠️ **STABLE & FRAGILE** — change only under the careful-change procedure in `CLAUDE.md` ("DO NOT"). From r17 the host of the live sonification voice (§7.1a): audio session, the one `AVAudioEngine` and its main mixer, route/interruption observers, lifecycle engine pause, media-reset rebuild, measurement tap. Lifecycle observers in a `Mutex`-guarded static store for the `nonisolated deinit`. Its r16 player path (`AVAudioPlayerNode` → `AVAudioUnitTimePitch`) is deleted (AUDIOPATH, r36); the child hears `Core/Sonification/`. |
 | `SpeechSynthesizer.swift` | German `AVSpeechSynthesizer` wrapper. `ChildSpeechLibrary` centralises every TTS phrase. |
 | `StrokeTracker.swift` | Checkpoint proximity tracker. Owns `progress[]` + `radiusMultiplier`. |
 | `HapticEngine.swift` | Protocol + `CoreHapticsEngine` + `UIKitHapticEngine` fallback + `NullHapticEngine` for tests. |
@@ -310,7 +310,7 @@ HapticEngine.fire(.checkpointHit)
   ↓
 PlaybackController.request(.active)            ← gated on velocity, feedbackIntensity
   ↓
-AudioEngine.setAdaptivePlayback(speed:, hBias:)
+LiveSonificationAudio.setAdaptivePlayback(speed:, hBias:)   ← the arm sound (AudioControlling)
 
 (simultaneously, during freeWrite)
   ↓
@@ -1804,25 +1804,28 @@ were lost from the one file an analyst re-derives from.
 
 ### 7.1 AudioEngine architecture (stable and fragile)
 
-`Core/AudioEngine.swift` (734 lines at r27). Implements `AudioControlling`.
+`Core/AudioEngine.swift` (387 lines at r36). Conforms to `LiveSonificationHost`, not `AudioControlling`: it is
+the live voice's host (§7.1a), and the voice is the only thing that drives it.
 
-* Built on `AVAudioEngine` + `AVAudioUnitTimePitch` for time-stretching
-  playback (so audio speed tracks writing speed without pitch shift).
-* Lifecycle observers (route change, interruption, suspend/resume)
-  registered through a `nonisolated(unsafe) static` dictionary keyed by
-  `ObjectIdentifier` so `deinit` can clean up without entering the
-  MainActor.
-* Public surface: `loadAudioFile(named:autoplay:)`,
-  `setAdaptivePlayback(speed:horizontalBias:)`, `play()`, `stop()`,
-  `restart()`, `suspendForLifecycle()`, `resumeAfterLifecycle()`,
-  `cancelPendingLifecycleWork()`.
+* Owns the audio session, the one `AVAudioEngine` and its main mixer (the voice's source node attaches there
+  through `attachLiveSonificationNode(_:format:)`), the start gate (`EngineStartGate`), the init error toast and
+  the measurement tap (`AudioSignalProbe`).
+* Lifecycle observers (route change, interruption) live in a `Mutex`-guarded `nonisolated static` store keyed
+  by `ObjectIdentifier`, so the `nonisolated deinit` can clean up without entering the MainActor.
+* Host surface (`LiveSonificationHost`): `settleStartup()`, `suspendForLifecycle()`, `resumeAfterLifecycle()`,
+  `cancelPendingLifecycleWork()`, `rebuildAfterMediaReset()`, the audio-signal summary/ticker members and
+  `initializationError`.
+* The r16 player path (`AVAudioPlayerNode` → `AVAudioUnitTimePitch` → mixer, `loadAudioFile`, `play`,
+  `stop`, `restart`, `setAdaptivePlayback`) is DELETED (AUDIOPATH, protocol r36, 2026-11-30; R-037, R-087,
+  R-089, R-095). No study session reached it since r17. The loudness gain (`AudioEngine.loudnessGain`,
+  `AudioEngine+Loudness.swift`) stays and is applied by the voice.
 
 This file is annotated `STABLE & FRAGILE` in `CLAUDE.md`. Any change must be minimal and surgical (catch
 blocks, init/deinit structure are particularly load-bearing).
 
 ### 7.1a Live sonification voice (protocol r17)
 
-From r17 the sound a child hears while tracing is NOT the `AVAudioUnitTimePitch` player above. The app's
+From r17 the sound a child hears while tracing is NOT the r16 `AVAudioUnitTimePitch` player (deleted at r36). The app's
 `AudioControlling` is `LiveSonificationAudio` (`Core/Sonification/`), built by `SoundEnvelope.makeAudioEngine()`;
 `AudioEngine` stays the host: it owns the audio session, the route and interruption observers it already had,
 the measurement tap and the lifecycle engine pause. Its only r17 change is graph wiring:
@@ -1864,7 +1867,7 @@ the measurement tap and the lifecycle engine pause. Its only r17 change is graph
   dot through the same mapping as the pen (r5; §3.1). The silent arm stays
   idle.
 * On `beginTouch`: `audio.loadAudioFile(named: ..., autoplay: false)`
-  re-loads since `stop()` clears `currentFile`.
+  re-loads since `stop()` drops the loaded file (`LiveSonificationAudio.finishStop`).
 * On `updateTouch`: every frame computes
   `audio.setAdaptivePlayback(speed:, horizontalBias:)` where
   `speed = mapVelocityToSpeed(smoothedVelocity)` (map M3 from r17: 0.8 at

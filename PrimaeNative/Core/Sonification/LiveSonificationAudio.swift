@@ -18,7 +18,7 @@
 // `LiveSonificationHost`: `attachLiveSonificationNode` attaches and connects
 // this node.
 //
-// WHAT IS RE-DERIVED HERE, mirroring `AudioEngine` flag for flag
+// WHAT IS RE-DERIVED HERE, mirroring the r16 `AudioEngine` flag for flag
 // (`shouldResumePlayback`, `appIsForeground`, `interrupted`,
 // `interruptionShouldResume`, `interruptionResumeGateRequired`,
 // `isFadingOut`) so the r16 semantics hold: a stop fades over
@@ -601,7 +601,7 @@ final class LiveSonificationAudio: AudioControlling {
         shouldResumePlayback           = true
         interruptionResumeGateRequired = false
         interruptionShouldResume       = true
-        // An explicit play outranks a stale interruption flag (R5, as AudioEngine).
+        // An explicit play outranks a stale interruption flag (R5, as the r16 AudioEngine).
         interrupted                    = false
         attemptResumePlayback(fadeInSeconds: fadeInSeconds)   // starts the engine first when it is not running
     }
@@ -646,7 +646,7 @@ final class LiveSonificationAudio: AudioControlling {
         isFadingOut                    = false
         switchFadeRunning              = false
         fadeTask = nil
-        // As `AudioEngine.finishStop`. Not on an interruption: the host's own
+        // As the r16 `AudioEngine.finishStop`. Not on an interruption: the host's own
         // observer schedules its engine pause then, and that must stand.
         if cancelHostLifecycleWork { host?.cancelPendingLifecycleWork() }
         loadedKey = nil

@@ -122,9 +122,10 @@ enum PrimaeBundle {
     // MARK: - Audio
 
     /// Bundle-relative audio filename → URL, or `nil` when it is not
-    /// bundled. The one audio lookup: `AudioEngine.loadAudioFile` and
+    /// bundled. The one audio lookup: the live voice's loader
+    /// (`LiveSonificationAudio.bundleURL`, behind its `loadAudioFile`) and
     /// `SpatialSonification.carrierToneURL()` (the spatial arm's start
-    /// precondition, ruling C1-6) both call it, so "the engine can play
+    /// precondition, ruling C1-6) both call it, so "the voice can play
     /// it" and "the arm may start" cannot disagree about where a file is.
     ///
     /// WAS a hand-rolled `[Bundle.main, Bundle.module]` loop in each of

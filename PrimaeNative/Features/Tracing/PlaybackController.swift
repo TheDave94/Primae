@@ -24,7 +24,8 @@ final class PlaybackController {
     /// is assigned (two-phase init seam).
     var onIsPlayingChanged: (Bool) -> Void
     /// Runs immediately before every `audio.play()`. The VM wires the
-    /// arm-file reload here: `AudioEngine.stop()` discards its file and
+    /// arm-file reload here: the arm sound's `stop()` discards its file
+    /// (`LiveSonificationAudio.finishStop`; r16: `AudioEngine.stop()`) and
     /// `play()` is a no-op without one, so a play after the idle
     /// transition (a mid-stroke pause) was silent until the next
     /// touch-down (audit 2026-09-06). Load then play in one synchronous

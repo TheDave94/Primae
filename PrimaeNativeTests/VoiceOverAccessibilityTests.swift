@@ -106,7 +106,7 @@ fileprivate final class LocalMockAudioController: AudioControlling {
     @Test func replayAudio_reloadsCurrentFileWithAutoplay() {
         // replayAudio reloads the current letter's audio with
         // autoplay=true; the old stop()-then-play() path was a no-op
-        // because stop() nils currentFile and play() guards on it.
+        // because stop() drops the loaded file and play() guards on it.
         audioController.loadedFiles.removeAll()
         audioController.loadedAutoplay.removeAll()
         vm.replayAudio()

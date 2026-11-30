@@ -25,7 +25,7 @@
 //
 // LEAVING A LIVE ENGINE neutralises it first: `stop()` (which, in the real
 // engine, also drops the loaded file) and rate 1.0 / pan 0 / pitch 0 — the
-// values `AudioEngine.init` sets. Those calls go to the real engine BEFORE
+// neutral values (r16: what `AudioEngine.init` set). Those calls go to the real engine BEFORE
 // the gate closes, so a sound arm stepping into silence cannot leave a file
 // loaded or a loop running behind the no-op. And pitch was driven only by the
 // spatial arm (until r26; from r26 the phoneme arm too, by default), so

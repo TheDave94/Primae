@@ -236,7 +236,7 @@ final class TouchDispatcher {
         // FreeWrite fades real-time feedback (Schmidt & Lee 2005
         // Guidance Hypothesis); gate haptics + ticks on intensity.
         if vm.feedbackIntensity > 0 { vm.haptics.fire(.strokeBegan) }
-        // endTouch's stop() clears currentFile; reload before the next
+        // endTouch's stop() clears the loaded file; reload before the next
         // play() would silently fail. (PlaybackController reloads again
         // before each play, for the same reason mid-stroke.)
         //

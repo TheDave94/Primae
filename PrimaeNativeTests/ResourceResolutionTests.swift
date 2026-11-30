@@ -39,7 +39,8 @@
 //
 // The audio assertions are the exception to "goes through `PrimaeBundle`
 // directly" only in name: they call `PrimaeBundle.audioURL(for:)`, the one
-// function `AudioEngine.loadAudioFile` and
+// function the arm-sound loader (`AudioEngine.loadAudioFile` until
+// AUDIOPATH, 2026-11-30; `LiveSonificationAudio.bundleURL` now) and
 // `SpatialSonification.carrierToneURL()` both use. Probing that entry point
 // rather than `resourceURL` under it is the point — the audio path resolved
 // through a hand-rolled `[Bundle.main, Bundle.module]` loop (which traps)
@@ -87,8 +88,10 @@ import CryptoKit
     // MARK: - Audio filenames (engine + carrier)
 
     /// The engine's own lookup, over the file the spatial arm plays.
-    /// `SpatialSonification.carrierToneURL()` and `AudioEngine.loadAudioFile`
-    /// share ONE lookup as of 2026-10-16; before that each carried its own
+    /// `SpatialSonification.carrierToneURL()` and the loader behind
+    /// `loadAudioFile` (`AudioEngine`'s until AUDIOPATH, the live voice's
+    /// `LiveSonificationAudio.bundleURL` now) share ONE lookup as of
+    /// 2026-10-16; before that each carried its own
     /// `[Bundle.main, Bundle.module]` loop, so the arm's precondition could
     /// disagree with what the engine would actually play.
     @Test("the engine's audio lookup finds the carrier it is asked to play")

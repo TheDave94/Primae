@@ -57,8 +57,8 @@ final class EngineStartGate {
     private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "PrimaeNative",
                              category: "EngineStartGate")
 
-    /// Called when a start throws (AudioEngine resets its player state and,
-    /// for the launch start, raises the init toast).
+    /// Called when a start throws (AudioEngine, for the launch start, raises
+    /// the init toast; it has had no player state to reset since AUDIOPATH).
     var onStartFailure: (@MainActor (Error) -> Void)?
     /// Called when the session configuration throws; no activation and no
     /// start follow, and the requests are dropped (AudioEngine raises the

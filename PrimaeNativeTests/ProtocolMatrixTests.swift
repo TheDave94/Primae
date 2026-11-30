@@ -923,8 +923,8 @@ enum WritingPass: String, CaseIterable, CustomTestStringConvertible {
     //
     // `reTouchInsideTheHoldKeepsTheSound` above drives the controller
     // directly, so it never saw what `beginTouch` does before the first move:
-    // it reloaded the arm file, and `AudioEngine.loadAudioFile` opens with
-    // `player.stop()` — a hard stop, no fade. The machine stayed `.active`,
+    // it reloaded the arm file, and the r16 `AudioEngine.loadAudioFile` opened
+    // with `player.stop()` — a hard stop, no fade. The machine stayed `.active`,
     // so the first move's `request(.active)` was a no-op transition and
     // `play()` was never called: the whole next stroke was silent until the
     // pen paused 0.3 s or lifted for longer than the hold (r5–r6). This
@@ -992,9 +992,10 @@ enum WritingPass: String, CaseIterable, CustomTestStringConvertible {
                 "\(arm), \(pass): stroke 2 was silent in \(silentSamples) of 15 samples. Since the lift: \(sinceLift)")
         #expect(!sinceLift.contains(.stop),
                 "\(arm), \(pass): the sound was stopped between the strokes: \(sinceLift)")
-        // A load IS a hard stop in the engine (`player.stop()`, no fade),
-        // even when a play follows it at once — so the held sound must not
-        // be reloaded at all, not just replayed after the reload.
+        // A load WAS a hard stop in the r16 engine (`player.stop()`, no
+        // fade), even when a play followed it at once; the live voice still
+        // ends a different sound on a load — so the held sound must not be
+        // reloaded at all, not just replayed after the reload.
         #expect(!sinceLift.contains { if case .load = $0 { return true } else { return false } },
                 "\(arm), \(pass): the held sound was reloaded (a hard stop on the device): \(sinceLift)")
     }

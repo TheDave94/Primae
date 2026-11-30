@@ -212,7 +212,7 @@ import AVFoundation
     ///
     /// Re-pinned 2026-10-13 (protocol r7): "zero stops" alone could not see
     /// the cut it was written against. The mock's `loadAudioFile` did not
-    /// stop playback, but the engine's does (`player.stop()`, no fade), and
+    /// stop playback, but the r16 engine's did (`player.stop()`, no fade), and
     /// every touch-down reloaded the arm file — so on the device the second
     /// tap's touch-down silenced the held sound, the machine stayed
     /// `.active`, no `play()` followed, and this test stayed green: it
@@ -434,9 +434,10 @@ private final class LocalMockAudioController: AudioControlling {
     private(set) var stopCount = 0
     private(set) var cancelPendingLifecycleWorkCount = 0
     private(set) var setAdaptivePlaybackCount = 0
-    /// Mirrors the engine: a load stops the player (`AudioEngine
-    /// .loadAudioFile` opens with `player.stop()`) and plays only on
-    /// autoplay; `play()` sounds; `stop()` silences.
+    /// Mirrors the r16 engine: a load stops the sound (`AudioEngine
+    /// .loadAudioFile` opened with `player.stop()`; the live voice stops
+    /// only a different sound, so this is the stricter model) and plays
+    /// only on autoplay; `play()` sounds; `stop()` silences.
     private(set) var isSounding = false
     func loadAudioFile(named fileName: String, autoplay: Bool) { loadedFiles.append(fileName); isSounding = autoplay }
     func setAdaptivePlayback(speed: Float, horizontalBias: Float) { setAdaptivePlaybackCount += 1 }
