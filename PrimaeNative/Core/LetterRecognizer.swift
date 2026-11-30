@@ -87,6 +87,9 @@ struct RecognitionResult: Equatable, Sendable {
 /// `.mlmodelc` the loader loads (`CoreMLLetterRecognizer.modelDigest`),
 /// because the binary's Mach-O UUID (`BuildStamp.buildUUID`) does not cover
 /// a bundle resource; the units by `CoreMLLetterRecognizer.computeUnits`.
+/// The digest names the MODEL, not the Core ML compiler that compiled it:
+/// `model.mil`'s `[buildInfo = …]` line, which names the compiler version,
+/// is left out (the build stamp's `DTXcodeBuild` records the compiler).
 struct RecognizerIdentity: Equatable, Sendable {
     /// "sha256:" + the first 16 hex digits of the compiled model's digest.
     let model: String
@@ -421,7 +424,8 @@ nonisolated final class CoreMLLetterRecognizer: LetterRecognizerProtocol, Sendab
         return modelDigest(directory: url, classLabels: labels)
     }
 
-    /// The digest over `model.mil`, every file under `weights/` (sorted by
+    /// The digest over `model.mil` (without its `[buildInfo = …]` line,
+    /// `milWithoutBuildInfo`), every file under `weights/` (sorted by
     /// relative path, each as path, NUL, bytes, NUL) and the class labels in
     /// model order (newline-joined, after "classLabels" and a NUL). NOT the
     /// whole directory: `coremldata.bin` serialises the model's metadata
@@ -446,7 +450,8 @@ nonisolated final class CoreMLLetterRecognizer: LetterRecognizerProtocol, Sendab
         guard files.contains(where: { $0.rel == "model.mil" }) else { return nil }
         var hasher = SHA256()
         for file in files.sorted(by: { $0.rel < $1.rel }) {
-            guard let data = try? Data(contentsOf: file.url) else { return nil }
+            guard let raw = try? Data(contentsOf: file.url) else { return nil }
+            let data = file.rel == "model.mil" ? milWithoutBuildInfo(raw) : raw
             hasher.update(data: Data(file.rel.utf8))
             hasher.update(data: Data([0]))
             hasher.update(data: data)
@@ -458,6 +463,29 @@ nonisolated final class CoreMLLetterRecognizer: LetterRecognizerProtocol, Sendab
         hasher.update(data: Data([0]))
         let hex = hasher.finalize().map { String(format: "%02x", $0) }.joined()
         return "sha256:" + hex.prefix(16)
+    }
+
+    /// `model.mil` without its top-level `[buildInfo = …]` line. That line
+    /// names the Core ML compiler (`coremlc-version`,
+    /// `coremlc-component-MIL`), so the same .mlpackage compiled by Xcode
+    /// 27.1 (CI) and 27.2 (the study build) digested differently while the
+    /// weights were byte-identical (measured 2026-11-30, lane MLDIGEST).
+    /// Only the first line that starts at column 0 with `[buildInfo = ` is
+    /// removed, with its newline; every other byte is kept. A program
+    /// without such a line comes back unchanged.
+    nonisolated static func milWithoutBuildInfo(_ mil: Data) -> Data {
+        let bytes = [UInt8](mil)
+        let marker = Array("[buildInfo = ".utf8)
+        var lineStart = 0
+        while lineStart < bytes.count {
+            let lineEnd = bytes[lineStart...].firstIndex(of: 0x0A) ?? bytes.count
+            if bytes[lineStart..<lineEnd].starts(with: marker) {
+                let cut = min(lineEnd + 1, bytes.count)
+                return Data(bytes[..<lineStart] + bytes[cut...])
+            }
+            lineStart = lineEnd + 1
+        }
+        return mil
     }
 
     /// The export's name for a compute-units choice.

@@ -69,8 +69,16 @@ protocol LetterResourceProviding {
 struct BundleLetterResourceProvider: LetterResourceProviding {
     let bundle: Bundle
 
-    init(bundle: Bundle = BundleLetterResourceProvider.safeModuleBundle()) {
+    /// Called with the relative path each time `resourceURL(for:)` falls
+    /// through to its last-resort enumerator pass. A TEST SEAM (audit
+    /// R-082): production passes nil. Per instance, not a global counter,
+    /// because suites run in parallel.
+    let onLastResortLookup: ((String) -> Void)?
+
+    init(bundle: Bundle = BundleLetterResourceProvider.safeModuleBundle(),
+         onLastResortLookup: ((String) -> Void)? = nil) {
         self.bundle = bundle
+        self.onLastResortLookup = onLastResortLookup
     }
 
     /// The module's resource bundle, resolved once by `PrimaeBundle`.
@@ -183,7 +191,10 @@ struct BundleLetterResourceProvider: LetterResourceProviding {
                 }
             }
         }
-        // Last-resort enumerator pass — slow but exhaustive.
+        // Last-resort enumerator pass — slow but exhaustive. Not reached
+        // by a study-build load (audit R-082, M11 on the iPad 2026-11-30;
+        // pinned by `LetterRepositoryLastResortTests`).
+        onLastResortLookup?(relativePath)
         let suffix = "/" + relativePath
         for url in allResourceURLs() {
             if url.path.hasSuffix(suffix) { return url }
@@ -411,6 +422,15 @@ private extension LetterRepository {
                 repoLogger.info("FontWeight=\(activeWeight.rawValue, privacy: .public) bundle is partial; \(fallbackLetters.count, privacy: .public) letters fell back to \(fallbackWeight.rawValue, privacy: .public): \(fallbackLetters.joined(separator: ","), privacy: .public)")
             }
         }
+        // AUDIT R-082 (M11, 2026-11-30). The variant check below used to ask
+        // `resourceURL(for:)` for `Letters/<weight>/<letter>/strokes_variant.json`
+        // twice per letter. Only F, H and k ship one, so every other letter
+        // missed both direct probes and fell through to the last-resort
+        // enumerator pass: MEASURED on the iPad (Release-Study), 112
+        // last-resort passes per launch, all resolving nil. The answer is
+        // already in `allJSONURLs` (the same enumeration the fallback scans),
+        // so read it there: same suffix match, no per-letter probes.
+        let variantFileSuffixes = Self.variantFileSuffixes(in: allJSONURLs)
         let decoder = JSONDecoder()
         var issues: [ValidationIssue] = []
 
@@ -465,8 +485,8 @@ private extension LetterRepository {
             // script (e.g. F's two horizontal-bar sequences). Scripts
             // themselves flow through `SchriftArt.bundleVariantID`.
             var variantIDs: [String] = []
-            if bundleHasResource(at: "Letters/\(activeWeight.folder)/\(imageBase)/strokes_variant.json")
-               || bundleHasResource(at: "Letters/\(fallbackWeight.folder)/\(imageBase)/strokes_variant.json") {
+            if Self.hasVariantFile(in: variantFileSuffixes, weight: activeWeight, folder: imageBase)
+               || Self.hasVariantFile(in: variantFileSuffixes, weight: fallbackWeight, folder: imageBase) {
                 variantIDs.append("variant")
             }
             let variants: [String]? = variantIDs.isEmpty ? nil : variantIDs
@@ -602,8 +622,20 @@ private extension LetterRepository {
         return false
     }
 
-    func bundleHasResource(at relativePath: String) -> Bool {
-        resources.resourceURL(for: relativePath) != nil
+    /// `Letters/<weight>/<folder>/strokes_variant.json` for every variant
+    /// file in the enumerated bundle: the last four path components, the
+    /// tail the old `resourceURL(for:)` suffix match compared against.
+    static func variantFileSuffixes(in urls: [URL]) -> Set<String> {
+        Set(urls.compactMap { url -> String? in
+            guard url.lastPathComponent == "strokes_variant.json" else { return nil }
+            let tail = url.pathComponents.suffix(4)
+            guard tail.count == 4, tail.first == "Letters" else { return nil }
+            return tail.joined(separator: "/")
+        })
+    }
+
+    static func hasVariantFile(in suffixes: Set<String>, weight: FontWeight, folder: String) -> Bool {
+        suffixes.contains("Letters/\(weight.folder)/\(folder)/strokes_variant.json")
     }
 
     /// Hardcoded stroke definition for the no-assets fallback. Only the
@@ -658,7 +690,12 @@ extension LetterRepository {
     static func verifyBakeMetadataOnce(resources: LetterResourceProviding) {
         guard !didVerifyBakeMetadata else { return }
         didVerifyBakeMetadata = true
+        verifyBakeMetadata(resources: resources)
+    }
 
+    /// The check itself, without the once-per-process guard, so a test can
+    /// drive the lookups it makes (audit R-082).
+    static func verifyBakeMetadata(resources: LetterResourceProviding) {
         for weight in [FontWeight.regular, .light] {
             verifyWeight(weight, resources: resources)
         }

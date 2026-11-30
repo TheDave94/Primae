@@ -110,6 +110,30 @@ import CoreML
         #expect(CoreMLLetterRecognizer.modelDigest(directory: dir, classLabels: labels) == nil, "no program, no digest")
     }
 
+    @Test("the digest names the model, not the compiler: model.mil's buildInfo line is left out, nothing else")
+    func digestIgnoresCompilerBuildInfo() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mldigest-\(UUID().uuidString).mlmodelc")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("weights"), withIntermediateDirectories: true)
+        try Data([1, 2, 3]).write(to: dir.appendingPathComponent("weights/weight.bin"))
+        let labels = ["A", "B"]
+        func digest(_ mil: String) throws -> String {
+            try Data(mil.utf8).write(to: dir.appendingPathComponent("model.mil"))
+            return try #require(CoreMLLetterRecognizer.modelDigest(directory: dir, classLabels: labels))
+        }
+        let body = "{\n    func main<ios15>(tensor<fp32, [1]> x) {\n    } -> (x);\n}\n"
+        let vShipped = #"[buildInfo = dict<tensor<string, []>, tensor<string, []>>({{"coremlc-component-MIL", "3605.1.1"}, {"coremlc-version", "3600.25.1"}})]"#
+        let vOther = #"[buildInfo = dict<tensor<string, []>, tensor<string, []>>({{"coremlc-component-MIL", "3604.0.1"}, {"coremlc-version", "3600.20.0"}})]"#
+        let a = try digest("program(1.0)\n" + vShipped + "\n" + body)
+        #expect(try digest("program(1.0)\n" + vOther + "\n" + body) == a, "a different compiler must not move the digest")
+        #expect(try digest("program(1.0)\n" + body) == a, "the digest is the program without its buildInfo line")
+        #expect(try digest("program(1.1)\n" + vShipped + "\n" + body) != a, "a changed program header must change it")
+        #expect(try digest("program(1.0)\n" + vShipped + "\n" + body.replacingOccurrences(of: "fp32", with: "fp16")) != a,
+                "a changed program line must change it")
+        // Only a column-0 buildInfo line is left out: an indented one is program text.
+        #expect(try digest("program(1.0)\n" + vShipped + "\n" + "  " + vShipped + "\n" + body) != a)
+    }
+
     @Test("the bundled model has 53 classes, A–Z, a–z and ß, no umlaut class, and its description says so")
     func bundledClassLabels() throws {
         // LetterMatch folds Ä/Ö/Ü onto their base letters BECAUSE the model has no umlaut class. Until
@@ -125,7 +149,9 @@ import CoreML
         #expect(text.contains("53 classes: A–Z, a–z, ß; no umlaut class"), "\(text)")
         #expect(!text.contains("Ä") && !text.contains("Ö") && !text.contains("Ü"), "\(text)")
         // The digest excludes the metadata, so correcting the description did not move it (measured on the iPad).
-        #expect(CoreMLLetterRecognizer.modelDigest(at: url) == "sha256:2e745cb70b8752f7")
+        // 2026-11-30: it also excludes model.mil's compiler buildInfo line; with that line it read
+        // sha256:2e745cb70b8752f7 under Xcode 27.2 and sha256:5ac53d049c2fae37 under CI's 27.1.
+        #expect(CoreMLLetterRecognizer.modelDigest(at: url) == "sha256:7426727563d4448e")
     }
 
     @Test("every compute-units choice has its export name")

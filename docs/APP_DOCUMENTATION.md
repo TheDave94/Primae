@@ -1585,8 +1585,10 @@ first-to-last-sample `phaseDurationSeconds`.)
 
 (Audit R-041, 2026-11-29, protocol r34, appends two columns last, after the final-test columns: `recognizerModel`, the letter
 recognizer that produced the row's recognition columns, as `sha256:` + 16 hex digits over the compiled model's program,
-weights and ordered class labels (`CoreMLLetterRecognizer.modelDigest`; the shipped model reads `sha256:2e745cb70b8752f7`;
-NOT over `coremldata.bin`, whose metadata map has no fixed byte order), and `recognizerComputeUnits`, the Core ML
+weights and ordered class labels (`CoreMLLetterRecognizer.modelDigest`; the shipped model reads `sha256:7426727563d4448e`;
+NOT over `coremldata.bin`, whose metadata map has no fixed byte order, and NOT over `model.mil`'s `[buildInfo = …]`
+line, which names the Core ML compiler version: with it, the same model read `sha256:2e745cb70b8752f7` under Xcode 27.2
+and `sha256:5ac53d049c2fae37` under 27.1, so the digest named the compiler. → **2026-11-30**, lane MLDIGEST, protocol r35), and `recognizerComputeUnits`, the Core ML
 compute units it was loaded with: `cpuOnly`. Before this change the app ran the model on `.cpuAndNeuralEngine`, and the
 Neural Engine computes in fp16: on the study iPad it changed the exported confidence or raw score on 1474 of 1662 test
 drawings (largest class-score difference 0.125; the predicted letter never), so a recognition value was not

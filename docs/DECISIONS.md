@@ -2849,7 +2849,8 @@ to it on this device, and needs no GPU path to stay equal. On the CPU, a recogni
 device from the raw trace.
 
 **Data (protocol revision 34, integration INTEG-R34).** Every phase row written while the recognizer was available now carries `recognizerModel` (`sha256:` + 16 hex
-over the compiled model's program, weights and ordered class labels; the shipped model reads `sha256:2e745cb70b8752f7`)
+over the compiled model's program, weights and ordered class labels; the shipped model reads `sha256:2e745cb70b8752f7`
+→ **2026-11-30:** `sha256:7426727563d4448e`, the program now without its compiler `buildInfo` line, see below)
 and `recognizerComputeUnits` (`cpuOnly`), the export's last two columns (81). Rows written before carry neither, and
 their recognition values came from the Neural Engine path. The child sees and hears nothing different: the predicted
 letter did not change on any of the 1662 inputs, and in study mode the recognition is not shown to the child.
@@ -2859,6 +2860,22 @@ model, are A–Z, a–z and ß: 53 classes, no umlaut class, as the code comment
 the base letter) assume. The description was corrected in `model.mlmodel` (metadata only; the program, weights and
 labels are byte-identical and the digest, which excludes the metadata, is unchanged), and
 `RecognizerIdentityStampTests.bundledClassLabels` pins the labels, the description and the digest.
+
+→ **2026-11-30 (lane MLDIGEST):** the digest named the compiler, not only the model. Mirror CI on main `01c2901a`
+(Xcode 27.1, 27A9275) read `sha256:5ac53d049c2fae37` for the same bundled model that the study build (Xcode 27.2,
+27B52) reads as `sha256:2e745cb70b8752f7`. The compiled `model.mil` opens with a `[buildInfo = …]` line carrying
+`coremlc-version` and `coremlc-component-MIL`; the weights are byte-identical. Platform is ruled out: a Debug-Study
+iphonesimulator build and the Release-Study iphoneos build under 27.2 have byte-identical `model.mil` and
+`weights/weight.bin`, both `sha256:2e745cb70b8752f7`. The digest now leaves out that one column-0 line
+(`CoreMLLetterRecognizer.milWithoutBuildInfo`) and hashes every other byte as before; the compiler is recorded by the
+build stamp (`DTXcodeBuild`). The shipped model now reads `sha256:7426727563d4448e` (measured on the iPad;
+`RecognizerIdentityStampTests.digestIgnoresCompilerBuildInfo` pins the rule). Only Xcode 27.2 is installed on this
+Mac, so CI's file could not be compiled here; it was reconstructed instead. A sweep over 162,382 single-field
+buildInfo variants of the 27.2 `model.mil` found exactly one that reproduces CI's 64-bit digest prefix
+`5ac53d049c2fae37`: `"coremlc-component-MIL", "3600.16.1"` in place of `"3605.1.1"`, every other byte unchanged.
+So coremlc 27.1 wrote the rest of the program and the weights byte-identically, and that file without the line digests to
+`sha256:7426727563d4448e` too (inferred from the prefix match, which a chance collision cannot plausibly explain;
+the post-landing CI run is the direct check). An export change: the `recognizerModel` value changes for the same model; no child session has run under r34. Recorded as protocol revision 35 (integration INTEG-R35, with R-082, which changes nothing a child sees or hears or the export writes).
 
 ## A same-slot re-open turns a falling shape round (decided 2026-11-29, lane KERNELFIX; follow-up to MEDIARESET item 4)
 
