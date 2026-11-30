@@ -76,20 +76,10 @@ struct SettingsView: View {
     /// so the `#if` does not break its type inference (CI run 1652).
     @ViewBuilder
     private var enrolmentControl: some View {
-        #if STUDY_BUILD
         // Whether a child is enrolled, not "festgelegt": a fresh install has
         // none (r27, audit 2026-11-23).
         Label(ResearchStatus.settingsEnrolmentLine(enrolled: vm.participantEnrolled), systemImage: "lock.fill")
             .foregroundStyle(Color.inkSoft)
-        #else
-        Toggle("Studienteilnahme (A/B-Arm)", isOn: Binding(
-            get: { thesisEnrolled },
-            set: {
-                thesisEnrolled = $0
-                ParticipantStore.isEnrolled = $0
-            }
-        ))
-        #endif
     }
 
     var body: some View {
@@ -114,125 +104,28 @@ struct SettingsView: View {
             // pins the light appearance; "Schreiben auf Papier" is
             // `!studyMode`. A proctor reading "Lautwert wiedergeben: aus" as
             // "the phoneme arm hears letter names" was the risk.
-            #if !STUDY_BUILD
-            Section("Schriftart") {
-                ForEach(SchriftArt.allCases.filter { $0 == .druckschrift || $0 == .schreibschrift }, id: \.self) { art in
-                    schriftArtRow(art)
-                }
-            }
-            Section("Buchstabenreihenfolge") {
-                ForEach(LetterOrderingStrategy.allCases, id: \.self) { strategy in
-                    orderingRow(strategy)
-                }
-            }
-            #endif
             // Hidden on the study build (2026-09-17). The toggle is INERT
             // here: `vm.enableFreeformMode` is written by this row and read
             // by nothing else — `grep` finds only this line and the
             // assignment in `TracingViewModel`'s init. Its feature lives in
             // `WerkstattWorldView` / `FreeformWritingView`, both
-            // `#if !STUDY_BUILD`, so on a study device it cannot exist and
+            // deleted with the casual code (R-120, 2026-11-30; last at
+            // 28748c51), so it cannot exist and
             // the switch cannot do anything. This is the same rule the
             // calibration toggle below already follows: "a control that can
             // no longer do anything shouldn't still invite a tap". Found
             // because the device had it stored as `false` — someone tapped
             // it and nothing happened.
-            #if !STUDY_BUILD
-            Section("Freies Schreiben") {
-                Toggle("Freies Schreiben erlauben", isOn: $vm.enableFreeformMode)
-                .accessibilityHint("Zeigt einen zusätzlichen Modus, in dem das Kind auf einem leeren Blatt schreiben und die KI den Buchstaben erkennen kann")
-            }
-            #endif
-            #if !STUDY_BUILD
-            Section("Schreibrichtung") {
-                // Backward chaining for direct phase only: taps the
-                // last stroke first (Spooner 2014). Off by default.
-                Toggle("Letzten Strich zuerst", isOn: $vm.enableBackwardChaining)
-                .accessibilityHint("Vertauscht die Reihenfolge der Punkte in der Richtung-lernen-Phase: zuerst der letzte Strich, dann rückwärts. Hilft bei Schwierigkeiten mit der Bewegungsplanung.")
-                Text("Direkt-Phase nur. Bei Bewegungsplanungs-Schwierigkeiten (z. B. motorische Förderung) aktivieren.")
-                    .font(.caption)
-                    .foregroundStyle(Color.inkSoft)
-            }
-            Section("Erinnerungstest") {
-                // Spaced-retrieval prompt every Nth letter selection
-                // (Roediger & Karpicke 2006). Default off.
-                Toggle("Erinnerungstest aktivieren", isOn: $vm.enableRetrievalPrompts)
-                .accessibilityHint("Vor manchen Buchstaben fragt die App, welcher Buchstabe gehört wurde, mit drei Antwortmöglichkeiten. Stärkt das Gedächtnis.")
-                Text("Vor jedem dritten Buchstaben fragt die App: Welcher Buchstabe? Drei Wahlknöpfe. Stärkt das Langzeitgedächtnis (Roediger & Karpicke 2006).")
-                    .font(.caption)
-                    .foregroundStyle(Color.inkSoft)
-            }
-            Section("Lautwert") {
-                // Phoneme playback: plays the letter's sound (/a/)
-                // instead of its name (/aː/). Falls back to the name
-                // set when no phoneme recording exists, so the toggle
-                // never produces silence.
-                Toggle("Lautwert wiedergeben", isOn: $vm.enablePhonemeMode)
-                .accessibilityHint("Spielt den Lautwert (z. B. /a/ wie in Affe) statt des Buchstabennamens (z. B. \"Aaa\"). Hilfreich für die phonologische Bewusstheit.")
-                Text("Spielt den Laut (/a/ wie in Affe) statt des Namens (/aː/). Phonologische Bewusstheit nach Adams 1990.")
-                    .font(.caption)
-                    .foregroundStyle(Color.inkSoft)
-            }
-            #endif
             // Hidden on the study build (supervisor ruling, 2026-10-05):
             // the TTS rate is part of every spoken prompt, identical in all
             // arms, so it is fixed at `SpeechRate.standard` and is not a
             // proctor setting. `SpeechRate.effective()` also ignores any
             // rate this picker stored before the ruling.
-            #if !STUDY_BUILD
-            Section("Sprache") {
-                // Three-position TTS rate. Persisted; applied to
-                // `vm.speech` on every appear and on change.
-                Picker("Sprechgeschwindigkeit", selection: Binding(
-                    get: { speechRate },
-                    set: { newValue in
-                        speechRate = newValue
-                        UserDefaults.standard.set(newValue, forKey: Self.speechRateKey)
-                        vm.speech.setRate(newValue)
-                    })) {
-                    Text("Langsam").tag(Float(0.36))
-                    Text("Normal").tag(Float(0.42))
-                    Text("Schnell").tag(Float(0.50))
-                }
-                .accessibilityHint("Wie schnell die App spricht. Für jüngere Kinder \"Langsam\" wählen.")
-            }
-            #endif
-            #if !STUDY_BUILD
-            Section("Anzeige") {
-                Toggle("Geisterbuchstabe anzeigen", isOn: $vm.showGhost)
-                .accessibilityHint("Zeigt einen halbtransparenten Buchstaben während des Nachfahrens")
-                Text("Zeigt einen halbtransparenten Buchstaben während des Nachfahrens.")
-                    .font(.caption)
-                    .foregroundStyle(Color.inkSoft)
-            }
-            Section("Erscheinungsbild") {
-                // "System" follows iOS; "Hell" / "Dunkel" lock the
-                // app. Applied at the root via `.preferredColorScheme`.
-                Picker("Erscheinungsbild", selection: $appearance) {
-                    Text("System").tag("system")
-                    Text("Hell").tag("light")
-                    Text("Dunkel").tag("dark")
-                }
-                .accessibilityHint("Erzwingt hellen oder dunklen Modus, oder folgt der iOS-Einstellung.")
-                Text("Folgt iOS, wenn auf System gestellt.")
-                    .font(.caption)
-                    .foregroundStyle(Color.inkSoft)
-            }
-            #endif
             Section("Forschung") {
-                #if !STUDY_BUILD
-                Toggle("Schreiben auf Papier", isOn: $vm.enablePaperTransfer)
-                .accessibilityHint("Nach dem freien Schreiben wird das Kind gebeten, den Buchstaben auf Papier zu schreiben")
-                #endif
 
                 enrolmentControl
                 .accessibilityHint(ComparisonSwitchHints.enrolment)
                 // The study version has no switch to change, so no relaunch caption.
-                #if !STUDY_BUILD
-                Text("Änderung wird beim nächsten App-Start wirksam.")
-                    .font(.caption)
-                    .foregroundStyle(Color.inkSoft)
-                #endif
                 if thesisEnrolled {
                     // Researcher override for exact small-cohort
                     // balancing (e.g. 8/8/8). "Automatisch" defers to
@@ -712,58 +605,23 @@ struct SettingsView: View {
                 // Pause and Zeigedauer are stamped comparison settings: same lock.
                 .disabled(!vm.comparisonSettingsAllowed)
             }
-            // Hidden on STUDY_BUILD (2026-09-04): the overlay this
-            // toggle targets is itself `#if !STUDY_BUILD`-gated out of
-            // the study binary (Q2), which made this toggle silently
-            // inert there — but `vm.isCalibrating` flipping true still
-            // degraded the child-facing tracing canvas (checkpoints,
-            // ghost lines, hit-testing all suppress on `isCalibrating`),
-            // with no calibration UI ever appearing to undo it. Fixed at
-            // the source (`TracingViewModel.isCalibrating` is now
-            // compile-time false on STUDY_BUILD too) — hiding the
-            // toggle here besides is just honesty: a control that can no
-            // longer do anything shouldn't still invite a tap.
-            #if !STUDY_BUILD
-            Section("Werkzeuge") {
-                Toggle("Striche kalibrieren", isOn: Binding(
-                    get: { vm.showDebug && vm.showCalibration },
-                    set: { newValue in
-                        vm.showDebug = newValue
-                        vm.showCalibration = newValue
-                    }
-                ))
-                .accessibilityHint("Schaltet die Stricheditor-Einblendung in der Schule-Welt frei. Punkte ziehen, hinzufügen oder löschen, dann \"Speichern\" — die Anpassung gilt nur auf diesem Gerät.")
-                Text("Punkte ziehen / hinzufügen / löschen, \"Speichern\" überschreibt die mitgelieferten Striche dieses Buchstabens auf diesem Gerät.")
-                    .font(.caption)
-                    .foregroundStyle(Color.inkSoft)
-            }
-            #endif
+            // No "Striche kalibrieren" toggle (2026-09-04; removed with
+            // the casual code, R-120, 2026-11-30; last at 28748c51): the
+            // overlay it targeted was gated out of the study binary (Q2)
+            // and is now deleted, which made the toggle silently inert —
+            // but `vm.isCalibrating` flipping true still degraded the
+            // child-facing tracing canvas (checkpoints, ghost lines,
+            // hit-testing all suppress on `isCalibrating`), with no
+            // calibration UI ever appearing to undo it. Fixed at the
+            // source (`TracingViewModel.isCalibrating` is constant
+            // false) — leaving the toggle out besides is just honesty: a
+            // control that can no longer do anything shouldn't invite a tap.
             // Onboarding-only controls (R-065, E1-07): `OnboardingView` is
-            // compiled out of a study build, so "Kurze Einführung" changed
+            // deleted with the casual code (R-120, 2026-11-30; last at
+            // 28748c51), so "Kurze Einführung" changed
             // nothing and "Einführung wiederholen" only rewrote
             // onboarding.json. Not a proctor tool: nothing it resets is
             // shown in a study build.
-            #if !STUDY_BUILD
-            Section("Hilfe") {
-                // A/B onboarding length. Default off (7-step). The
-                // first-run variant is locked into OnboardingStore on
-                // initial completion so CSV analysis correlates
-                // engagement with the variant actually seen.
-                Toggle("Kurze Einführung", isOn: Binding(
-                    get: { useShortOnboarding },
-                    set: { newValue in
-                        useShortOnboarding = newValue
-                        UserDefaults.standard.set(newValue, forKey: Self.shortOnboardingKey)
-                    }
-                ))
-                .accessibilityHint("Aktiviert: 3-Schritte-Einführung statt 7. Wirksam ab dem nächsten App-Start oder über \"Einführung wiederholen\".")
-                Text("3 Schritte statt 7 (Begrüßung, Demo, Los geht's). Wirksam beim nächsten Start oder nach \"Einführung wiederholen\".")
-                    .font(.caption)
-                    .foregroundStyle(Color.inkSoft)
-                Button("Einführung wiederholen") { vm.restartOnboarding() }
-                    .accessibilityHint("Startet die Einführung beim nächsten App-Start neu")
-            }
-            #endif
         }
         .navigationTitle("Einstellungen")
         .navigationBarTitleDisplayMode(.inline)

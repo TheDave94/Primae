@@ -7,8 +7,11 @@
 // engine itself computes (`AudioEngine.loudnessGain`), and compares the
 // rendered RMS with the spatial carrier's. No hardware, no AVAudioSession.
 // (From r17 the arm sound is the live grain voice, `LiveSonificationAudio`,
-// not this player path; it plays each file at the same `loudnessGain`,
-// LiveSonificationAudio.swift:155. This render does not exercise that path.)
+// and from AUDIOPATH (2026-11-30) the engine has no player path at all; the
+// voice multiplies each file by the same `loudnessGain`, pinned by
+// `LiveSonificationKernelTests.gainAboveOneIsApplied`. This offline player
+// render is the level check of the gains themselves, not of the voice's path.
+// The M6 `player.volume > 1` test went with the player path.)
 
 import Testing
 import Foundation
@@ -78,20 +81,5 @@ struct ArmLevelMatchingTests {
             let dB = 20 * log10(try level(f) / carrier)
             #expect(abs(dB) < 1.5, "\(f) renders \(String(format: "%+.2f", dB)) dB against the carrier")
         }
-    }
-
-    /// R-037 / M6 (2026-11-29): whether `AVAudioPlayerNode.volume` above 1 is
-    /// applied (its documented range is 0...1). F's loudness gain is the largest
-    /// of the study files; the r16 player path played it as `player.volume`.
-    @Test("M6: player.volume above 1 is applied: F at its loudness gain renders at that multiple of volume 1.0")
-    func playerVolumeAboveOneIsApplied() throws {
-        let f = "Resources/Letters/F/F_phoneme1.wav"
-        let url = try #require(Self.resolve(f), "missing \(f)")
-        AudioEngine.resetLoudnessCache()
-        let gain = AudioEngine.loudnessGain(forFileAt: url)
-        #expect(gain > 1.5, "F's gain \(gain) no longer tests a volume above 1")
-        let ratio = try Self.renderedLevel(file: f, volume: gain) / Self.renderedLevel(file: f, volume: 1.0)
-        #expect(abs(ratio / Double(gain) - 1) < 0.01,
-                "volume \(gain) rendered at \(String(format: "%.4f", ratio))x volume 1.0")
     }
 }

@@ -369,7 +369,9 @@ fileprivate final class RecordingDashboardStore: ParentDashboardStoring {
     /// phrase in every arm, no chime in any arm (r13), the hand-over
     /// hold — and no celebration OVERLAY drawn. The overlay queue holding
     /// `.celebration` is NOT evidence that anything is shown: a study build
-    /// renders it as `EmptyView()` (see `noCelebrationViewInAStudyBuild`).
+    /// renders it as `EmptyView()`: no celebration view exists in the source
+    /// (`CompletionCelebrationOverlay` was deleted with the casual code in
+    /// R-120, last at 28748c51; CI's REMOVED_SURFACES check keeps it out).
     /// Since 2026-11-04 the end of the set does show the separate end
     /// screen (`SessionEndScreenView`), pinned in the extension at the foot
     /// of this file.
@@ -402,9 +404,9 @@ fileprivate final class RecordingDashboardStore: ParentDashboardStoring {
         #expect(!vm.awaitingNextParticipant,
                 "the device is handed back after the final test, not after training")
 
-        // Nothing drawn: this suite compiles under STUDY_BUILD, where
-        // `SchuleWorldView` renders the queued `.celebration` as
-        // `EmptyView()`. Pinned in `noCelebrationViewInAStudyBuild`; the
+        // Nothing drawn: `SchuleWorldView` renders the queued
+        // `.celebration` as `EmptyView()` (no celebration view exists since
+        // R-120; CI's REMOVED_SURFACES check keeps it so); the
         // queue state is not asserted here because it is not what the
         // child sees.
 
@@ -423,24 +425,6 @@ fileprivate final class RecordingDashboardStore: ParentDashboardStoring {
         #expect(vm.finalTestStage == .pause)
         #expect(prompts.celebrations == 0)
         #expect(prompts.chimes == expectedChimes)
-    }
-
-    /// "Nothing drawn", pinned where it is decided: at compile time. The
-    /// only view for `.celebration` is `CompletionCelebrationOverlay`,
-    /// which is `#if !STUDY_BUILD` (its file and its use in
-    /// `SchuleWorldView.queuedModalOverlay`, which renders `EmptyView()`
-    /// otherwise), and the CI identity scan asserts the symbol is absent
-    /// from the study binary. A SwiftUI branch cannot be observed from a
-    /// unit test — this test fails if the suite ever runs in a build where
-    /// the celebration view exists, so the end-of-set test above cannot
-    /// be read as covering a build that draws something.
-    @Test("a study build has no end-of-set celebration view to draw")
-    func noCelebrationViewInAStudyBuild() {
-        #if STUDY_BUILD
-        #expect(Bool(true))
-        #else
-        Issue.record("this suite ran outside STUDY_BUILD: the celebration overlay is compiled in here, so 'nothing drawn' does not hold")
-        #endif
     }
 
     /// The mid-set control: the SAME session shape on a letter that is

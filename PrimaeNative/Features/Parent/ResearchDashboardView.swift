@@ -100,13 +100,7 @@ struct ResearchDashboardView: View {
                 // gone from the study build (protocol r27): the final test
                 // runs by itself at the end of the session, so the study
                 // build shows one read-only description of it.
-                #if STUDY_BUILD
                 finalTestSection
-                #else
-                if vm.studyMode {
-                    postTestSection
-                }
-                #endif
                 schedulerSection
                 phaseRecordsSection
                 letterTableSection
@@ -306,7 +300,6 @@ struct ResearchDashboardView: View {
             // correct from the toggle. The three sibling research
             // controls in SettingsView already say "wirksam beim
             // nächsten App-Start"; this one now behaves that way too.
-            #if STUDY_BUILD
             // Ruling Q1 (2026-09-04): the study binary IS the instrument
             // and cannot be configured out of it — no toggle here, and
             // `StudyBuild.resolveStudyMode` ignores any stored value.
@@ -324,37 +317,6 @@ struct ResearchDashboardView: View {
             .padding(.vertical, 8)
             .background(Color(.secondarySystemBackground),
                         in: RoundedRectangle(cornerRadius: 8))
-            #else
-            Toggle(isOn: Binding(
-                get: { studyModePending },
-                set: {
-                    studyModePending = $0
-                    UserDefaults.standard.set($0, forKey: StudyBuild.studyModeDefaultsKey)
-                })) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Studienmodus")
-                        .font(.body(FontSize.md, weight: .semibold))
-                    Text(studyModePending
-                         ? "An — dieses Gerät spurt exakt das gebündelte Stimulus-Set nach; gespeicherte Kalibrierungs-Overrides werden umgangen."
-                         : "Aus — normale Kalibrierung; gespeicherte Overrides gewinnen.")
-                        .font(.caption)
-                        .foregroundStyle(Color.inkSoft)
-                    if studyModePending != vm.studyMode {
-                        Label(
-                            "Wirksam beim nächsten App-Start. Diese Sitzung läuft weiter mit Studienmodus \(vm.studyMode ? "An" : "Aus") — App vor der Session vollständig schließen und neu starten.",
-                            systemImage: "exclamationmark.triangle.fill"
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                    }
-                }
-            }
-            .accessibilityHint("Nur für Studienleitung. Legt fest, ob dieses Gerät exakt das gebündelte Stimulus-Set nachspurt und sämtliches Feedback stummgeschaltet wird. Änderung wird beim nächsten App-Start wirksam.")
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Color(.secondarySystemBackground),
-                        in: RoundedRectangle(cornerRadius: 8))
-            #endif
 
             // Read-only: which German voice this iPad's synthesiser
             // resolved, and the rate it speaks at. Since batch D (R-021)
@@ -846,50 +808,6 @@ struct ResearchDashboardView: View {
     /// session trained all five (the `allFiveLetters` comparison switch),
     /// which the section below states instead of claiming a
     /// trained/untrained contrast.
-    #if !STUDY_BUILD
-    private var untrainedForThisSession: Set<String> {
-        vm.effectiveTrainedSubset.untrainedLetters
-    }
-
-    private var postTestSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Three cold probes (2026-09-04): pretest, post-test (all five
-            // since r12, 2026-10-21) and delayed test on all five study
-            // letters. Each opens the letter directly in the freeWrite
-            // phase — no demonstration, no scaffolding, audio off (r12),
-            // letter not shown — and tags the row with its kind (`probe`
-            // column).
-            sectionHeader(title: "Vortest (alle fünf Buchstaben, vor dem Training)",
-                          subtitle: "Einmaliger, kalter Schreibversuch je Buchstabe — Kovariate der Analyse")
-            probeButtons(kind: .pretest, letters: TrainedLetterSubset.studyLetters)
-
-            sectionHeader(title: "Post-Test (alle fünf Buchstaben, nach dem Training)",
-                          subtitle: "Einmaliger, kalter Schreibversuch je Buchstabe ohne Ton — kein Vorführen, kein Nachspuren")
-            // Reads the SESSION's untrained set, not the assignment axis
-            // (2026-09-17). Under the `allFiveLetters` comparison switch
-            // the assignment still names a 3-subset while the child
-            // trained all five, so this section used to print "Diese 2
-            // Buchstaben hat das Kind NICHT geübt" and offer exactly
-            // those two trained letters as the untrained probe. The
-            // count and the buttons now come from the same set the
-            // export stamps.
-            if untrainedForThisSession.isEmpty {
-                Text("In dieser Sitzung wurden ALLE FÜNF Buchstaben geübt (Vergleichseinstellung „Alle fünf Buchstaben üben“). Es gibt damit keinen ungeübten Buchstaben: der Vergleich geübt/ungeübt, auf dem die Auswertung aufbaut, ist in dieser Konfiguration nicht verfügbar. Die Daten dieser Sitzung sind ein Vergleichslauf — die Spalte „trainedSubset“ weist sie als „AFILM“ aus, nicht als 3er-Teilmenge.")
-                    .font(.caption)
-                    .foregroundStyle(Color.inkSoft)
-            } else {
-                Text("Ungeübt: \(untrainedForThisSession.sorted().joined(separator: ", ")). Ein Antippen startet direkt einen einzigen freien Schreibversuch ohne Ton — Anschauen- und Nachspuren-Phase werden übersprungen, da sie selbst bereits Übung wären. Die Selbst-schreiben-Phase des letzten Trainingsdurchgangs ist Übung, nicht der Post-Test.")
-                    .font(.caption)
-                    .foregroundStyle(Color.inkSoft)
-            }
-            probeButtons(kind: .posttest, letters: TrainedLetterSubset.studyLetters)
-
-            sectionHeader(title: "Nachtest (verzögert, alle fünf Buchstaben)",
-                          subtitle: "Wochen später, auf dem wiederhergestellten Teilnehmer (siehe „Teilnehmer wiederherstellen“)")
-            probeButtons(kind: .delayed, letters: TrainedLetterSubset.studyLetters)
-        }
-    }
-    #endif
 
     private func startProbe(letter: String, kind: StudyProbe) {
         if let reason = vm.startColdProbe(letter: letter, kind: kind) {
@@ -901,29 +819,6 @@ struct ResearchDashboardView: View {
             dismiss()
         }
     }
-
-    #if !STUDY_BUILD
-    /// One button per letter for a cold probe of `kind`; each opens the
-    /// letter directly in freeWrite and leaves the parent area.
-    private func probeButtons(kind: StudyProbe, letters: [String]) -> some View {
-        VStack(spacing: 8) {
-            ForEach(letters, id: \.self) { letter in
-                Button {
-                    if let warning = vm.probeWarning(letter: letter, kind: kind) {
-                        pendingProbe = PendingProbe(letter: letter, kind: kind, warning: warning)
-                    } else {
-                        startProbe(letter: letter, kind: kind)
-                    }
-                } label: {
-                    Label("\(kind.displayName) starten: \(letter)", systemImage: "pencil.and.outline")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
-                }
-                .buttonStyle(.borderedProminent)
-            }
-        }
-    }
-    #endif
 
     // MARK: - Scheduler
 

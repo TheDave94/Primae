@@ -15,9 +15,8 @@ import Foundation
 import os
 
 enum SoundEnvelope {
-    /// Linear fade-out applied by the engine's `stop()`. Was 0.12 s
-    /// (`AudioEngine.fadeOutSeconds` default). Set at the engine's
-    /// construction site — `AudioEngine.swift` is not edited.
+    /// Linear fade-out applied by the live voice's `stop()`. Was 0.12 s
+    /// (the r16 engine's default, before its player path was deleted).
     nonisolated static let fadeOutSeconds: TimeInterval = 0.4
     /// A pen that stops moving (still touching) keeps sounding this long
     /// before the stall idle fires. Was 0.12 s
@@ -55,14 +54,11 @@ enum SoundEnvelope {
         #endif
     }
 
-    /// The r16 engine alone, with the envelope's fade and the r17 IO buffer:
-    /// the host of the live voice, and what the r16 device pins
-    /// (`AudioEngineRenderPinTests`) still drive directly.
+    /// The host engine alone, with the r17 IO buffer: the host of the live
+    /// voice (it has no player path of its own since AUDIOPATH).
     /// `applyIOBuffer` is a seam for the device test that pins it off the main thread.
     static func makeHostEngine(applyIOBuffer: @escaping @Sendable () -> Void = { applyPreferredIOBuffer() }) -> AudioEngine {
-        let engine = AudioEngine(sessionPreparation: applyIOBuffer)
-        engine.fadeOutSeconds = fadeOutSeconds
-        return engine
+        AudioEngine(sessionPreparation: applyIOBuffer)
     }
 
     /// The buffer to ask for on a route (lane POP2, 2026-11-04): 5 ms on the built-in speaker and wired routes; nil

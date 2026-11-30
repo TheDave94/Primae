@@ -89,7 +89,7 @@ import CoreGraphics
         vm.loadRecommendedLetter()
 
         #expect(vm.currentLetterName != first,
-                "a study session stayed on '\(first)' — the study branch of `loadRecommendedLetter` is the only advance path the study build has, since the celebration overlay that used to call it is gated out under STUDY_BUILD")
+                "a study session stayed on '\(first)' — the study branch of `loadRecommendedLetter` is the only advance path the study build has, since the celebration overlay that used to call it was deleted with the casual code (R-120)")
     }
 
     /// The counterpart, and the reason the study branch must stay narrow:

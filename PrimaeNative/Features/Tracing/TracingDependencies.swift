@@ -37,12 +37,6 @@ struct TracingDependencies {
     /// count only (R-060). See `ParticipantErasure.swift`.
     var withdrawalTally: WithdrawalCounting
     var onboardingStore: OnboardingStoring
-    #if !STUDY_BUILD
-    // Daily streak reminder; compiled out of a study build (R-065). Not an
-    // init parameter because a call argument cannot be conditionally
-    // compiled; a test replaces it after construction.
-    var notificationScheduler: LocalNotificationScheduler = LocalNotificationScheduler()
-    #endif
     var thesisCondition: ThesisCondition
     /// Pilot audio arm (phoneme / spatial-sonification / silent). Orthogonal
     /// to `thesisCondition`; assigned at the same point. H1 carries it

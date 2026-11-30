@@ -28,7 +28,7 @@ import Foundation
 
     /// Asserted UNCONDITIONALLY, and that is the point. Both of these used
     /// to be `#if STUDY_BUILD ... #else ...` pairs, but `STUDY_BUILD` is
-    /// unconditional for both targets (`Package.swift:51`, `:72`), so the
+    /// unconditional for both targets (`Package.swift:85`, `:120`), so the
     /// `#else` halves are dead and EITHER branch passes whichever way the
     /// build is configured — a test that cannot fail (audit 2026-09-20).
     /// Stated flatly, they pin a real decision: this repo builds study-only
@@ -52,28 +52,18 @@ import Foundation
     func unsetKeyUsesBuildDefault() {
         let defaults = scratchDefaults("unset")
         let resolved = StudyBuild.resolveStudyMode(in: defaults, key: Self.key)
-        #if STUDY_BUILD
         #expect(resolved, "study build must start in study mode")
-        #else
-        #expect(!resolved, "normal build must be unchanged")
-        #endif
     }
 
     @Test("Normal build: a stored value wins over the default; study build: a stored OFF is IGNORED")
     func storedValueWins() {
         let defaults = scratchDefaults("stored")
         defaults.set(false, forKey: Self.key)
-        #if STUDY_BUILD
         // Ruling Q1 (2026-09-04): the study binary cannot be configured
         // into a non-study state. A stored OFF — left by an earlier
         // normal build on the same device, or by a tap — must not win.
         #expect(StudyBuild.resolveStudyMode(in: defaults, key: Self.key),
                 "a study build must stay in study mode with OFF stored")
-        #else
-        // The toggle survives for device prep on a normal build, so it
-        // must beat the default once a proctor has actually set it.
-        #expect(!StudyBuild.resolveStudyMode(in: defaults, key: Self.key))
-        #endif
         defaults.set(true, forKey: Self.key)
         #expect(StudyBuild.resolveStudyMode(in: defaults, key: Self.key))
     }

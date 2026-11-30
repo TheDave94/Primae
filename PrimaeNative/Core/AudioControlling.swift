@@ -10,7 +10,7 @@ protocol AudioControlling: AnyObject {
     /// default `.both` means the spatial AND phoneme arms (r17-r25 spatial
     /// only); the silent arm never invokes it. The phoneme demonstration
     /// resets it to 0. Default implementation is a no-op —
-    /// only pitch-capable engines opt in (see AudioEngine+SpatialPitch).
+    /// only the live voice opts in.
     func setSpatialPitch(cents: Float)
     /// R18 slice 4 (distance dimension): the live voice's output level in dB
     /// (<= 0; 0 = r17) and low-pass cutoff in Hz (>= `StrokeTone.bypassHz` =
@@ -55,12 +55,6 @@ protocol AudioControlling: AnyObject {
     func suspendForLifecycle()
     func resumeAfterLifecycle()
     func cancelPendingLifecycleWork()
-    /// MEDIARESET (2026-11-29): rebuild the audio graph after
-    /// `AVAudioSession.mediaServicesWereResetNotification` (every AVAudio
-    /// object is dead then). A requirement, not extension-only, for the
-    /// dispatch trap recorded below: the live voice calls it on its host
-    /// through this existential, and only `AudioEngine` implements it.
-    func rebuildAfterMediaReset()
 
     // MARK: - Test-only measurement hooks
     //
@@ -119,13 +113,10 @@ extension AudioControlling {
     /// No start-up to wait for (test doubles, `SilentAudio`).
     func settleStartup() async {}
 
-    /// No graph to rebuild (test doubles, `SilentAudio`, the live voice itself).
-    func rebuildAfterMediaReset() {}
-
     /// No-op default so non-pitch conformers (test doubles, previews)
     /// satisfy the requirement without change. Declared as a protocol
     /// REQUIREMENT above (not extension-only) so conformers that do
-    /// implement it — AudioEngine — are reached via dynamic dispatch.
+    /// implement it — the live voice — are reached via dynamic dispatch.
     func setSpatialPitch(cents: Float) {}
     func setStrokeLevel(gainDB: Float) {}
     func setStrokeLowpass(cutoffHz: Float) {}
@@ -138,9 +129,8 @@ extension AudioControlling {
     func setRoughness(_ amount: Float) {}
     func setRoughnessTuning(depth: Float, frequencyHz: Float) {}
 
-    /// Default fade-IN: just play. Every conformer except AudioEngine
-    /// (the only one with a volume ramp to drive) gets this, so adding the
-    /// fade did not force a change on a single test double.
+    /// Default fade-IN: just play. Every conformer except the live voice
+    /// gets this, so adding the fade did not force a change on a single test double.
     func play(fadeInSeconds: TimeInterval) { play() }
 
     /// Default letter-end stop: the ordinary stop (only the live voice implements the short fade).

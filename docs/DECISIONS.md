@@ -2905,6 +2905,106 @@ MEDIARESET's 20 ms fade-in re-open stays as it is (it is not needed for correctn
 a measured level). Protocol: a re-touch inside the letter-end fade now sounds; recorded as item 3 of protocol revision 34
 (integration INTEG-R34).
 
+## The r16 player path is deleted from AudioEngine (decided 2026-11-30, lane AUDIOPATH; R-037, R-087, R-089, R-095; no protocol change)
+
+Since r17 the arm sound is `LiveSonificationAudio`; `AudioEngine` is only its host (session, engine and main mixer, start gate, interruption/lifecycle engine pause, media-reset rebuild, measurement tap). The r16 player path it still carried (`AVAudioPlayerNode` -> `AVAudioUnitTimePitch` -> mixer; `loadAudioFile`, `play`, `play(fadeInSeconds:)`, `stop`, `restart`, `setAdaptivePlayback`, `setSpatialPitch`/`pitchCents`; the `Task.sleep` fade ramps, the main-queue loop re-schedule, the detached activation per play, `player.volume = loudnessGain`) had no caller in a study session: the only construction site is `SoundEnvelope.makeHostEngine`, wrapped at once by `LiveSonificationAudio.production`, whose host calls were lifecycle, start-up, media reset and probe only. It is deleted, not compiled out (`STUDY_BUILD` is unconditional, so compiled-out code would be dead code; nothing outside the paused casual path ever needed it).
+
+- The voice now holds its host as a `LiveSonificationHost` (new, `Core/Sonification/LiveSonificationHost.swift`), the host role only, and `AudioEngine` conforms to that instead of `AudioControlling`. A voice that drives a host player no longer compiles; `LiveSonificationAudioTests.hostPlayerPathIsNeverDriven` now pins at run time that `AudioEngine` is not an `AudioControlling`, and `AudioEngineTests.testHostGraph_hasNoPlayerOrTimePitch_atLaunchAndAfterReset` that the host graph has no player or time-pitch node.
+- `AudioControlling.rebuildAfterMediaReset` (requirement + default) existed only so the voice could reach the host through that existential; it moved to `LiveSonificationHost`.
+- Every host branch a study session reached is kept with the outcome it had: with no file ever loaded, `isPlaying`, `shouldResumePlayback`, `currentFile` and `isFadingOut` were constant, and each kept branch is the one those constants selected (interruption began: engine pause 0.2 s later; ended with shouldResume: start the paused engine through the gate; route loss: cancel a pending pause; background: pause; foreground: cancel it; media reset: rebuild and, in the foreground, start). The host's accessibility readout (`debugAudioStateSummary`, probe-only) drops its constant `playing=false file=false` fields.
+- The mixer's only input is now the voice's source node; the idle player and time-pitch unit summed zeros into it, so the rendered output is unchanged. Checked on the iPad by the render pins on the real graph (see the lane's evidence).
+- `AudioEngine.swift` 857 -> 387 lines. Tests that could only observe the removed path went with it (listed in the AUDIOPATH commit).
+
+## R-100 — touch velocity smoothed in time, not per sample (lane VELSMOOTH, 2026-11-30; child-facing at non-reference sample rates)
+
+**Defect.** `TouchDispatcher` smoothed the touch velocity with a fixed per-SAMPLE factor,
+`s += 0.22 * (v - s)`. Every coalesced sample is delivered (#21) and no predicted touches are used, so the
+filter's time constant was the sample interval / -ln(0.78): 33.5 ms for a finger at 120 Hz, 16.8 ms for the
+Pencil at 240 Hz, 67.1 ms at 60 Hz. The same hand movement gave a different smoothed velocity per input device.
+
+**Consumers.** The smoothed velocity sets the playback rate of both sound arms through
+`ArmCoupling.speed(forVelocity:)` (`mapVelocityToSpeed`, 0.8x-1.25x; "Tempo folgt dem Stift" is on by
+default), freezes the lift tail's rate (`preFlickVelocity`), and is the second half of the activation test
+(`soundGateVelocityFloor`, default 0 pt/s, so vacuous by default). It is not exported: no export column reads
+it. The silent arm and the cold probes return before it is used. So the defect reaches what a sound-arm child
+hears, and nothing the export writes.
+
+**Measured — what, and where.** The numbers come from `VelocitySmoothingTests`, run on the physical iPad
+(iPad Pro 12.9-inch 5th gen, iOS 27.3, Debug-Study, 2026-11-30). They replay SYNTHETIC trajectories sampled at
+exactly 60, 120 and 240 Hz, through the filter and through the real `TouchDispatcher` touch path
+(`beginTouch`/`updateTouch`); the iPad's own digitizer was not sampled, so the real finger and Pencil sample
+rates are the usual 120 Hz / 240 Hz figures, not measured here. The device run printed the same numbers as the
+off-device arithmetic. Largest playback-rate difference against 120 Hz on the 1/60 s grid, legacy filter:
+minimum-jerk stroke (300 pt in 1.5 s) 5.65 % at 60 Hz and 2.72 % at 240 Hz; a stop-start stroke (150 +- 140 pt/s
+at 3 Hz) 12.12 % and 7.85 %. Through the dispatcher, the legacy smoothed velocity differed from 120 Hz by
+-12.1 % (60 Hz) / +6.2 % (240 Hz) at 0.4 s and +13.3 % / -7.1 % at 1.2 s (read from the mutation run, which
+restores the legacy factor). Rate differences of 3-12 % are at or above the usual tempo JND (about 5 %), so the
+effect is not negligible for a Pencil, nor on a 60 Hz digitizer.
+
+**Fix.** The per-sample factor is `1 - exp(-dt / tau)` with tau = -(1/120 s) / ln(1 - 0.22) = 33.54 ms
+(`VelocitySmoothing`), so at 120 Hz the factor is 0.22 to 1e-12 and a finger on the study iPad is smoothed as
+before. Residual rate dependence, same device run: at most 0.24 % of playback rate (stop-start at 60 Hz; 0.020-0.096 %
+elsewhere), and through the dispatcher at most 0.22 % of smoothed velocity. Edge cases: no elapsed time (or non-finite
+dt) gives the sample no weight; a long gap forgets the stale value; the first sample still seeds the filter; a
+non-finite sample is ignored. The dispatcher still clamps dt to 1 ms when computing the raw velocity.
+
+**Not changed, a finding.** Position noise makes the raw per-sample velocity noisier at a higher sample rate
+(the noise in d/dt scales with 1/dt), and the time-constant filter does not remove that: with 0.25 pt of
+simulated position jitter the 240 Hz smoothed velocity's mean rises by about 4 % against 120 Hz (under 1 % at
+0.1 pt). The real digitizer noise has not been measured, so it is reported, not fixed.
+
+**Protocol.** Child-facing for a Pencil (240 Hz) or any non-120 Hz input in the sound arms: the playback rate now
+follows the movement the same way at every sample rate. Unchanged for a finger at 120 Hz. Protocol revision 36
+(integration INTEG-R36).
+
+## R-120 — the casual (non-study) code is deleted; restore it from git (lane DEADCODE, 2026-11-30; no protocol change)
+
+**Decision.** Every `#if !STUDY_BUILD` block, every `#if DEBUG && !STUDY_BUILD`
+block and every `#else` arm of an `#if STUDY_BUILD` was deleted from
+`PrimaeNative/`, `PrimaeNativeTests/` and `Primae/`; the study half stays,
+unwrapped. Authority: David, 2026-11-30, "delete the receipts and do the open
+triage items in parallel" (relayed in the lane's brief), which supersedes the
+earlier hold ("keep until after submission", TRIAGE R-120). `STUDY_BUILD` is
+still defined in `Package.swift`, and `Core/StudyBuild.swift` keeps its four
+conditionals untouched: they are the flag's own probe (`isActive`, `marker`,
+`resolveStudyMode`) and the link-enforced identity guard
+(`_primae_build_identity_study` / `_normal`), which must still fail to link if
+the flag ever stops arriving.
+
+**Why it changes nothing compiled.** `STUDY_BUILD` has been unconditional since
+2026-09-14 (Package.swift), so the removed branches were never compiled into
+any build this repo can produce. The resolution was mechanical (each conditional
+evaluated with `STUDY_BUILD` true; `#if DEBUG` untouched). The only follow-on
+source edits: six now-unused `case … (let x)` bindings in
+`SchuleWorldView.queuedModalOverlay` (the removed branches were their only
+readers) collapse to one binding-free case, and the vacuous test
+`StudyCleanConfigTests.noCelebrationViewInAStudyBuild` (its body became
+`#expect(Bool(true))`) is removed.
+
+**What went.** 18 files that were wholly dead are deleted:
+`Core/LocalNotificationScheduler.swift`;
+`Features/Dashboard/{ParentDashboardView,PhaseRatesView,PracticeTrendChart}.swift`;
+`Features/Onboarding/OnboardingView.swift`;
+`Features/Tracing/{CompletionCelebrationOverlay,FreeformWritingView,LetterWheelPicker,PaperTransferView,RecognitionFeedbackView,RetrievalPromptView,RewardCelebrationOverlay,StrokeCalibrationOverlay}.swift`;
+`Features/Worlds/{FortschritteWorldView,WerkstattWorldView}.swift`; and the tests
+`PrimaeNativeTests/{LifecycleReminderTests,LocalNotificationSchedulerTests,StrokeCalibrationOverlayHelpersTests}.swift`
+(none of which compiled in any build). `#if …STUDY_BUILD` conditionals:
+PrimaeNative 75 → 4, PrimaeNativeTests 13 → 0, Primae/ 1 → 0.
+
+**CI.** `ios-build.yml`'s SURFACES list proved the casual declarations absent
+from the study bundle, anchored by "still declared in PrimaeNative/". With the
+declarations gone that anchor fails and the bundle scan would be vacuous, so
+the list is now `REMOVED_SURFACES` and the check is inverted: none of the 19
+names may be DECLARED again under `PrimaeNative/` or `Primae/`. The
+`DEBUG_ONLY` presence/absence check and the identity check are unchanged.
+
+**Restoring the casual path.** The last commit that contains it is
+**`28748c51`** (r35, PR #169). Restore a file with
+`git show 28748c51:<path> > <path>` (or `git checkout 28748c51 -- <paths>`), or
+revert this lane's commit. Restoration must also drop the names it brings back
+from `REMOVED_SURFACES` and give the casual configuration a way to build
+without `STUDY_BUILD` (see CLAUDE.md, "STUDY_BUILD made unconditional").
+
 ## Related separate workstreams (not the Primae freeze)
 
 **Listening study — a SEPARATE app David will build.** Not a Primae mode. Tests non-phoneme sounds; out of scope for the Primae freeze.

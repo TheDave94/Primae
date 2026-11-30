@@ -27,27 +27,24 @@ public final class TracingViewModel {
     /// Drops all learning-phase overlays during calibration so the
     /// calibrator's dots aren't buried under phase UI.
     ///
-    /// COMPILE-TIME FALSE ON STUDY_BUILD (2026-09-04 — gate the SOURCE,
-    /// not each of its ~10 call sites): `StrokeCalibrationOverlay` itself
-    /// is already `#if !STUDY_BUILD`-gated out of the study binary
-    /// (Q2), but `isCalibrating` is read UNCONDITIONALLY throughout
+    /// CONSTANT FALSE (2026-09-04 — gate the SOURCE, not each of its
+    /// ~10 call sites; unconditional since R-120, 2026-11-30):
+    /// `StrokeCalibrationOverlay` was gated out of the study binary (Q2)
+    /// and has since been deleted with the casual code (R-120; last at
+    /// 28748c51), but `isCalibrating` is read throughout
     /// `TracingCanvasView.swift` to suppress ghost lines, checkpoints,
     /// hit-testing, and the animation guide point — every one of those
     /// reads was reachable on a study build via the completely
     /// unprotected "Striche kalibrieren" Settings toggle
-    /// (`SettingsView.swift`, itself since hidden on STUDY_BUILD too).
+    /// (`SettingsView.swift`, since removed).
     /// Flipping it degraded the child-facing tracing canvas — checkpoints
     /// and ghost lines silently vanish — with no way back, since the
     /// overlay that would let anyone exit calibration mode never
     /// renders on that build. Gating the property itself protects every
     /// reader at once, the same "gate the symbol, not the call site"
-    /// discipline `StrokeCalibrationOverlay.swift`'s own header states.
+    /// discipline `StrokeCalibrationOverlay.swift`'s own header stated.
     var isCalibrating: Bool {
-        #if STUDY_BUILD
         return false
-        #else
-        return showDebug && showCalibration
-        #endif
     }
 
     /// Bottom-screen band reserved for the calibrator's UI bar.
@@ -939,9 +936,6 @@ public final class TracingViewModel {
         didSet { visibleLetterNamesCache = nil }
     }
     private let onboardingStore: OnboardingStoring
-    #if !STUDY_BUILD
-    private let notificationScheduler: LocalNotificationScheduler
-    #endif
     var adaptationPolicy: any AdaptationPolicy
     private var onboardingCoordinator: OnboardingCoordinator
     var phaseController: LearningPhaseController
@@ -1367,9 +1361,6 @@ public final class TracingViewModel {
         self.setCompletion          = deps.setCompletion
         self.withdrawalTally        = deps.withdrawalTally
         self.onboardingStore        = deps.onboardingStore
-        #if !STUDY_BUILD
-        self.notificationScheduler  = deps.notificationScheduler
-        #endif
         self.observeCueEndToPresentation = deps.observeCueEndToPresentationSeconds
         self.observeCueFallback = deps.observeCueFallbackSeconds
         self.presentationSpacing = deps.presentationSpacingSeconds
@@ -2968,16 +2959,6 @@ public final class TracingViewModel {
         if playback.resumeIntent {
             playback.request(playback.state, immediate: true)
         }
-        #if !STUDY_BUILD
-        // Refresh daily reminder with current streak. Not in a study build
-        // (R-065): no reminder may be scheduled on a study iPad.
-        if isOnboardingComplete {
-            notificationScheduler.scheduleDailyReminder(
-                currentStreak: streakStore.currentStreak,
-                onboardingComplete: true
-            )
-        }
-        #endif
     }
 
     func endTouch(fromPencil: Bool? = nil) {
@@ -3880,17 +3861,6 @@ public final class TracingViewModel {
             onboardingStore.markComplete(variant: onboardingVariant)
             isOnboardingComplete = true
             speakInitialPhaseCueAfterOnboarding()
-            #if !STUDY_BUILD
-            // Request notification permission + schedule daily reminder.
-            Task { [weak self] in
-                guard let self else { return }
-                _ = await self.notificationScheduler.requestPermission()
-                self.notificationScheduler.scheduleDailyReminder(
-                    currentStreak: self.streakStore.currentStreak,
-                    onboardingComplete: true
-                )
-            }
-            #endif
         } else {
             onboardingStore.saveProgress(step: onboardingCoordinator.currentStep)
         }

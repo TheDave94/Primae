@@ -892,12 +892,16 @@ jobs:
           fi
 
           # -------------------------------------------------------------
-          # Compiled-out surfaces. Each entry is a substring of the Swift
-          # mangled name of a declaration that must be absent from the
-          # study bundle. Previously also required present-in-normal, to
-          # catch a renamed symbol passing vacuously — normal is no longer
-          # built here (see CLAUDE.md), so that guard is gone with it: an
-          # accepted, documented reduction in coverage, not a silent one.
+          # Removed surfaces (R-120, 2026-11-30). These were the casual
+          # (non-study) declarations that lived inside `#if !STUDY_BUILD`
+          # and were compiled out of every study build. They are now
+          # DELETED from the source (last present at 28748c51; see
+          # docs/DECISIONS.md "R-120"), so a binary-absence scan of them
+          # would be vacuous: a name that is declared nowhere cannot be in
+          # any bundle. The meaningful check left is the source one, made
+          # the other way round: none of these names may be DECLARED again
+          # under PrimaeNative/ or Primae/. Restoring the casual path is a
+          # deliberate act that edits this list in the same change.
           # -------------------------------------------------------------
           sym_in_bundle() { # $1=bundle $2=pattern -> files whose symbols match
             machos "$1" | while read -r f; do
@@ -906,7 +910,7 @@ jobs:
             done
           }
 
-          SURFACES="debugPercentReadout
+          REMOVED_SURFACES="debugPercentReadout
                     WerkstattWorldView
                     FortschritteWorldView
                     OnboardingView
@@ -925,35 +929,19 @@ jobs:
                     variantToggle
                     LocalNotificationScheduler
                     DailyReminderPolicy"
-          # R-065: every SURFACES name is compiled out of BOTH study
-          # configurations, so no build in this job can show the name is
-          # still real, and a renamed declaration would pass "absent"
-          # forever (the DEBUG_ONLY list below gets that guard from
-          # Debug-Study; this list cannot). The anchor that is left is the
-          # source: each name must still be DECLARED under PrimaeNative/
-          # (inside its #if !STUDY_BUILD). Checked once, not per config.
           if [ "$CFG" = Debug-Study ]; then
-            for sym in $SURFACES; do
-              if grep -rqEw --include='*.swift' "(struct|class|enum|protocol|func|var|let|case|actor) +$sym" PrimaeNative; then
-                echo "ok    $sym is still declared in PrimaeNative/ (absence check is not vacuous)"
-              else
-                echo "FAIL  $sym has no declaration in PrimaeNative/ - renamed? its absence check is vacuous"
+            for sym in $REMOVED_SURFACES; do
+              decl=$(grep -rnEw --include='*.swift' "(struct|class|enum|protocol|func|var|let|case|actor) +$sym" PrimaeNative Primae || true)
+              if [ -n "$decl" ]; then
+                echo "FAIL  removed surface $sym is declared again (R-120):"
+                echo "$decl" | sed 's/^/        /'
                 rc=1
+              else
+                echo "ok    removed surface $sym is declared nowhere in PrimaeNative/ or Primae/"
               fi
             done
           fi
           if [ -n "$STUDY" ]; then
-            for sym in $SURFACES; do
-              in_study=$(sym_in_bundle "$STUDY" "$sym")
-              if [ -n "$in_study" ]; then
-                echo "FAIL  $sym is still IN the study ($CFG) bundle:"
-                echo "$in_study" | sed 's/^/        /'
-                rc=1
-              else
-                echo "ok    $sym absent from study ($CFG)"
-              fi
-            done
-
             # R-108: members that exist ONLY under `#if DEBUG`. They must be
             # PRESENT in Debug-Study (otherwise the name was renamed and the
             # Release-Study absence check below is vacuous) and ABSENT from

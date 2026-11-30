@@ -11,7 +11,8 @@
 // alert instead of swallowing it. This file pins that contract at the VM
 // level; it does not touch the SwiftUI alert wiring, which cannot be
 // exercised headlessly. (r27: the probe buttons are compiled out of the
-// study build, `ResearchDashboardView` `#if !STUDY_BUILD`; the r27 final
+// study build, `ResearchDashboardView`; that casual branch was deleted with the
+// casual code (R-120, 2026-11-30; last at 28748c51); the r27 final
 // test reaches the same `startColdProbe(kind: .finalTest)` refusal.)
 
 import Testing

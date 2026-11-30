@@ -1,6 +1,9 @@
 // AudioEngineRenderPinTests.swift — device pins for the bounded AudioEngine
-// override of 2026-11-02 (FIXPLAN C1, C2, C3; audit exp2 AUDIO-1, AUDIO-2,
-// AUDIO-6). Each test drives the REAL `AudioEngine` and reads what its main
+// override of 2026-11-02 (FIXPLAN C3; audit exp2 AUDIO-6) and the live voice
+// on the real graph (MEDIARESET, KERNELFIX). The C1 and C2 pins (AUDIO-1,
+// AUDIO-2) drove the r16 player path's fade and interruption resume; that path
+// is deleted (AUDIOPATH, 2026-11-30), so they went with it. Each test drives
+// the REAL `AudioEngine` (and the voice on it) and reads what its main
 // mixer actually rendered through a tap, rather than asserting on
 // `isPlaying` (which the route/stop/suspend tests in AudioEngineTests showed
 // cannot fail). Physical iPad only: AVAudioEngine cannot run on the
@@ -140,8 +143,7 @@ final class AudioEngineRenderPinTests: XCTestCase {
     }
 
     @MainActor func teardown(_ engine: AudioEngine, _ av: AVAudioEngine) {
-        engine.fadeOutSeconds = 0
-        engine.stop()
+        engine.cancelPendingLifecycleWork()
         av.mainMixerNode.removeTap(onBus: 0)
         av.stop()
     }
@@ -166,109 +168,6 @@ final class AudioEngineRenderPinTests: XCTestCase {
             try await sleep(0.02)
         }
         return cond()
-    }
-
-    /// Plays the carrier until at least `seconds` of it have actually rendered
-    /// AND it is sounding right now. The engine re-schedules its loop through a
-    /// main-queue hop, so a late main actor leaves a gap of silence after each
-    /// 2 s pass of the carrier (measured under load: ~8 s); a stop issued in
-    /// that gap tests nothing. Returns the sample index at which play() was
-    /// issued, or nil (after recording the failure) if it never sounded.
-    @MainActor func playCarrier(_ engine: AudioEngine, _ rec: RenderPinRecorder, seconds: Double) async throws -> Int? {
-        engine.setAdaptivePlayback(speed: 1, horizontalBias: 0)
-        engine.loadAudioFile(named: Self.carrier, autoplay: false)
-        let i0 = rec.count
-        engine.play()
-        let audible = try await waitUntil(15) { rec.audibleSeconds(from: i0) >= seconds && rec.tailIsAudible() }
-        guard audible else { XCTFail("the carrier never rendered \(seconds) s of sound"); return nil }
-        return i0
-    }
-
-    // C1 (AUDIO-1): after a faded stop the level must not come back. Before the
-    // fix the time-pitch unit's ~93 ms of buffered audio played at FULL level
-    // once finishStop restored the volume, ~0.5 s after stop().
-    @MainActor func testC1_fadedStopHasNoBurst() async throws {
-        // A stop that lands in a loop gap (see playCarrier) is retried, at most
-        // three times: the first 60 ms after stop() must still be sounding, or
-        // the attempt did not exercise a fade at all.
-        for attempt in 1...3 {
-            let (engine, av, rec) = try makeRig()
-            defer { teardown(engine, av) }
-            guard let i0 = try await playCarrier(engine, rec, seconds: 1.0) else { return }
-            let iStop = rec.count
-            engine.stop()
-            let finished = try await waitUntil(15) { engine.isPlaying == false }
-            guard finished else { XCTFail("the faded stop never finished"); return }
-            let iDone = rec.count
-            // Capture the tail: 0.8 s of rendered samples after finishStop ran.
-            let tailRendered = try await waitUntil(15) { rec.count - iDone >= Int(rec.sampleRate * 0.8) }
-            guard tailRendered else { XCTFail("the engine stopped rendering after the stop"); return }
-
-            let ref = rec.bins(from: i0, to: iStop).max() ?? 0
-            XCTAssertGreaterThan(ref, 1e-3, "the carrier must render before the stop")
-            let bins = rec.bins(from: iStop).map { dB($0, ref) }
-            let head = Array(bins.prefix(3))
-            if head.count < 3 || !head.allSatisfy({ $0 > -10 }) {
-                if attempt < 3 { continue }
-                XCTFail("three stops in a row landed in silence; first bins: \(bins.prefix(10).map { Int($0) })")
-                return
-            }
-            // The fade reaches -25 dB, and not abruptly: at least 0.15 s after it last sat within 3 dB of steady.
-            guard let firstLow = bins.firstIndex(where: { $0 < -25 }) else {
-                XCTFail("the fade never reached -25 dB: \(bins.map { Int($0) })"); return
-            }
-            let lastSteady = bins[..<firstLow].lastIndex { $0 > -3 } ?? 0
-            XCTAssertGreaterThanOrEqual(Double(firstLow - lastSteady) * 0.02, 0.15,
-                                        "fade envelope shortened: -3 dB to -25 dB in \(Double(firstLow - lastSteady) * 0.02) s")
-            // Once faded, nothing comes back above -20 dB.
-            let rebound = bins[firstLow...].max() ?? -200
-            XCTAssertLessThan(rebound, -20, "post-fade rebound to \(rebound) dB re steady; 20 ms bins from stop: \(bins.map { Int($0) })")
-            return
-        }
-    }
-
-    // C2 (AUDIO-2): an interruption that begins during the fade-out must not
-    // capture resume intent, so `.ended(shouldResume)` brings nothing back.
-    // The `.began` is posted right after stop(): the observer runs before the
-    // 0.4 s fade can finish.
-    @MainActor func testC2_interruptionDuringFadeDoesNotResume() async throws {
-        let (engine, av, rec) = try makeRig()
-        defer { teardown(engine, av) }
-        guard let i0 = try await playCarrier(engine, rec, seconds: 1.0) else { return }
-        let iStop = rec.count
-        engine.stop()
-        postInterruption(began: true)
-        try await sleep(0.5)
-        postInterruption(began: false)
-        try await sleep(0.3)
-        let iEnded = rec.count
-        let rendered = try await waitUntil(15) { rec.count - iEnded >= Int(rec.sampleRate * 1.5) }
-
-        let ref = rec.bins(from: i0, to: iStop).max() ?? 0
-        XCTAssertGreaterThan(ref, 1e-3, "the carrier must render before the stop")
-        // Either the engine paused (nothing rendered) or what it rendered is silence.
-        let after = dB(rec.bins(from: iEnded, step: 0.1).max() ?? 0, ref)
-        XCTAssertTrue(!rendered || after < -40, "sound resumed with nobody touching: loudest 100 ms bin \(after) dB re steady after .ended")
-        XCTAssertFalse(engine.isPlaying)
-    }
-
-    // Control for C2: an interruption while the sound is PLAYING (no fade)
-    // still resumes it. Keeps the C2 fix from being "never resume".
-    @MainActor func testC2Control_interruptionDuringPlaybackResumes() async throws {
-        let (engine, av, rec) = try makeRig()
-        defer { teardown(engine, av) }
-        guard let i0 = try await playCarrier(engine, rec, seconds: 1.0) else { return }
-        let iBegan = rec.count
-        postInterruption(began: true)
-        try await sleep(0.5)
-        postInterruption(began: false)
-        let iEnded = rec.count
-        let resumed = try await waitUntil(15) { rec.audibleSeconds(from: iEnded) >= 0.5 }
-
-        let ref = rec.bins(from: i0, to: iBegan).max() ?? 0
-        XCTAssertGreaterThan(ref, 1e-3, "the carrier must render before the interruption")
-        XCTAssertTrue(resumed, "playback did not resume after .ended(shouldResume)")
-        XCTAssertTrue(engine.isPlaying)
     }
 
     // MEDIARESET (2026-11-29): the level, not a flag. The production voice

@@ -154,9 +154,6 @@ extension TracingDependencies {
             makePromptPlayer:     { _ in NullPromptPlayer() }
         )
         deps.letterRepeatCount = StudyComparisonSettings.letterRepeatCountDefault
-        #if !STUDY_BUILD
-        deps.notificationScheduler = LocalNotificationScheduler(center: StubNotificationCenter())
-        #endif
         return deps
     }
 
@@ -192,9 +189,6 @@ extension TracingDependencies {
             makePromptPlayer:     { _ in NullPromptPlayer() }
         )
         deps.letterRepeatCount = StudyComparisonSettings.letterRepeatCountDefault
-        #if !STUDY_BUILD
-        deps.notificationScheduler = LocalNotificationScheduler(center: StubNotificationCenter())
-        #endif
         return deps
     }
 }

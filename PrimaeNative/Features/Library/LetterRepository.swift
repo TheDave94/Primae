@@ -504,8 +504,9 @@ private extension LetterRepository {
     ///
     /// In a study build the calibrator's baked `skeleton` / `skeletonAdj` /
     /// `bridgeEdges` are never read: their only reader
-    /// (`StrokeCalibrationOverlay.makeBakedSkeleton`) is compiled out under
-    /// `STUDY_BUILD`, and the view-model's glyph-relative mapping rebuilds
+    /// (`StrokeCalibrationOverlay.makeBakedSkeleton`) was deleted with the
+    /// casual code (R-120, 2026-11-30; last at 28748c51), and the
+    /// view-model's glyph-relative mapping rebuilds
     /// `LetterStrokes` without them. They are about a third of the shipped
     /// stroke JSON (1.67 MB of 5.0 MB, Regular), so the launch load skips
     /// them: `JSONDecoder` ignores keys the lean type does not name, and
@@ -513,14 +514,10 @@ private extension LetterRepository {
     /// decode, because the calibrator needs them. (The wall-clock effect is
     /// UNMEASURED — it needs the physical iPad.)
     static func decodeBundledStrokes(_ data: Data, with decoder: JSONDecoder) -> LetterStrokes? {
-        #if STUDY_BUILD
         guard let lean = try? decoder.decode(LeanLetterStrokes.self, from: data) else { return nil }
         return LetterStrokes(letter: lean.letter,
                              checkpointRadius: lean.checkpointRadius,
                              strokes: lean.strokes)
-        #else
-        return try? decoder.decode(LetterStrokes.self, from: data)
-        #endif
     }
 
     /// `LetterStrokes` minus the calibrator payload; see `decodeBundledStrokes`.

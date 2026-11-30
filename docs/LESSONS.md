@@ -194,14 +194,14 @@ Concurrency._
   path. Do not refactor it.
 - If CI fails on AudioEngine syntax errors, **revert** rather than
   attempt further fixes; the file is bigger than it looks.
-- MEDIARESET (2026-11-29): `engine`, `player` and `timePitch` are `var`s.
+- MEDIARESET (2026-11-29): `engine` is a `var`.
   After `AVAudioSession.mediaServicesWereResetNotification` every AVAudio
-  object is dead, and `rebuildAfterMediaReset()` replaces all three (rate,
-  pitch, pan and loudness gain carried over, the probe tap re-armed before
-  any start, the launch start-up run again through `startGate`). So never
-  hold one of them anywhere but in these properties: the start gate takes a
-  provider (`EngineStartGate.production(engine:)`) and reads it at every
-  call, and a loop callback checks it is still the current player. A gate
+  object is dead, and `rebuildAfterMediaReset()` replaces it (the probe tap
+  re-armed before any start, the launch start-up run again through
+  `startGate`). So never hold it anywhere but in this property: the start
+  gate takes a provider (`EngineStartGate.production(engine:)`) and reads
+  it at every call. (The r16 player and time-pitch unit it also replaced
+  were deleted by AUDIOPATH, 2026-11-30.) A gate
   that captured the first engine starts the dead one (mutation-checked: the
   rebuilt engine never ran, and the host process crashed on the next play).
 - The notification is observed by the live voice, not here:

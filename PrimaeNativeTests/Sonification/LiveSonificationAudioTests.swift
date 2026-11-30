@@ -45,19 +45,22 @@ final class FakeLiveOutput: LiveSonificationOutput {
     func performSessionWork(_ work: @escaping @Sendable () -> Void) { sessionWorkCalls += 1 }
 }
 
+/// Records every host call the voice makes. A `LiveSonificationHost`, as the production host is: the host role has no
+/// load / play / stop / restart / rate member, so the spy cannot record one (AUDIOPATH).
 @MainActor
-final class HostSpy: AudioControlling {
+final class HostSpy: LiveSonificationHost {
     var calls: [String] = []
     var initializationError: String? { nil }
-    func loadAudioFile(named fileName: String, autoplay: Bool) { calls.append("load") }
-    func setAdaptivePlayback(speed: Float, horizontalBias: Float) { calls.append("rate") }
-    func play() { calls.append("play") }
-    func stop() { calls.append("stop") }
-    func restart() { calls.append("restart") }
+    func settleStartup() async { calls.append("settle") }
     func suspendForLifecycle() { calls.append("suspend") }
     func resumeAfterLifecycle() { calls.append("resume") }
     func cancelPendingLifecycleWork() { calls.append("cancelPending") }
     func rebuildAfterMediaReset() { calls.append("mediaReset") }
+    func emitAudioSignalSummary(label: String) { calls.append("probe.emit") }
+    func startAudioSignalTicker(intervalSeconds: TimeInterval, label: @escaping @MainActor () -> String) { calls.append("probe.start") }
+    func stopAudioSignalTicker() { calls.append("probe.stop") }
+    var latestAudioSignalSummary: String? { nil }
+    var debugAudioStateSummary: String { "" }
 }
 
 @Suite("r17 live voice: r16 semantics re-derived")
@@ -329,8 +332,17 @@ final class HostSpy: AudioControlling {
         #expect(sounds() == 0, "an idle voice sounds after a reset")
     }
 
-    @Test("R-037/087/089/095: the study voice never drives the host's player path (load, play, stop, restart, rate)")
+    /// R-037/087/089/095. Until AUDIOPATH (2026-11-30) this was a runtime spy check that the voice never called the
+    /// host's player path. The player path is DELETED and the host is typed `LiveSonificationHost`, so such a call no
+    /// longer compiles; what is left to pin at run time: (1) `AudioEngine` is not an arm sound at all (it does not
+    /// conform to `AudioControlling`: re-adding a player path through that protocol turns this RED), and (2) the voice,
+    /// driven through every arm-sound entry point, still reaches its host (the spy is wired) and only through the
+    /// host role. Mutation: `extension AudioEngine: AudioControlling` with stub player members - RED (iPad, 2026-11-30).
+    @Test("R-037/087/089/095: the host has no player path; the voice reaches it only through the host role")
     func hostPlayerPathIsNeverDriven() async {
+        let hostType: Any.Type = AudioEngine.self
+        #expect(!(hostType is any AudioControlling.Type),
+                "AudioEngine conforms to AudioControlling again: the host carries an arm-sound (player) path")
         let r = Rig()
         r.voice.loadAudioFile(named: "a", autoplay: true)
         r.voice.setAdaptivePlayback(speed: 1.5, horizontalBias: 0.2)
@@ -347,9 +359,11 @@ final class HostSpy: AudioControlling {
         r.voice.play()
         r.voice.stop()
         await Self.waitPastFade(r)
-        let playerPath: Set<String> = ["load", "play", "stop", "restart", "rate"]
-        #expect(!r.host.calls.isEmpty, "the spy saw nothing: the host is not wired")
-        #expect(r.host.calls.filter(playerPath.contains).isEmpty, "host calls: \(r.host.calls)")
+        #expect(r.host.calls.contains("suspend") && r.host.calls.contains("resume"),
+                "the spy saw no lifecycle call: the host is not wired (\(r.host.calls))")
+        let hostRole: Set<String> = ["settle", "suspend", "resume", "cancelPending", "mediaReset",
+                                     "probe.emit", "probe.start", "probe.stop"]
+        #expect(r.host.calls.allSatisfy(hostRole.contains), "host calls: \(r.host.calls)")
     }
 
     @Test("route: a new device while idle starts nothing")

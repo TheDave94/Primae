@@ -6,8 +6,8 @@
         No UIFileSharingEnabled / LSSupportsOpeningDocumentsInPlace
         (R-063, audit 2026-10-13). They published Documents/ in the
         Files app and Finder for the calibrator's capture folder; the
-        calibrator is compiled out of every build (STUDY_BUILD is
-        unconditional), so on the study iPad they only exposed the
+        calibrator is deleted (R-120, 2026-11-30; last at 28748c51),
+        so on the study iPad they only exposed the
         container root. Re-adding either key needs
         INFO_PLIST_EXPECTED in scripts/check_project_invariants.py
         changed in the same commit.

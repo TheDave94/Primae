@@ -86,12 +86,7 @@ enum SpeechRate {
     /// `defaults` is a seam so a test can store a value without touching
     /// `UserDefaults.standard` (suites run in parallel).
     static func effective(storedIn defaults: UserDefaults = .standard) -> Float {
-        #if STUDY_BUILD
         return standard
-        #else
-        let stored = defaults.float(forKey: defaultsKey)
-        return stored > 0 ? stored : standard
-        #endif
     }
 }
 

@@ -11,8 +11,6 @@ struct SchuleWorldView: View {
     @Environment(TracingViewModel.self) private var vm
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var showLetterPicker = false
-
     var body: some View {
         if let failure = vm.sessionBlockReason {
             // Proctor-facing hard stop (ruling C3-6): the canvas is not
@@ -149,44 +147,12 @@ struct SchuleWorldView: View {
                 .transition(.opacity)
                 .zIndex(50)   // above the end-of-session screen (zIndex 40)
             }
-
-            // LetterWheelPicker itself is compiled out of the study
-            // build (see its header) — `showLetterPicker` can never
-            // actually be true there once `letterPill` stops setting it
-            // (see letterPill's own comment), but this construction
-            // site needs its own guard regardless since the TYPE is
-            // absent from the study binary.
-            #if !STUDY_BUILD
-            if showLetterPicker {
-                LetterWheelPicker(
-                    letters: vm.visibleLetterNames,
-                    currentLetter: vm.currentLetterName,
-                    starCount: { name in
-                        // Read via `vm.allProgress` (the @Observable
-                        // mirror) so the chip refreshes after a fresh
-                        // completion without reopening the picker.
-                        // Study sessions hide star chips (reward-class).
-                        vm.studyMode ? 0 : LetterStars.stars(
-                            for: (vm.allProgress[LetterProgress.canonicalKey(name)] ?? LetterProgress()).phaseScores)
-                    },
-                    onSelect: { letter in
-                        vm.loadLetter(name: letter)
-                        withAnimation { showLetterPicker = false }
-                    },
-                    onDismiss: {
-                        withAnimation { showLetterPicker = false }
-                    }
-                )
-                .zIndex(30)
-            }
-            #endif
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: vm.toastMessage)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: vm.finalTestStage)
         .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.7), value: vm.showsFinalTestCheck)
         .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.78),
                    value: vm.overlayQueue.currentOverlay)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: showLetterPicker)
         // STUDY AUTO-ADVANCE (2026-09-18). Reported from the device as two
         // complaints that are one defect: "the canvas gets blank and gets
         // stuck there" and "the letters don't auto advance".
@@ -232,79 +198,15 @@ struct SchuleWorldView: View {
     @ViewBuilder
     private var queuedModalOverlay: some View {
         switch vm.overlayQueue.currentOverlay {
-        case .recognitionBadge(let result):
-            // Enqueue sites are already `!studyMode`-gated (see
-            // RecognitionFeedbackView.swift's header) — this can never
-            // actually be `.recognitionBadge` under studyMode. The
-            // `#else EmptyView()` branch is unreachable in practice, not
-            // a behavior change; it exists because RecognitionFeedbackView
-            // itself is compiled out of the study binary and this switch
-            // must still type-check there.
-            #if !STUDY_BUILD
-            VStack {
-                Spacer().frame(height: 88)
-                RecognitionFeedbackView(
-                    result: result,
-                    expectedLetter: vm.currentLetterName,
-                    onDismiss: { vm.overlayQueue.dismiss() }
-                )
-                Spacer()
-            }
-            .transition(reduceMotion
-                        ? .opacity
-                        : .opacity.combined(with: .scale(scale: 0.9)))
-            .zIndex(12)
-            #else
+        case .recognitionBadge, .paperTransfer, .celebration,
+             .rewardCelebration, .retrievalPrompt:
+            // The views for these casual overlays were deleted with the
+            // casual code (R-120, 2026-11-30; last at 28748c51). The
+            // enqueue sites of all but `.celebration` are `!studyMode`-
+            // gated, and a queued `.celebration` draws nothing by design
+            // (StudyCleanConfigTests' end-of-set tests), so each renders
+            // `EmptyView()` and the switch stays exhaustive.
             EmptyView()
-            #endif
-        case .paperTransfer(let letter):
-            #if !STUDY_BUILD
-            PaperTransferView(letter: letter) { score in
-                vm.submitPaperTransfer(score: score)
-            }
-            .transition(.opacity)
-            .zIndex(15)
-            #else
-            EmptyView()
-            #endif
-        case .celebration(let stars):
-            #if !STUDY_BUILD
-            CompletionCelebrationOverlay(starsEarned: stars, maxStars: vm.maxStars) {
-                vm.loadRecommendedLetter()
-            }
-            .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
-            .zIndex(20)
-            #else
-            EmptyView()
-            #endif
-        case .rewardCelebration(let event):
-            // 2.5 s one-shot achievement celebration. Queue auto-
-            // dismisses; tap-to-dismiss for impatient users.
-            #if !STUDY_BUILD
-            RewardCelebrationOverlay(event: event)
-                .onTapGesture { vm.overlayQueue.dismiss() }
-                .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
-                .zIndex(25)
-            #else
-            EmptyView()
-            #endif
-        case .retrievalPrompt(let letter, let distractors):
-            // Spaced-retrieval prompt. Modal — child must answer
-            // before tracing begins.
-            #if !STUDY_BUILD
-            RetrievalPromptView(
-                target: letter,
-                distractors: distractors,
-                onPlayAudio: { vm.replayAudio() },
-                onAnswer: { _, correct in
-                    vm.submitRetrievalAnswer(letter: letter, correct: correct)
-                }
-            )
-            .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
-            .zIndex(22)
-            #else
-            EmptyView()
-            #endif
         case .kpOverlay:
             // Rendered inside `TracingCanvasView` — it needs canvas
             // geometry and reference-stroke data.
@@ -398,11 +300,6 @@ struct SchuleWorldView: View {
     private var topRow: some View {
         HStack {
             letterPill
-            #if !STUDY_BUILD
-            if vm.currentLetterHasVariants {
-                variantToggle
-            }
-            #endif
             Spacer()
             // Persistent star badge is reward-class — off in study mode.
             if !vm.studyMode, totalStars > 0 {
@@ -420,32 +317,6 @@ struct SchuleWorldView: View {
     // and "absent from the binary", matching the other compiled-out
     // overlay surfaces. The CI identity scan asserts this via SURFACES
     // (ios-build.yml).
-    #if !STUDY_BUILD
-    /// Toggle between the standard glyph and its alternate form
-    /// (currently only Druckschrift k via OpenType `ss02`).
-    private var variantToggle: some View {
-        Button {
-            vm.toggleVariant()
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: vm.showingVariant ? "arrow.left.arrow.right.circle.fill"
-                                                    : "arrow.left.arrow.right.circle")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(AppSurface.prompt)
-                Text(vm.showingVariant ? "Variante" : "Standard")
-                    .font(.body(FontSize.sm, weight: .semibold))
-                    .foregroundStyle(Color.ink)
-            }
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(AppSurface.card, in: Capsule())
-            .overlay(Capsule().stroke(AppSurface.cardEdge, lineWidth: 1))
-            .shadow(color: Color.ink.opacity(0.08), radius: 5, y: 2)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Buchstaben-Variante umschalten")
-        .accessibilityValue(vm.showingVariant ? "Variante" : "Standard")
-    }
-    #endif
 
     /// Total stars across all letters. Delegates to `LetterStars.total`, so
     /// it cannot drift from the world rail's badge — the two used to be
@@ -475,46 +346,16 @@ struct SchuleWorldView: View {
         .accessibilityLabel("\(count) Sterne gesamt")
     }
 
-    // The free-jump letter picker this pill opens is compiled out of
-    // the study build (see LetterWheelPicker.swift's header) — a
+    // The free-jump letter picker this pill used to open was
+    // deleted with the casual code (R-120, 2026-11-30; last at 28748c51) — a
     // direct-jump shortcut is the same class of risk `letterOrdering`'s
     // studyMode pin exists to prevent, and `nextLetter()`/
     // `previousLetter()` (the bottom-bar nav arrows) remain as the
     // sole, sequence-respecting way to move between letters there. The
-    // current-letter TEXT stays visible either way — that's task
-    // context (which letter am I tracing), not the picker affordance —
-    // just non-interactive and without the "tap to change" chevron
-    // under STUDY_BUILD.
+    // current-letter TEXT stays visible — that's task context (which
+    // letter am I tracing), not the picker affordance — just
+    // non-interactive and without the "tap to change" chevron.
     private var letterPill: some View {
-        #if !STUDY_BUILD
-        Button {
-            withAnimation { showLetterPicker = true }
-        } label: {
-            HStack(spacing: 8) {
-                Text(vm.currentLetterName)
-                    .font(.display(FontSize.lg, weight: .bold))
-                    .foregroundStyle(Color.ink)
-                Image(systemName: "chevron.down")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(AppSurface.prompt)
-            }
-            .padding(.horizontal, 16).padding(.vertical, 10)
-            .background(AppSurface.card, in: Capsule())
-            .overlay(Capsule().stroke(AppSurface.cardEdge, lineWidth: 1))
-            .shadow(color: Color.ink.opacity(0.08), radius: 5, y: 2)
-        }
-        .buttonStyle(.plain)
-        .simultaneousGesture(
-            // Tap or long-press both open the picker. Long-press
-            // matches the spec; tap keeps it obvious for a child.
-            LongPressGesture(minimumDuration: 0.4).onEnded { _ in
-                withAnimation { showLetterPicker = true }
-            }
-        )
-        .accessibilityLabel("Aktueller Buchstabe \(vm.currentLetterName)")
-        .accessibilityHint("Tippen oder gedrückt halten, um einen anderen Buchstaben zu wählen")
-        .accessibilityAddTraits(.isButton)
-        #else
         Text(vm.currentLetterName)
             .font(.display(FontSize.lg, weight: .bold))
             .foregroundStyle(Color.ink)
@@ -523,7 +364,6 @@ struct SchuleWorldView: View {
             .overlay(Capsule().stroke(AppSurface.cardEdge, lineWidth: 1))
             .shadow(color: Color.ink.opacity(0.08), radius: 5, y: 2)
             .accessibilityLabel("Aktueller Buchstabe \(vm.currentLetterName)")
-        #endif
     }
 
     // MARK: - Observe overlay

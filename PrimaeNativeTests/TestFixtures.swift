@@ -330,18 +330,6 @@ final class StubOnboardingStore: OnboardingStoring {
 
 // MARK: - No-op notification center (avoids UNUserNotificationCenter.current() in CI)
 // The scheduler is compiled out of a study build (R-065).
-#if !STUDY_BUILD
-final class StubNotificationCenter: UserNotificationCenterProtocol {
-    func requestAuthorization(options: UNAuthorizationOptions,
-                               completionHandler: @escaping @Sendable (Bool, Error?) -> Void) {
-        completionHandler(false, nil)
-    }
-    func add(_ request: UNNotificationRequest,
-             withCompletionHandler completionHandler: (@Sendable (Error?) -> Void)?) {}
-    func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {}
-    func removeAllPendingNotificationRequests() {}
-}
-#endif
 
 // MARK: - Null letter cache (throws on load — forces fresh parse, prevents cross-test pollution)
 struct NullLetterCache: LetterCacheStoring {
@@ -530,13 +518,7 @@ extension TracingDependencies {
         // store that reports a failed write to `.shared` would otherwise
         // hard-stop this view model too (`subscribe` replays earlier failures).
         deps.persistenceFailureCenter = PersistenceFailureCenter()
-        #if STUDY_BUILD
         return deps
-        #else
-        var casual = deps
-        casual.notificationScheduler = LocalNotificationScheduler(center: StubNotificationCenter())
-        return casual
-        #endif
     }
 
     func with(audio: AudioControlling) -> TracingDependencies {

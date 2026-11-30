@@ -161,9 +161,9 @@ import CoreGraphics
     /// is pinnable from this target, for a reason worth recording rather
     /// than rediscovering:
     ///
-    /// `isCalibrating` is a COMPUTED, READ-ONLY property, and under
-    /// `STUDY_BUILD` — which is unconditional in `Package.swift` — its body
-    /// is `#if STUDY_BUILD return false`. So in every build this repo can
+    /// `isCalibrating` is a COMPUTED, READ-ONLY property whose body is
+    /// `return false` (it was `#if STUDY_BUILD return false` until the
+    /// casual branch was deleted, R-120). So in every build this repo can
     /// produce, the property is a constant `false`, the guard is inert, and
     /// a test asserting "the cue stands down while calibrating" could not
     /// fail. Writing one would inflate the count, not the evidence.

@@ -10,8 +10,9 @@
 // lists the tree in hierarchy order, while VoiceOver orders by frame/
 // `accessibilityElements`.
 //
-// REACHABLE IN THE STUDY BUILD (everything else is `#if !STUDY_BUILD` and not
-// in the binary, so it cannot be audited here): the blocked-start gate, the
+// REACHABLE IN THE STUDY BUILD (everything else was deleted with the casual
+// code (R-120, 2026-11-30; last at 28748c51)
+// and is not in the binary, so it cannot be audited here): the blocked-start gate, the
 // Schule world in observe / guided / freeWrite, the rail (with the
 // double-tap "Nächstes Kind" reveal), the parent area (Forschungs-Daten,
 // Einstellungen, Datenexport), the "Neuer Teilnehmer" confirm + ready alert.

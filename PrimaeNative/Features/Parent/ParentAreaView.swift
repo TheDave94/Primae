@@ -13,17 +13,10 @@ struct ParentAreaView: View {
     @Environment(TracingViewModel.self) private var vm
 
     enum Section: String, CaseIterable, Identifiable {
-        #if STUDY_BUILD
         case research, settings, export
-        #else
-        case overview, research, settings, export
-        #endif
         var id: String { rawValue }
         var title: String {
             switch self {
-            #if !STUDY_BUILD
-        case .overview:  return "Übersicht"
-        #endif
             case .research:  return "Forschungs-Daten"
             case .settings:  return "Einstellungen"
             case .export:    return "Datenexport"
@@ -31,9 +24,6 @@ struct ParentAreaView: View {
         }
         var systemImage: String {
             switch self {
-            #if !STUDY_BUILD
-        case .overview:  return "chart.bar.fill"
-        #endif
             case .research:  return "chart.xyaxis.line"
             case .settings:  return "gearshape.fill"
             case .export:    return "square.and.arrow.up"
@@ -41,11 +31,7 @@ struct ParentAreaView: View {
         }
     }
 
-    #if STUDY_BUILD
     @State private var selection: Section? = .research
-    #else
-    @State private var selection: Section? = .overview
-    #endif
 
     var body: some View {
         NavigationSplitView {
@@ -63,9 +49,7 @@ struct ParentAreaView: View {
             // proctor sees this screen at every handoff. The whole
             // modifier is inside the #if, so the normal build's view
             // tree is untouched rather than carrying an empty inset.
-            #if STUDY_BUILD
             .safeAreaInset(edge: .top) { studyBuildBanner }
-            #endif
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Zurück zur App") { dismiss() }
@@ -73,15 +57,10 @@ struct ParentAreaView: View {
                 }
             }
         } detail: {
-            #if STUDY_BUILD
             detailView(for: selection ?? .research)
-            #else
-            detailView(for: selection ?? .overview)
-            #endif
         }
     }
 
-    #if STUDY_BUILD
     /// Red band naming the binary. Reads the identity from
     /// `StudyBuild.marker` rather than a literal, so the text cannot
     /// drift away from what was actually compiled.
@@ -107,15 +86,10 @@ struct ParentAreaView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Studien-Build. Nicht-Studien-Funktionen sind in diesem Build nicht enthalten.")
     }
-    #endif
 
     @ViewBuilder
     private func detailView(for section: Section) -> some View {
         switch section {
-        #if !STUDY_BUILD
-        case .overview:
-            ParentDashboardView()
-        #endif
         case .research:
             // ResearchDashboardView lives in the NavigationSplitView's
             // detail column — ITS `@Environment(\.dismiss)` only pops

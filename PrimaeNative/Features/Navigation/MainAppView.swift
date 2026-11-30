@@ -68,15 +68,7 @@ public struct MainAppView: View {
         // referenced and the notification-permission request at its trigger
         // goes with it.
         ZStack {
-            #if STUDY_BUILD
             mainShell
-            #else
-            if !vm.isOnboardingComplete {
-                OnboardingView()
-            } else {
-                mainShell
-            }
-            #endif
             // Protocol r30: the turn prompt covers everything, the rail
             // included, while the scene is portrait or windowed; the session
             // is suspended under it (`TracingViewModel.sceneShapeDidChange`).
@@ -139,14 +131,6 @@ public struct MainAppView: View {
         }
         .defersSystemGestures(on: .all)
         .onChange(of: activeWorldRaw) { _, _ in
-            #if !STUDY_BUILD
-            // Leaving Werkstatt — drop freeform so the other worlds see
-            // a clean VM state. Werkstatt is compiled out of the study
-            // build, so nothing can enter freeform there.
-            if activeWorld != .werkstatt, vm.writingMode == .freeform {
-                vm.exitFreeformMode()
-            }
-            #endif
             // Leaving Schule — halt the in-flight phase-entry
             // voiceover. Phase prompts are Schule-only context;
             // letting them bleed into Sterne or Werkstatt right
@@ -163,15 +147,6 @@ public struct MainAppView: View {
             switch activeWorld {
             case .schule:
                 SchuleWorldView()
-            #if !STUDY_BUILD
-            case .werkstatt:
-                WerkstattWorldView()
-            case .fortschritte:
-                FortschritteWorldView(onLetterSelected: { letter in
-                    vm.loadLetter(name: letter)
-                    activeWorldRaw = AppWorld.schule.rawValue
-                })
-            #endif
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

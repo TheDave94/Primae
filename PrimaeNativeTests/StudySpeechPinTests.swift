@@ -41,7 +41,6 @@ fileprivate final class FixedVoiceSpeech: SpeechSynthesizing {
         return (UserDefaults(suiteName: name)!, name)
     }
 
-    #if STUDY_BUILD
     @Test("a stored 0.36 does not reach a study session: the effective rate is 0.42")
     func storedSlowRateDoesNotReachAStudySession() {
         let (defaults, name) = isolatedDefaults()
@@ -58,7 +57,6 @@ fileprivate final class FixedVoiceSpeech: SpeechSynthesizing {
         #expect(synth.rate == 0.42)
         #expect(synth.makeUtterance("Jetzt du.").rate == 0.42)
     }
-    #endif
 
     @Test("the dashboard's voice is the voice the synthesiser's utterances carry")
     func dashboardVoiceIsTheVoiceTheUtteranceCarries() {

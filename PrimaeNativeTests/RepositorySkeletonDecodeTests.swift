@@ -5,8 +5,9 @@
 // baked `skeleton`, `skeletonAdj` and `bridgeEdges` payloads for every
 // letter — about a third of the shipped stroke JSON (1.67 MB of 5.0 MB in
 // the Regular tree) — and nothing in a study build ever reads them: the
-// only reader, `StrokeCalibrationOverlay.makeBakedSkeleton`, is compiled out
-// under `STUDY_BUILD`, and the view-model's glyph-relative mapping rebuilds
+// only reader, `StrokeCalibrationOverlay.makeBakedSkeleton`, was
+// deleted with the casual code (R-120, 2026-11-30; last at 28748c51), and the
+// view-model's glyph-relative mapping rebuilds
 // `LetterStrokes` without them.
 //
 // WHAT THIS PINS, and what it cannot. It pins WHICH payload the load

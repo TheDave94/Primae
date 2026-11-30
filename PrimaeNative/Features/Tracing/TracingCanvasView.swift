@@ -1,5 +1,4 @@
 import SwiftUI
-import Combine
 import UIKit
 import CoreText
 
@@ -333,64 +332,6 @@ struct TracingCanvasView: View {
 
     // COMPILED OUT OF THE STUDY BUILD — see the call site's comment
     // above (`body`'s `.overlay(Group { ... })` for `.kpOverlay`).
-    #if !STUDY_BUILD
-    @ViewBuilder
-    private func freeWriteKPOverlay() -> some View {
-        Canvas { context, size in
-            // Reference strokes in blue (opacity 0.4, lineWidth 8).
-            // `rawGlyphStrokes` is cell-fraction (mapped through the
-            // glyph rect), so direct multiplication by `size` lands on
-            // the visible ghost.
-            if let rawStrokes = vm.rawGlyphStrokes,
-               !rawStrokes.strokes.isEmpty {
-                for stroke in rawStrokes.strokes {
-                    guard stroke.checkpoints.count >= 2 else { continue }
-                    var refPath = Path()
-                    let first = stroke.checkpoints[0]
-                    refPath.move(to: CGPoint(
-                        x: first.x * size.width,
-                        y: first.y * size.height))
-                    for cp in stroke.checkpoints.dropFirst() {
-                        refPath.addLine(to: CGPoint(
-                            x: cp.x * size.width,
-                            y: cp.y * size.height))
-                    }
-                    context.stroke(refPath, with: .color(.canvasGhost.opacity(0.4)),
-                                   style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
-                }
-            }
-
-            // Child's freeWrite path. Break at every stroke-start so
-            // multi-stroke letters (F, E, H) render as disjoint
-            // strokes instead of one zig-zag with phantom diagonals.
-            let pts = vm.freeWritePath
-            let breaks = vm.freeWriteStrokeStartIndices
-            if pts.count > 1 {
-                var childPath = Path()
-                let segmentStarts = ([0] + breaks.filter { $0 > 0 && $0 < pts.count })
-                    .sorted()
-                for (b, startIdx) in segmentStarts.enumerated() {
-                    let endIdx = (b + 1 < segmentStarts.count) ? segmentStarts[b + 1] : pts.count
-                    guard startIdx < endIdx else { continue }
-                    childPath.move(to: CGPoint(
-                        x: pts[startIdx].x * size.width,
-                        y: pts[startIdx].y * size.height))
-                    for i in (startIdx + 1)..<endIdx {
-                        childPath.addLine(to: CGPoint(
-                            x: pts[i].x * size.width,
-                            y: pts[i].y * size.height))
-                    }
-                }
-                context.stroke(childPath, with: .color(.canvasInkStroke),
-                               style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-            }
-        }
-        .background(.black.opacity(0.15))
-        .contentShape(Rectangle())
-        .onTapGesture { vm.overlayQueue.dismiss() }
-        // Auto-dismiss owned by OverlayQueueManager.
-    }
-    #endif
 
     var body: some View {
         GeometryReader { geo in
@@ -490,11 +431,6 @@ struct TracingCanvasView: View {
                     // the other overlay surfaces (RecognitionFeedbackView
                     // etc.) rather than leaving this one as the sole
                     // runtime-only exception.
-                    #if !STUDY_BUILD
-                    if case .kpOverlay = vm.overlayQueue.currentOverlay {
-                        freeWriteKPOverlay()
-                    }
-                    #endif
                 }
             )
             .overlay(
@@ -502,15 +438,6 @@ struct TracingCanvasView: View {
                     // Top-most layer so drag / tap edits aren't swallowed
                     // by the underlying tracing/pencil overlays. Other
                     // overlays already gate themselves on `!isCalibrating`.
-                    #if !STUDY_BUILD
-                    // Q2: studyMode already bypasses calibration overrides
-                    // (TracingViewModel.resolvedStrokes), so in a study build
-                    // the overlay's only remaining power is editing the
-                    // stimulus. Calibration happens on the dev build.
-                    if vm.isCalibrating {
-                        StrokeCalibrationOverlay(canvasSize: geo.size)
-                    }
-                    #endif
                 }
             )
         }
@@ -648,9 +575,6 @@ private struct ProgressPill: View, Equatable {
                     .frame(width: geo.size.width * p)
             }
             .frame(height: 8)
-            #if DEBUG && !STUDY_BUILD
-            debugPercentReadout(p)
-            #endif
         }
         .frame(width: 88, height: 8)
         .padding(.horizontal, 10)
@@ -664,124 +588,120 @@ private struct ProgressPill: View, Equatable {
         .accessibilityHidden(true)
     }
 
-    #if DEBUG && !STUDY_BUILD
-    /// Numeric readout for tuning. Excluded from study builds as well as
-    /// from Release.
-    ///
-    /// The docstring on this type says "no visible number — 5–6 yr-olds
-    /// don't read percentages", and the original comment here said
-    /// "Release strips this branch". That stopped being true the moment a
-    /// Debug-Study configuration existed: a study build is a DEBUG build,
-    /// so every child in the pilot would have seen a live percentage of
-    /// their own accuracy on the canvas. That is text on a child-facing
-    /// screen against the stated convention, and an uncontrolled
-    /// feedback signal that varies with performance in a study whose
-    /// post-trial feedback is otherwise stripped for exactly that reason
-    /// (audit C2).
-    ///
-    /// Split into a named declaration rather than left inline so it emits
-    /// a symbol the CI compile-out scan can assert on — present in the
-    /// normal binary, absent from the study one.
-    @ViewBuilder
-    private func debugPercentReadout(_ p: CGFloat) -> some View {
-        Text("\(Int(p * 100))%")
-            .font(.caption2.weight(.semibold).monospacedDigit())
-            .foregroundStyle(.primary)
-            .padding(.leading, 8)
-    }
-    #endif
 }
 
 // MARK: - Direct phase dot overlay
 
+/// The start dot's pulse, decided as plain values so the view only replays
+/// them (CLAUDE.md, Test Infrastructure 3; same pattern as `PhaseDotPulse`).
+///
+/// The pulse it describes is the one the 30 Hz timer drew until audit R-083:
+/// scale `1 + amplitude * (sin(πt/0.6) + 1) / 2`, i.e. a 1.2 s cycle from
+/// 1.0 to 1.35 (1.55 with `emphasis`), sinusoidal in time. A repeat-forever,
+/// auto-reversing animation over one HALF cycle (0.6 s, trough to peak)
+/// draws the same curve when its timing curve is the sine half-cycle
+/// `(1 - cos πx) / 2`; the symmetric cubic Bézier with control x
+/// `sineControlX` matches it to within 0.03 % of the amplitude, under a
+/// hundredth of a point on a 44 pt dot.
+nonisolated enum PulsingDotPulse {
+    /// Trough to peak. The full pulse (out and back) is twice this: 1.2 s.
+    static let halfPeriod: Double = 0.6
+    static let restScale: CGFloat = 1.0
+    static let amplitude: CGFloat = 0.35
+    /// After a wrong tap (`TracingViewModel.directPulsingDot`, 700 ms).
+    static let emphasisAmplitude: CGFloat = 0.55
+    /// x of the first control point of the Bézier `(x, 0) (1 - x, 1)` that
+    /// best fits `(1 - cos πx) / 2` (least maximum error, measured).
+    static let sineControlX: Double = 0.3644
+
+    /// Reduce Motion is intentionally NOT respected: the pulse is the
+    /// functional "tap me next" cue for non-reading children. The 35 %
+    /// range is small enough that the parent area is unaffected. Only the
+    /// next target pulses.
+    static func pulses(isNext: Bool, reduceMotion: Bool) -> Bool { isNext }
+
+    /// The scale at the enlarged end of the pulse.
+    static func peakScale(emphasis: Bool) -> CGFloat {
+        restScale + (emphasis ? emphasisAmplitude : amplitude)
+    }
+
+    /// The scale the view sets: the animation runs between the two ends.
+    /// A dot that does not pulse rests at `restScale` whatever `up` says.
+    static func scale(pulsing: Bool, up: Bool, emphasis: Bool) -> CGFloat {
+        guard pulsing, up else { return restScale }
+        return peakScale(emphasis: emphasis)
+    }
+}
+
 /// Pulsing dot for the direct phase.
 ///
-/// Driven by a 30 Hz `Timer.publish` because SwiftUI animation
-/// primitives (withAnimation, .animation(_:value:), TimelineView,
-/// keyframeAnimator) don't produce a visible pulse on iOS 26 + Swift
-/// 6.2 + `.defaultIsolation(MainActor.self)` — see project memory
-/// `feedback_swiftui_animation_regression`.
+/// Until audit R-083 this was driven by a 30 Hz `Timer.publish` writing
+/// `@State` every tick, on the grounds that SwiftUI animation primitives
+/// produced no visible pulse on iOS 26 + Swift 6.2 + `.defaultIsolation(
+/// MainActor.self)`. On iOS 27 they do (`PhaseDotIndicator` already pulses
+/// with a repeat-forever animation), and measured on the iPad the timer
+/// cost 28–40 ms of main-thread CPU per second against 2.7–2.9 ms for the
+/// repeat-forever animation (static dot: 1.7 ms) with no body evaluations
+/// per frame. The curve is the same (`PulsingDotPulse`).
 ///
-/// Reduce Motion intentionally NOT respected: the pulse is the
-/// functional "tap me next" cue for non-reading children. The 35%
-/// scale range is small enough that the parent area is unaffected.
-/// `emphasis` expands the range to 1.0…1.55 after a wrong tap.
-///
-/// The timer is subscribed ONLY while the dot is the next target
-/// (audit R-083). A non-next dot used to keep a 30 Hz subscription alive
-/// forever just to write `scale = 1.0`; the subscription now lives in a
-/// child (`PulseDriver`) that is mounted only while `isNext`, so a dot
-/// that is not pulsing costs nothing per second.
+/// `emphasis` (a wrong tap) widens the range to 1.0…1.55. The pulsing
+/// circle is re-identified by its peak, so a change of range restarts the
+/// pulse from rest toward the new peak; a mutation of the running target
+/// would otherwise replace the repeat-forever animation and stop the pulse.
 struct PulsingDot: View {
     let isNext: Bool
     let isTapped: Bool
     let emphasis: Bool
     let label: String
     let radius: CGFloat
-    /// Seam (R-083): where the 30 Hz ticks come from. Production uses the
-    /// real timer; a test injects a counting publisher to observe whether
-    /// anything is subscribed.
-    var tickSource: PulseTickSource = .live
 
-    @State private var scale: CGFloat = 1.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let pulsing = PulsingDotPulse.pulses(isNext: isNext, reduceMotion: reduceMotion)
         ZStack {
-            Circle()
-                .fill(isTapped ? Color.green : (isNext ? Color.blue : Color.gray))
-                .opacity(0.85)
-                .frame(width: radius * 2, height: radius * 2)
-                .scaleEffect(scale)
+            PulsingCircle(color: isTapped ? Color.green : (isNext ? Color.blue : Color.gray),
+                          diameter: radius * 2,
+                          pulsing: pulsing,
+                          emphasis: emphasis)
+                .id(PulseKey(pulsing: pulsing, emphasis: pulsing && emphasis))
             Text(label)
                 .font(.system(size: radius * 0.85, weight: .bold))
                 .foregroundStyle(.white)
         }
-        .background {
-            if isNext {
-                PulseDriver(source: tickSource, emphasis: emphasis, scale: $scale)
-            }
-        }
-        .onChange(of: isNext) { _, nowNext in
-            if !nowNext { scale = 1.0 }
-        }
+    }
+
+    private struct PulseKey: Hashable {
+        let pulsing: Bool
+        let emphasis: Bool
     }
 }
 
-/// The 30 Hz tick publisher behind `PulsingDot`, injectable for tests.
-struct PulseTickSource {
-    let make: () -> AnyPublisher<Date, Never>
-
-    static let live = PulseTickSource {
-        Timer.publish(every: 1.0 / 30.0, on: .main, in: .common)
-            .autoconnect()
-            .eraseToAnyPublisher()
-    }
-}
-
-/// Holds the timer subscription. Mounted only while the dot is the next
-/// target, so unmounting it cancels the subscription.
-private struct PulseDriver: View {
+/// The scaled circle. A fresh identity per pulse state: on appear it starts
+/// the repeat-forever animation (when pulsing) from rest.
+private struct PulsingCircle: View {
+    let color: Color
+    let diameter: CGFloat
+    let pulsing: Bool
     let emphasis: Bool
-    @Binding var scale: CGFloat
-    /// One publisher per mount: `onReceive` is subscribed once on appear,
-    /// so building a new one on every body pass would only be discarded.
-    @State private var ticks: AnyPublisher<Date, Never>
 
-    init(source: PulseTickSource, emphasis: Bool, scale: Binding<CGFloat>) {
-        self.emphasis = emphasis
-        self._scale = scale
-        self._ticks = State(initialValue: source.make())
-    }
+    private static let animation = Animation
+        .timingCurve(PulsingDotPulse.sineControlX, 0,
+                     1 - PulsingDotPulse.sineControlX, 1,
+                     duration: PulsingDotPulse.halfPeriod)
+        .repeatForever(autoreverses: true)
+
+    @State private var up = false
 
     var body: some View {
-        Color.clear
-            .accessibilityHidden(true)
-            .onReceive(ticks) { date in
-                // 1.2 s wall-clock sine cycle, direct state mutation.
-                let t = date.timeIntervalSinceReferenceDate
-                let phase = (sin(t * .pi / 0.6) + 1) / 2
-                let amplitude: CGFloat = emphasis ? 0.55 : 0.35
-                scale = 1.0 + amplitude * CGFloat(phase)
+        Circle()
+            .fill(color)
+            .opacity(0.85)
+            .frame(width: diameter, height: diameter)
+            .scaleEffect(PulsingDotPulse.scale(pulsing: pulsing, up: up, emphasis: emphasis))
+            .onAppear {
+                guard pulsing else { return }
+                withAnimation(Self.animation) { up = true }
             }
     }
 }
@@ -906,9 +826,6 @@ private struct UnifiedTouchOverlay: UIViewRepresentable {
         // began (the first ~20 pt of the stroke lost), and then arrived
         // under a different `UITouch` than its touch-down. The palm-first
         // trace failed guided with it installed and passed without it.
-        #if !STUDY_BUILD
-        view.addGestureRecognizer(pan)
-        #endif
         return view
     }
 

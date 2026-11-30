@@ -33,7 +33,8 @@ final class StudyAdvanceProbeUITests: XCTestCase {
 
     /// Report 1 says a session cannot move past one letter. The study
     /// build has no auto-advance by design (the celebration overlay that
-    /// would drive it is `#if !STUDY_BUILD`), so the chevron is the
+    /// would drive it was deleted with the casual code (R-120, 2026-11-30; last
+    /// at 28748c51)), so the chevron is the
     /// documented path (STUDY_DEVICE_DRYRUN.md:286-292). This tells us
     /// whether that path actually works.
     @MainActor
@@ -541,8 +542,7 @@ final class StudyAdvanceProbeUITests: XCTestCase {
         readyOK.tap()
     }
 
-    /// The current letter, read off the pill's own label. Rendered in both
-    /// branches of `letterPill`, so it is present under STUDY_BUILD.
+    /// The current letter, read off the pill's own label (`letterPill`).
     private func currentLetter(_ app: XCUIApplication) -> String? {
         let prefix = "Aktueller Buchstabe "
         let e = element(labelPrefix: prefix, in: app)

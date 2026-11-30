@@ -13,9 +13,10 @@
 // activation at launch), the `AVAudioEngine` itself and its main mixer, the
 // output route, the measurement tap (`AudioSignalProbe`, on the main mixer, so
 // it measures this node too), the init error toast, and the engine pause
-// after a background or an interruption. The host's own player is never
-// started any more. `AudioEngine.swift` changed by graph wiring only:
-// `attachLiveSonificationNode` attaches and connects this node.
+// after a background or an interruption. The host has no player of its own
+// (its r16 player path was deleted, AUDIOPATH 2026-11-30) and is held as a
+// `LiveSonificationHost`: `attachLiveSonificationNode` attaches and connects
+// this node.
 //
 // WHAT IS RE-DERIVED HERE, mirroring `AudioEngine` flag for flag
 // (`shouldResumePlayback`, `appIsForeground`, `interrupted`,
@@ -81,8 +82,9 @@ final class LiveSonificationAudio: AudioControlling {
 
     // MARK: Dependencies
 
-    /// The r16 engine: session, mixer, probe tap, lifecycle engine pause.
-    private let host: AudioControlling?
+    /// The host engine: session, mixer, probe tap, lifecycle engine pause. Typed by its
+    /// role (`LiveSonificationHost`), not as an arm sound: the host has no player path to drive (AUDIOPATH).
+    private let host: LiveSonificationHost?
     private(set) var output: LiveSonificationOutput
     private(set) var kernel: LiveSonificationKernel
     /// Resolves a file name to a decoded source at a rate (production: bundle + decode at the kernel's rate +
@@ -181,7 +183,7 @@ final class LiveSonificationAudio: AudioControlling {
 
     // MARK: Init
 
-    init(host: AudioControlling?,
+    init(host: LiveSonificationHost?,
          output: LiveSonificationOutput,
          kernel: LiveSonificationKernel,
          fadeOutSeconds: TimeInterval,

@@ -42,13 +42,6 @@ struct PrimaeApp: App {
         // Keep every per-child store out of iCloud/iTunes backups (R-061):
         // data leaves the iPad only through the proctor's manual export.
         BackupExclusion.excludeLiveDataDirectory()
-        #if !STUDY_BUILD
-        // Pre-create the calibration session-log root so the app
-        // appears in the Files app even before the first save lands.
-        // Not in a study build (R-063): the calibrator that writes there
-        // is compiled out, and Info.plist no longer shares Documents/.
-        CalibrationSessionLogger.bootstrap()
-        #endif
     }
 
     var body: some Scene {

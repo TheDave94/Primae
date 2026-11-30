@@ -70,8 +70,11 @@ final class TouchDispatcher {
 
     // MARK: - Tunable knobs
 
-    /// EWMA smoothing factor; calibrated for iPad-finger writing.
-    var velocitySmoothingAlpha: CGFloat = 0.22
+    /// Time constant (s) of the velocity EWMA (R-100). The default is the
+    /// one that reproduces the per-sample factor 0.22 calibrated for
+    /// iPad-finger writing at 120 Hz; in time, so a 240 Hz Pencil or a 60 Hz
+    /// digitizer smooths the same movement the same way.
+    var velocitySmoothingTimeConstant: CFTimeInterval = VelocitySmoothing.timeConstant
     /// Minimum smoothed velocity (pt/s) before playback goes `.active` —
     /// one half of the ANDed boundary that decides WHEN the arm's sound
     /// starts (`vm.strokeTracker.isNearStroke` is the other).
@@ -358,9 +361,8 @@ final class TouchDispatcher {
             let dt       = max(0.001, t - lastTimestamp)
             let velocity = distance / dt
             if vm.dysfluencyRoughness { dysfluencyMeter.add(t: t, distance: Double(distance)) }   // R18DIM slice 7
-            smoothedVelocity = smoothedVelocity == 0
-                ? velocity
-                : smoothedVelocity + velocitySmoothingAlpha * (velocity - smoothedVelocity)
+            smoothedVelocity = VelocitySmoothing.next(previous: smoothedVelocity, sample: velocity, dt: dt,
+                                                      timeConstant: velocitySmoothingTimeConstant)
         } else {
             self.lastTimestamp = t
         }

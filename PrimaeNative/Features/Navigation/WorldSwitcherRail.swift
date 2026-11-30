@@ -48,13 +48,6 @@ struct WorldSwitcherRail: View {
     var body: some View {
         VStack(spacing: 0) {
             Spacer().frame(height: 24)
-            #if !STUDY_BUILD
-            // One world remains in a study build, so a switcher would be a
-            // button that selects what is already selected. The rail itself
-            // stays: it carries the gear, which is the proctor's only route
-            // into the parent area.
-            worldButtons
-            #endif
             Spacer()
             // ALWAYS MOUNTED, never removed. Hiding it by unmounting
             // (`if showNextChild`) also destroyed the "Neues Kind bereit"
@@ -153,55 +146,6 @@ struct WorldSwitcherRail: View {
     // gated call site leaves the declaration compiling, and
     // `worldButton(for:)` references `.fortschritte`, which does not
     // exist in a study build.
-    #if !STUDY_BUILD
-
-    private var worldButtons: some View {
-        VStack(spacing: 8) {
-            ForEach(AppWorld.allCases) { world in
-                worldButton(for: world)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func worldButton(for world: AppWorld) -> some View {
-        let isActive = world == activeWorld
-        let accent = WorldPalette.accent(for: world)
-        Button {
-            activeWorld = world
-        } label: {
-            ZStack(alignment: .topTrailing) {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(isActive ? accent : accent.opacity(0.14))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(isActive ? accent : Color.clear,
-                                          lineWidth: 2)
-                    )
-
-                VStack(spacing: 3) {
-                    Image(systemName: world.icon)
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(isActive ? Color.paper : accent)
-                    Text(world.label)
-                        .font(.display(10, weight: .semibold))
-                        .foregroundStyle(isActive ? Color.paper : accent)
-                }
-                .frame(width: 44, height: 56)
-
-                if world == .fortschritte, starTotal > 0 {
-                    starBadge(count: starTotal)
-                        .offset(x: 6, y: -6)
-                }
-            }
-            .frame(width: 48, height: 56)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(world.accessibilityLabel)
-        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
-    }
-
-    #endif
 
     private func starBadge(count: Int) -> some View {
         Text(badgeText(for: count))

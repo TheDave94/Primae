@@ -80,16 +80,15 @@ Note the rail is a **64pt vertical bar on the LEFT**, not a top bar: `mainShell`
 - `MainAppView.swift` — root host with WorldSwitcherRail + worlds
 - `NextParticipantControl.swift` — the proctor's "next child" action: confirm dialog + a "new child ready" confirmation, shared by the Research Dashboard button and the rail's double-tap. The confirmation depends on the entry point (`NextParticipantControl(presentation:)`): on the rail (default `.toast`) it is a NON-blocking toast in the Schule world with accessibility identifier `newChildReadyToast`, no modal; on the Research Dashboard (`.alert`) it is a modal "Neues Kind bereit" alert (`readyTitle`/`readyMessage`/OK). Exactly one of the two fires. **Never unmount it to hide it** — the rail hides it by opacity/hit-testing, because unmounting also destroys the alert it presents.
 - `SchuleWorldView.swift` — World 1: guided three-phase tracing
-- `WerkstattWorldView.swift` — World 2: freeform writing (compiled out: STUDY_BUILD is unconditional)
-- `FortschritteWorldView.swift` — World 3: child-facing star/streak/letter gallery (compiled out: STUDY_BUILD is unconditional)
+- `WerkstattWorldView.swift`, `FortschritteWorldView.swift` (Worlds 2 and 3) — DELETED with the rest of the casual code (R-120, 2026-11-30); last present at `28748c51`, restorable from there (`docs/DECISIONS.md`, "R-120")
 - `StrokeTracker.swift` — checkpoint proximity detection
-- `AudioEngine.swift` — ⚠️ STABLE AND FRAGILE — changeable only under the careful-change procedure in "DO NOT" below (read `docs/LESSONS.md` first; `AudioEngineTests` on the iPad via `Primae-DeviceTests`). From r17 it hosts `LiveSonificationAudio` (session, route, interruptions, measurement tap); its only r17 change is the `attachLiveSonificationNode` graph wiring (David's L3 ruling, 2026-11-02); SDK27 (2026-11-24, ea8f47a3, DECISIONS.md "SDK27")
+- `AudioEngine.swift` — ⚠️ STABLE AND FRAGILE — changeable only under the careful-change procedure in "DO NOT" below (read `docs/LESSONS.md` first; `AudioEngineTests` on the iPad via `Primae-DeviceTests`). From r17 it hosts `LiveSonificationAudio` (session, route, interruptions, measurement tap); its only r17 change is the `attachLiveSonificationNode` graph wiring (David's L3 ruling, 2026-11-02); SDK27 (2026-11-24, ea8f47a3, DECISIONS.md "SDK27"). Since AUDIOPATH (2026-11-30, R-037/R-087/R-089/R-095) it is ONLY the live voice's host (`LiveSonificationHost`): the r16 player path (player node, time-pitch unit, `loadAudioFile`/`play`/`stop`) is deleted
 - `SpeechSynthesizer.swift` — German system-voice TTS for child-facing verbal feedback outside the study's seven fixed phrases (five r9–r26; r27 adds final_intro, final_glimpse) (from protocol r9 those are RECORDED mp3s in `Resources/Prompts/`, played by `PromptPlayer.swift`, set checked by `RecordedPromptSet.swift` and `scripts/check_study_prompts.py`)
 - `LetterRepository.swift` — loads letters from bundle
 - `PrimaeLetterRenderer.swift` — renders letter glyphs using Primae font
 - `ProgressStore.swift` — persists learning progress
 - `OverlayQueueManager.swift` — serialised post-freeWrite overlay scheduler
-- `StrokeCalibrationOverlay.swift` — debug stroke editing UI
+- `StrokeCalibrationOverlay.swift` (debug stroke editing UI) — DELETED with the casual code (R-120, 2026-11-30; last at `28748c51`). `TracingViewModel.isCalibrating` survives as a constant `false`
 
 For the full developer-grade reference + thesis foundation see
 `docs/APP_DOCUMENTATION.md` (single comprehensive doc; includes
@@ -305,15 +304,19 @@ the value; never flip a global and rely on a `defer` to put it back, because
 the window between the two is where every other test runs.
 
 **MEASURED 2026-09-17 — a thorough test file that never executes.**
-`StrokeCalibrationOverlayHelpersTests.swift` is wholly `#if !STUDY_BUILD`
-(lines 4–151), so **none of it runs in the 907-suite**, and since
-`STUDY_BUILD` is unconditional there is no other configuration to run it
-in. The calibrator is the tool that PRODUCES the corpus, and it has no
-running coverage at all. Nothing to fix while the casual path is paused —
-recorded so the green suite is not read as covering it.
+`StrokeCalibrationOverlayHelpersTests.swift` was wholly `#if !STUDY_BUILD`,
+so none of it ever ran. **Resolved 2026-11-30 (R-120):** it was deleted
+together with `StrokeCalibrationOverlay.swift` and the two other never-
+compiled test files (`LifecycleReminderTests`,
+`LocalNotificationSchedulerTests`); last present at `28748c51`. No file in
+either test target is `#if !STUDY_BUILD` any more. The calibrator produced
+the corpus; the bake pipeline (`scripts/generate_strokes_auto.py`) does not
+depend on it.
 
 **And 27 of the app's 100 source files have ZERO references from either
-test target** (re-measured 2026-09-20). The 2026-09-17 sweep said 32;
+test target** (re-measured 2026-09-20; NOT re-measured after R-120 deleted
+15 app source files on 2026-11-30 — `PrimaeNative`+`Primae` went from 163
+to 148 `.swift` files — so re-derive before quoting it). The 2026-09-17 sweep said 32;
 **`ce5a6dea` — "test: cover three zero-coverage files" — had already
 remediated three of those the same day the number was written down**, so
 do not re-derive 32. What still matters, by risk:
@@ -1324,7 +1327,8 @@ for one isn't automatically safe for the others. Checked directly: no
 Keychain usage anywhere (`Keychain`/`kSecClass`/`SecItem`, zero hits) —
 nothing to have a keychain-access-group collide or split on. No remote push
 (`registerForRemoteNotifications`, `aps-environment`, zero hits) — the one
-notification hit in the repo (`LocalNotificationScheduler.swift`) is
+notification hit in the repo (`LocalNotificationScheduler.swift`, since
+deleted with the casual code, R-120, 2026-11-30) was
 `UNUserNotificationCenter` for **local**, not remote, notifications, which are
 sandboxed per bundle ID with no entitlement and nothing to reconfigure. No
 CloudKit, no Sign in with Apple, no `UIBackgroundModes` or
@@ -1332,6 +1336,17 @@ CloudKit, no Sign in with Apple, no `UIBackgroundModes` or
 bundle-ID split has no other identity-scoped surface to have broken.
 
 ### The casual path is paused, on this same line, not on a branch (2026-09-13)
+
+> **SUPERSEDED 2026-11-30 (R-120/R-122): paused became REMOVED.** Every
+> `#if !STUDY_BUILD` branch and every `#else` arm of `#if STUDY_BUILD` is
+> deleted from `PrimaeNative`, `PrimaeNativeTests` and `Primae/` (18 files,
+> about 6.5k lines), on David's instruction of 2026-11-30. The only
+> `#if STUDY_BUILD` left is `Core/StudyBuild.swift` (`isActive`, `marker`,
+> `resolveStudyMode`, and the `_primae_build_identity_{study,normal}`
+> pair, which `-u` and `nm` still check). Restoring the casual path is
+> `git show`/revert from `28748c51`, the last commit that contains it
+> (`docs/DECISIONS.md`, "R-120"). The 2026-09-13 and 2026-09-14 sections
+> below are the record of how it got here.
 
 **Decision (made during device testing; corrected 2026-10-21: no pilot
 session with a child has been run yet; every run so far was a test run
@@ -1363,7 +1378,9 @@ not a hypothetical one.
   build at all — orthogonal to this decision) and the pilot-artefact build.
 - **Rewritten:** the identity-scan step now asserts everything about the
   STUDY bundle alone — its own identity symbol present and the `normal` one
-  absent, the compiled-out `SURFACES` list absent, `CFBundleIdentifier` /
+  absent, the compiled-out `SURFACES` list absent (since R-120, 2026-11-30:
+  `REMOVED_SURFACES`, checked in source as declared nowhere, because a
+  deleted name's absence from a binary is vacuous), `CFBundleIdentifier` /
   `CFBundleDisplayName` equal to the expected literal constants — instead of
   diffing against a normal bundle that no longer gets built. The
   vacuity-guard the old SURFACES check had ("missing from normal too" catches
@@ -1560,7 +1577,7 @@ Every change in this list needs, before it lands: (1) **read `docs/LESSONS.md` f
 - Animations use SwiftUI `.transition()` and `withAnimation {}`
 - Debug features gated on `vm.showDebug`
 - German UI text (the app is for German-speaking children)
-- Child-facing screens (Schule / Werkstatt / Fortschritte / Onboarding / overlays during practice) must work via icons + animation + TTS, not text — the target audience is 5–6 yr-old Volksschule 1. Klasse children who can't or barely read. Text is fine for parent-area screens (Settings, ParentDashboard, ResearchDashboard, Datenexport).
+- Child-facing screens (Schule and the overlays during practice; Werkstatt, Fortschritte and Onboarding were deleted with the casual code, R-120) must work via icons + animation + TTS, not text — the target audience is 5–6 yr-old Volksschule 1. Klasse children who can't or barely read. Text is fine for parent-area screens (Settings, ParentDashboard, ResearchDashboard, Datenexport).
 - Design tokens: read from `PrimaeNative/Theme/{Colors, Radii, Fonts}.swift`. Color values are auto-flipping light/dark via `Color("name")` (Asset-Catalog colorsets); fonts via `Font.display(_:weight:)` / `Font.body(_:weight:)` / `Font.cursive(_:)`. The picker for the appearance override lives in the parent area as "Erscheinungsbild" (System / Hell / Dunkel).
 - Run `git config core.quotePath false` in every fresh clone. 35 of the ~500 tracked paths carry umlauts (`PrimaeNative/Resources/Letters/F/Föhn.mp3`, `.../Regular/Ä/strokes.json`, …); under git's default `quotePath=true` those come back octal-escaped and double-quoted (`"…/F\303\266hn.mp3"`), so any instrument that greps or diffs tracked paths silently drops exactly the letter assets that matter. This setting lives in `.git/config`, which is untracked — a fresh clone does NOT inherit it, which is why it is written down here.
 
