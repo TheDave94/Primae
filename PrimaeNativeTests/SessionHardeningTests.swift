@@ -13,7 +13,7 @@ import Testing
 import SwiftUI
 @testable import PrimaeNative
 
-@Suite @MainActor struct SessionHardeningTests {
+@Suite(.isolatedDefaults) @MainActor struct SessionHardeningTests {
 
     @Test("an enrolled study session keeps the screen awake while the scene is active, and only then")
     func awakeWhileActive() async {

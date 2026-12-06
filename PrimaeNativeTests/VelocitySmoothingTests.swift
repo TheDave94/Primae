@@ -18,7 +18,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite @MainActor struct VelocitySmoothingTests {
+@Suite(.isolatedDefaults) @MainActor struct VelocitySmoothingTests {
 
     // MARK: - Trajectories (arc length in pt at time t in s)
 

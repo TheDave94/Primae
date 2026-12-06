@@ -10,7 +10,7 @@ import Foundation
 import Testing
 @testable import PrimaeNative
 
-@Suite(.serialized) @MainActor struct PilotAudioConditionAssignmentTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct PilotAudioConditionAssignmentTests {
 
     @Test("Same UUID always maps to the same audio arm")
     func stable_assignment() {

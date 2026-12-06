@@ -17,7 +17,7 @@ import CoreGraphics
 import AVFoundation
 @testable import PrimaeNative
 
-@Suite @MainActor struct AudioRouteChangeTests {
+@Suite(.isolatedDefaults) @MainActor struct AudioRouteChangeTests {
 
     /// Free-writing (ungated) in a sound arm, pen down and sounding.
     private func sounding() -> LifecycleRig {

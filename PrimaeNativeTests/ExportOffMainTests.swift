@@ -13,7 +13,7 @@ import Testing
 @testable import PrimaeNative
 
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .isolatedDefaults)
 struct ExportOffMainTests {
 
     private func scratchLocations(_ label: String) throws -> (ExportFileRetention.Locations, URL) {

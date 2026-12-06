@@ -7,7 +7,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite(.serialized) @MainActor struct SilentLaunchEngineErrorTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct SilentLaunchEngineErrorTests {
 
     private func makeVM(launchArm: PilotAudioCondition, engineError: String?) -> TracingViewModel {
         let audio = EngineModelAudio()

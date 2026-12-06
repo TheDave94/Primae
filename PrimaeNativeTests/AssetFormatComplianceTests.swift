@@ -44,7 +44,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite struct AssetFormatComplianceTests {
+@Suite(.isolatedDefaults) struct AssetFormatComplianceTests {
 
     // MARK: - Reading the shipped bytes
 

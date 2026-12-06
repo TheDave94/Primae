@@ -8,7 +8,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("pollMainActor: gives up on the deadline AND the poll floor, never on one alone")
+@Suite("pollMainActor: gives up on the deadline AND the poll floor, never on one alone", .isolatedDefaults)
 @MainActor
 struct MainActorPollSupportTests {
 

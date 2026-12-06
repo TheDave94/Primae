@@ -129,7 +129,12 @@ nonisolated final class LiveSonificationKernel: @unchecked Sendable {
     /// Renderer `v` of slot `s` is at `renderers[2 * s + v]`.
     private let renderers: UnsafeMutablePointer<Unmanaged<TDPSOLA2>?>
     private let gains: UnsafeMutablePointer<Float>
-    private var registered: UInt32 = 0
+    /// How many slots are registered. P-09 (2026-12-06): an `Atomic`, as every other cell the render thread reads
+    /// (`begin()`). The main thread is its only writer: it fills the slot's table entries, then publishes the count
+    /// with release ordering; `begin()` loads it with acquire ordering, so a slot it sees is one whose renderers and
+    /// gain it sees too. It was a plain `var`, read on the render thread while `register` could write it (the
+    /// launch prewarm adopts slots while a voice sounds): a data race in the language's model.
+    private let registered = Atomic<UInt32>(0)
 
     // MARK: Commands (main -> render)
 
@@ -253,12 +258,13 @@ nonisolated final class LiveSonificationKernel: @unchecked Sendable {
     /// Adds a slot: two renderers of the SAME source (the second is the voice
     /// a restart crosses over to). Nil when the table is full.
     func register(_ r: TDPSOLA2, twin: TDPSOLA2, gain: Float) -> UInt32? {
-        guard registered < Self.capacity else { return nil }
-        let i = registered
+        // The main thread is the only writer, so a relaxed load reads its own last store.
+        let i = registered.load(ordering: .relaxed)
+        guard i < Self.capacity else { return nil }
         renderers[2 * Int(i)] = Unmanaged.passRetained(r)
         renderers[2 * Int(i) + 1] = Unmanaged.passRetained(twin)
         gains[Int(i)] = gain
-        registered += 1
+        registered.store(i + 1, ordering: .releasing)
         return i
     }
 
@@ -561,7 +567,7 @@ nonisolated final class LiveSonificationKernel: @unchecked Sendable {
     private func begin() {
         restartPending = false
         let slot = wantSlot.load(ordering: .relaxed)
-        guard slot < registered else { return }
+        guard slot < registered.load(ordering: .acquiring) else { return }
         let old = current
         // POP2: a restart while the SAME sound still sounds continues that voice and ramps its level back up over the crossover
         // length, instead of crossing over to a second copy. Two copies of one periodic sound at unrelated phase cancel: measured

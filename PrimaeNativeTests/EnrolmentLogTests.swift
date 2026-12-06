@@ -18,7 +18,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite @MainActor struct EnrolmentLogTests {
+@Suite(.isolatedDefaults) @MainActor struct EnrolmentLogTests {
 
     private func record(_ arm: PilotAudioCondition, at seconds: TimeInterval) -> EnrolmentRecord {
         EnrolmentRecord(participantId: UUID(),

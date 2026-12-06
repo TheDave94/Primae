@@ -52,7 +52,7 @@ import Foundation
 import CryptoKit
 @testable import PrimaeNative
 
-@Suite struct ResourceResolutionTests {
+@Suite(.isolatedDefaults) struct ResourceResolutionTests {
 
     /// Resolution restricted to the PACKAGE bundle — `PrimaeBundle`'s
     /// `.main` probe deliberately excluded. See the file header.

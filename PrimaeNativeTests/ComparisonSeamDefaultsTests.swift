@@ -137,7 +137,6 @@ extension TracingDependencies {
             participantArchive:   StubParticipantArchive(),
             enrolmentLog:         StubEnrolmentLog(),
             setCompletion:        StubSetCompletionLedger(),
-            onboardingStore:      StubOnboardingStore(),
             thesisCondition:      .guidedOnly,
             audioCondition:       .phoneme,
             trainedSubset:        TrainedLetterSubset.allSubsets[0],
@@ -173,7 +172,6 @@ extension TracingDependencies {
             participantArchive:   StubParticipantArchive(),
             enrolmentLog:         StubEnrolmentLog(),
             setCompletion:        StubSetCompletionLedger(),
-            onboardingStore:      StubOnboardingStore(),
             thesisCondition:      .guidedOnly,
             audioCondition:       .phoneme,
             trainedSubset:        TrainedLetterSubset.allSubsets[0],
@@ -195,7 +193,7 @@ extension TracingDependencies {
 
 // MARK: - Suite
 
-@Suite @MainActor struct ComparisonSeamDefaultsTests {
+@Suite(.isolatedDefaults) @MainActor struct ComparisonSeamDefaultsTests {
 
     /// Production reads the DEVICE's settings, so the store an omitted switch
     /// is read from must default to the real one. Changing that default to a

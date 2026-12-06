@@ -39,7 +39,7 @@ import XCTest
 
 @testable import PrimaeNative
 
-@Suite("Audio signal probe")
+@Suite("Audio signal probe", .isolatedDefaults)
 struct AudioSignalProbeTests {
 
     /// A single-channel float buffer of the given length, filled with a

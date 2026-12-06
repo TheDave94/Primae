@@ -15,7 +15,7 @@ import Testing
 @testable import PrimaeNative
 
 @MainActor
-@Suite struct IsCalibratingStudyBuildTests {
+@Suite(.isolatedDefaults) struct IsCalibratingStudyBuildTests {
 
     @Test("isCalibrating ignores showDebug/showCalibration entirely on a study build")
     func isCalibrating_studyBuildGate() {

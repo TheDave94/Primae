@@ -150,7 +150,7 @@ private struct TrackerTestRNG {
 // MARK: - B-1: brisk traces
 
 @MainActor
-@Suite struct TrackerBriskTraceTests {
+@Suite(.isolatedDefaults) struct TrackerBriskTraceTests {
 
     /// 40 checkpoints 0.0026 apart, samples 0.02 apart: one sweep must
     /// consume them all (it consumed one per sample before r16).
@@ -189,7 +189,7 @@ private struct TrackerTestRNG {
 // MARK: - B-2 / B-3: tolerance
 
 @MainActor
-@Suite struct TrackerToleranceTests {
+@Suite(.isolatedDefaults) struct TrackerToleranceTests {
 
     /// Round-1 `hitToleranceInPoints`: the hit tolerance in points is the
     /// same for every study letter (it spread 2.45x, I 15x8 pt vs M 37x21).

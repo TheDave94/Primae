@@ -42,7 +42,7 @@ import CoreGraphics
 @testable import PrimaeNative
 
 @MainActor
-@Suite
+@Suite(.isolatedDefaults)
 struct ScorerExactGoldenTests {
 
     private static let tolerance: CGFloat = 1e-9

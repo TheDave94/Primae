@@ -12,7 +12,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("ENVGAP-A flags: OFF in every shipped option set, bit-identical when off")
+@Suite("ENVGAP-A flags: OFF in every shipped option set, bit-identical when off", .isolatedDefaults)
 nonisolated struct TDPSOLA2EnvgapAFlagTests {
 
     static let names = ["A_phoneme1", "F_phoneme1", "I_phoneme1", "L_phoneme1", "M_phoneme1"]

@@ -27,7 +27,7 @@ final class SpyBackgroundTasks: BackgroundTaskGranting {
     func end(_ identifier: UIBackgroundTaskIdentifier) { ended.append(identifier) }
 }
 
-@Suite @MainActor struct BackgroundFlushAssertionTests {
+@Suite(.isolatedDefaults) @MainActor struct BackgroundFlushAssertionTests {
 
     @Test("the assertion is taken BEFORE the flush starts and released once, after it ends")
     func takenBeforeReleasedAfter() async {

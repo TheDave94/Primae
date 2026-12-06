@@ -54,7 +54,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite struct RecognizerModelCacheTests {
+@Suite(.isolatedDefaults) struct RecognizerModelCacheTests {
 
     /// Three concurrent probes: enough for a torn read to show as
     /// disagreement. They run on dedicated threads, so the count no

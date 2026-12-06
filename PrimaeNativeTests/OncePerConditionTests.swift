@@ -104,7 +104,7 @@ private final class DemoRecordingAudio: AudioControlling {
     var demonstrationCount: Int { loads.filter(\.autoplay).count }
 }
 
-@Suite(.serialized) @MainActor
+@Suite(.serialized, .isolatedDefaults) @MainActor
 struct OncePerConditionTests {
 
     // MARK: - The two directions

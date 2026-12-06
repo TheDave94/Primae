@@ -36,7 +36,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite(.serialized) @MainActor struct ArmEngineCarryOverTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct ArmEngineCarryOverTests {
 
     private let canvas = CGSize(width: 400, height: 400)
 

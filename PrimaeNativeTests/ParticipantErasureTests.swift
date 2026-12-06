@@ -9,7 +9,7 @@ import Foundation
 @testable import PrimaeNative
 
 @MainActor
-@Suite struct ParticipantErasureTests {
+@Suite(.isolatedDefaults) struct ParticipantErasureTests {
 
     // MARK: Fixtures
 
@@ -124,7 +124,7 @@ import Foundation
 
         var wiped = false
         let outcome = await rig.erasure.erase(
-            rig.gone, live: ParticipantErasure.LiveParticipant(id: rig.kept) { wiped = true })
+            rig.gone, live: ParticipantErasure.LiveParticipant(id: rig.kept) { wiped = true; return nil })
 
         #expect(outcome == .erased(exportsRemoved: 2, wasLive: false))
         #expect(!wiped, "another child on the device is not wiped")
@@ -181,7 +181,7 @@ import Foundation
         let rig = try await makeRig("live"); defer { tearDown(rig) }
         var wiped = 0
         let outcome = await rig.erasure.erase(
-            rig.gone, live: ParticipantErasure.LiveParticipant(id: rig.gone) { wiped += 1 })
+            rig.gone, live: ParticipantErasure.LiveParticipant(id: rig.gone) { wiped += 1; return nil })
         #expect(outcome == .erased(exportsRemoved: 2, wasLive: true))
         #expect(wiped == 1)
         #expect(!rig.erasure.knownIDs(live: nil).contains(rig.gone))
@@ -209,6 +209,34 @@ import Foundation
         #expect(rig.tally.withdrawalCount == 0, "counted only once the erasure is complete")
         // Run again with the real store: it completes, counted once.
         #expect(await rig.erasure.erase(rig.gone, live: nil) == .erased(exportsRemoved: 0, wasLive: false))
+        #expect(rig.tally.withdrawalCount == 1)
+    }
+
+    /// P-03 (audit 2026-12-06): a live wipe whose empty state did not
+    /// reach disk used to be ignored, and the erasure reported success.
+    /// Mutation: in `ParticipantErasure.erase`, call `live?.wipe()` and
+    /// ignore its result → `.erased` → RED.
+    @Test("P-03: a live wipe that did not reach disk is a failed erasure; the child stays listed and uncounted")
+    func failedLiveWipeKeepsChildListed() async throws {
+        let rig = try await makeRig("wipefail"); defer { tearDown(rig) }
+        var attempts = 0
+        let refusing = ParticipantErasure.LiveParticipant(id: rig.gone) {
+            attempts += 1
+            return "ParentDashboardStore: write refused (test)"
+        }
+        guard case .failed(let message) = await rig.erasure.erase(rig.gone, live: refusing) else {
+            Issue.record("a wipe that did not reach disk was reported as an erasure"); return
+        }
+        #expect(attempts == 1)
+        #expect(message.contains("ParentDashboardStore"), "the proctor is told what did not land: \(message)")
+        #expect(rig.erasure.knownIDs(live: nil).contains(rig.gone), "still listed")
+        #expect(rig.log.enrolments.contains { $0.participantId == rig.gone }, "the enrolment record stays")
+        #expect(rig.archive.archivedParticipants.contains { $0.participantId == rig.gone }, "the archive stays")
+        #expect(rig.ledger.isSetComplete(for: rig.gone), "nothing after the wipe ran")
+        #expect(rig.tally.withdrawalCount == 0, "not counted")
+        // Run again once the wipe lands: it completes, counted once.
+        let landing = ParticipantErasure.LiveParticipant(id: rig.gone) { nil }
+        #expect(await rig.erasure.erase(rig.gone, live: landing) == .erased(exportsRemoved: 0, wasLive: true))
         #expect(rig.tally.withdrawalCount == 1)
     }
 

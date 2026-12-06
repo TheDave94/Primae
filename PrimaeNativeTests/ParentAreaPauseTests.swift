@@ -11,7 +11,7 @@ import Testing
 import SwiftUI
 @testable import PrimaeNative
 
-@Suite @MainActor struct ParentAreaPauseTests {
+@Suite(.isolatedDefaults) @MainActor struct ParentAreaPauseTests {
 
     private var cue: String { ChildSpeechLibrary.phaseEntry(.observe) }
 

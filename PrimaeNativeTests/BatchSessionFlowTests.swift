@@ -36,7 +36,7 @@ import CoreGraphics
 @testable import PrimaeNative
 
 @MainActor
-@Suite struct BatchSessionFlowTests {
+@Suite(.isolatedDefaults) struct BatchSessionFlowTests {
 
     // MARK: - 1. Enrolment leaves the first letter parked (R-007)
 

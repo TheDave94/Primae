@@ -23,7 +23,7 @@ final class RunningSessionOutput: LiveSonificationOutput {
     func setPan(_ pan: Float) {}
 }
 
-@Suite("r31 output rate: the offline resample")
+@Suite("r31 output rate: the offline resample", .isolatedDefaults)
 nonisolated struct OutputRateResampleTests {
 
     static func sine(_ hz: Double, rate: Double, seconds: Double, amp: Double = 0.5) -> [Float] {
@@ -68,7 +68,7 @@ nonisolated struct OutputRateResampleTests {
     }
 }
 
-@Suite("r31 output rate: kernel and voice")
+@Suite("r31 output rate: kernel and voice", .isolatedDefaults)
 @MainActor struct OutputRateVoiceTests {
 
     static func tone(_ key: String, rate: Double) -> SonificationSource {
@@ -130,6 +130,64 @@ nonisolated struct OutputRateResampleTests {
         #expect(SonificationMetrics.rms(y[Int(0.2 * 48_000)...]) > 0.05, "the rebuilt voice must sound")
     }
 
+    // P-06 (audit 2026-12-06): an interruption kept the loaded sound's key and slot but dropped its NAME, and a
+    // re-rate reloads by name, so a re-rate during or after an interruption reloaded nothing: the sound arm was
+    // silent until the next letter. Mutation check: drop `loadedName = name` from `handleInterruption(.began)` -> RED.
+    @Test("P-06: a re-rate DURING an interruption keeps the loaded sound, silent until the end, which resumes it at the new rate")
+    func reRateDuringInterruption() {
+        let (voice, calls) = Self.rig()
+        voice.loadAudioFile(named: "a", autoplay: true)
+        voice.handleInterruption(.began)
+        voice.adoptOutputRate(48_000)
+        #expect(calls.resolveRates == [44_100, 48_000], "the interrupted sound must be decoded again at the new rate")
+        #expect(voice.loadedKey == "a", "the re-rate dropped the interrupted sound")
+        #expect(!voice.isPlaying, "the re-rate sounded during the interruption")
+        #expect(SonificationMetrics.rms(Self.render(voice.kernel, seconds: 0.2)[...]) == 0, "sound during the interruption")
+        voice.handleInterruption(.ended(shouldResume: true))
+        #expect(voice.isPlaying, "the interruption's end did not resume the re-rated sound")
+        let y = Self.render(voice.kernel, seconds: 0.3)
+        #expect(SonificationMetrics.rms(y[Int(0.2 * 48_000)...]) > 0.05, "the re-rated voice must sound after the interruption")
+    }
+
+    @Test("P-06: a re-rate AFTER an interruption that resumed keeps the sound playing")
+    func reRateAfterInterruption() {
+        let (voice, calls) = Self.rig()
+        voice.loadAudioFile(named: "a", autoplay: true)
+        voice.handleInterruption(.began)
+        voice.handleInterruption(.ended(shouldResume: true))
+        #expect(voice.isPlaying, "precondition: the interruption's end resumed the sound")
+        voice.adoptOutputRate(48_000)
+        #expect(calls.resolveRates == [44_100, 48_000], "the resumed sound must be decoded again at the new rate")
+        #expect(voice.loadedKey == "a" && voice.isPlaying, "the re-rate after an interruption silenced the sound")
+        let y = Self.render(voice.kernel, seconds: 0.3)
+        #expect(SonificationMetrics.rms(y[Int(0.2 * 48_000)...]) > 0.05, "the re-rated voice must sound")
+    }
+
+    // P-07 (audit 2026-12-06): a stop fades out, and its bookkeeping (no resume intent, the sound discarded) runs at
+    // the fade's end; a re-rate inside the fade read the intent the fade had not cleared yet and restarted the
+    // stopped sound with no pen on the canvas. Both stops fade: the standing linear one (`stop()`) and the ENV3
+    // letter-end raised cosine (`stop(fadeOutSeconds:)`). Mutation check: remove the `if isFadingOut { ... }` line
+    // from `adoptOutputRate` -> RED.
+    @Test("P-07: a re-rate inside a stop's fade-out completes the stop; nothing restarts, and the next load plays",
+          arguments: [false, true])
+    func reRateDuringStopFade(letterEndFade: Bool) {
+        let (voice, calls) = Self.rig()
+        voice.loadAudioFile(named: "a", autoplay: true)
+        _ = Self.render(voice.kernel, seconds: 0.05)
+        if letterEndFade { voice.stop(fadeOutSeconds: 0.05) } else { voice.stop() }
+        #expect(voice.isFadingOut, "precondition: the stop is fading")
+        voice.adoptOutputRate(48_000)
+        #expect(calls.rebuilds == [48_000])
+        #expect(!voice.isPlaying && !voice.shouldResumePlayback && !voice.isFadingOut,
+                "the re-rate restarted a stopped sound")
+        #expect(voice.loadedKey == nil, "the stop's bookkeeping discards the sound, as the fade's end does")
+        #expect(SonificationMetrics.rms(Self.render(voice.kernel, seconds: 0.3)[...]) == 0, "a stopped sound sounded")
+        voice.loadAudioFile(named: "a", autoplay: true)
+        #expect(voice.isPlaying)
+        let y = Self.render(voice.kernel, seconds: 0.3)
+        #expect(SonificationMetrics.rms(y[Int(0.2 * 48_000)...]) > 0.05, "the next load after the re-rate must sound")
+    }
+
     @Test("the same rate, or no rate, rebuilds nothing")
     func sameRateIsANoOp() {
         let (voice, calls) = Self.rig()
@@ -156,7 +214,7 @@ nonisolated struct OutputRateResampleTests {
     }
 }
 
-@Suite("r31 output rate: the production renderer at 48 kHz")
+@Suite("r31 output rate: the production renderer at 48 kHz", .isolatedDefaults)
 nonisolated struct OutputRateRendererTests {
 
     static func source48(_ name: String) throws -> SonificationSource {

@@ -11,7 +11,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("r17 sound-engine stamp")
+@Suite("r17 sound-engine stamp", .isolatedDefaults)
 @MainActor struct SoundEngineStampTests {
 
     @Test("rows stamp their arm's engine: TDPSOLA2 in the phoneme arm, TDPSOLA in the spatial and silent arms",

@@ -51,7 +51,7 @@ private final class TwoWeightProvider: LetterResourceProviding {
     }
 }
 
-@Suite struct LetterWeightFallbackTests {
+@Suite(.isolatedDefaults) struct LetterWeightFallbackTests {
 
     /// A one-stroke letter whose LAST checkpoint differs per weight, so a
     /// test can tell from the loaded geometry which polyline won.
@@ -153,7 +153,7 @@ private final class TwoWeightProvider: LetterResourceProviding {
 /// the stored preference says. Driven through `currentFontWeight`'s seams
 /// (a throwaway `UserDefaults` suite and an explicit `studyBuild` flag) — no
 /// write to `UserDefaults.standard`, so it cannot disturb parallel suites.
-@Suite struct StudyFontWeightOverrideTests {
+@Suite(.isolatedDefaults) struct StudyFontWeightOverrideTests {
 
     private func lightDefaults() -> UserDefaults {
         let name = "StudyFontWeightOverrideTests-\(UUID().uuidString)"

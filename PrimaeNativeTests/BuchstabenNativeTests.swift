@@ -5,7 +5,7 @@ import QuartzCore
 import AVFoundation
 @testable import PrimaeNative
 
-@Suite(.serialized) @MainActor struct PrimaeNativeTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct PrimaeNativeTests {
 
     @Test func strokeTrackerProgressionRespectsOrder() {
         let tracker = StrokeTracker()
@@ -62,9 +62,7 @@ import AVFoundation
         let audio = LocalMockAudioController()
         let vm = TracingViewModel(.stub.with(audio: audio))
         #expect(audio.loadedFiles.count >= 1)
-        vm.nextAudioVariant(); vm.previousAudioVariant()
         await vm.appDidEnterBackground(); vm.appDidBecomeActive()
-        #expect(audio.loadedFiles.count >= 3)
         #expect(audio.suspendForLifecycleCount == 1)
         #expect(audio.resumeAfterLifecycleCount == 1)
     }
@@ -451,6 +449,7 @@ private final class LocalMockAudioController: AudioControlling {
 
 // MARK: - feedbackIntensity per phase
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct FeedbackIntensityTests {
     @Test("Observe + direct phases broadcast full feedback intensity")
@@ -475,6 +474,7 @@ struct FeedbackIntensityTests {
 
 // MARK: - Variant strokes loading
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct VariantStrokesTests {
     @Test("currentLetterHasVariants is true for letter F")
@@ -490,6 +490,7 @@ struct VariantStrokesTests {
 
 // MARK: - RecognitionResult Codable round-trip
 
+@Suite(.isolatedDefaults)
 struct RecognitionResultCodableTests {
     // A "RecognitionResult round-trips through JSON encoder" test that compared
     // a value to a member-wise copy of itself was removed on 2026-09-04: it
@@ -508,89 +509,9 @@ struct RecognitionResultCodableTests {
     }
 }
 
-// MARK: - Freeform word segmentation
-
-struct BucketStrokesByTargetLetterTests {
-    @Test("Three-letter word splits strokes by x-centroid")
-    func threeBuckets() {
-        // Two strokes per letter, each 5 points. Target word has 3
-        // letters → 3 equal-width buckets across a 300 pt canvas.
-        let pts: [CGPoint] = [
-            // Letter slot 0 (x ∈ [0, 100))
-            CGPoint(x: 30, y: 50), CGPoint(x: 35, y: 60),
-            CGPoint(x: 40, y: 70), CGPoint(x: 45, y: 80), CGPoint(x: 50, y: 90),
-            // Letter slot 1 (x ∈ [100, 200))
-            CGPoint(x: 130, y: 50), CGPoint(x: 135, y: 60),
-            CGPoint(x: 140, y: 70), CGPoint(x: 145, y: 80), CGPoint(x: 150, y: 90),
-            // Letter slot 2 (x ∈ [200, 300))
-            CGPoint(x: 230, y: 50), CGPoint(x: 235, y: 60),
-            CGPoint(x: 240, y: 70), CGPoint(x: 245, y: 80), CGPoint(x: 250, y: 90)
-        ]
-        let buckets = TracingViewModel.bucketStrokesByTargetLetter(
-            points: pts,
-            strokeSizes: [5, 5, 5],
-            canvasWidth: 300,
-            letterCount: 3
-        )
-        #expect(buckets.count == 3)
-        #expect(buckets[0].count == 5)
-        #expect(buckets[1].count == 5)
-        #expect(buckets[2].count == 5)
-    }
-
-    @Test("Empty buckets stay empty when a slot got no strokes")
-    func missingLetterPaddedWithEmptyBucket() {
-        // Three target letters but only the first column got any strokes.
-        // The slot-aligned UI relies on the array always returning length
-        // == letterCount so missing letters render as grey placeholders.
-        let pts: [CGPoint] = [
-            CGPoint(x: 20, y: 40), CGPoint(x: 25, y: 50),
-            CGPoint(x: 30, y: 60), CGPoint(x: 35, y: 70)
-        ]
-        let buckets = TracingViewModel.bucketStrokesByTargetLetter(
-            points: pts,
-            strokeSizes: [4],
-            canvasWidth: 300,
-            letterCount: 3
-        )
-        #expect(buckets.count == 3)
-        #expect(buckets[0].count == 4)
-        #expect(buckets[1].isEmpty)
-        #expect(buckets[2].isEmpty)
-    }
-
-    @Test("Strokes whose centroid sits past the canvas clamp to last bucket")
-    func clampOverflowToLastBucket() {
-        // A stroke whose centroid is at x=350 (past the 300pt canvas)
-        // must clamp into the last bucket rather than crash or be
-        // silently dropped.
-        let pts: [CGPoint] = [
-            CGPoint(x: 320, y: 50), CGPoint(x: 360, y: 60), CGPoint(x: 380, y: 70)
-        ]
-        let buckets = TracingViewModel.bucketStrokesByTargetLetter(
-            points: pts,
-            strokeSizes: [3],
-            canvasWidth: 300,
-            letterCount: 3
-        )
-        #expect(buckets.count == 3)
-        #expect(buckets[2].count == 3)
-    }
-
-    @Test("Zero letterCount yields empty result without dividing by zero")
-    func degenerateLetterCount() {
-        let buckets = TracingViewModel.bucketStrokesByTargetLetter(
-            points: [CGPoint(x: 50, y: 50)],
-            strokeSizes: [1],
-            canvasWidth: 300,
-            letterCount: 0
-        )
-        #expect(buckets.isEmpty)
-    }
-}
-
 // MARK: - SpeechSynthesizer integration
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct ChildSpeechLibraryTests {
     @Test("Phase entry phrases are German and per-phase distinct")

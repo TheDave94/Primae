@@ -25,7 +25,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite struct ExporterArmStratificationTests {
+@Suite(.isolatedDefaults) struct ExporterArmStratificationTests {
 
     // MARK: - Fixture
 

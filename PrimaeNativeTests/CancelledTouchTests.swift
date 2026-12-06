@@ -11,7 +11,7 @@ import Testing
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite @MainActor struct CancelledTouchTests {
+@Suite(.isolatedDefaults) @MainActor struct CancelledTouchTests {
 
     @Test("control: a real lift after a free-writing stroke arms the quiet window")
     func liftArmsTheQuietWindow() {

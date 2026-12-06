@@ -129,7 +129,7 @@ private func settle(_ condition: () -> Bool = { false }, polls: Int = 50) async 
     }
 }
 
-@Suite @MainActor struct SpeechQueueTests {
+@Suite(.isolatedDefaults) @MainActor struct SpeechQueueTests {
 
     private let cue = "Schau genau hin."
     private let next = "Jetzt du."

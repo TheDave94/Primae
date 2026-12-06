@@ -200,6 +200,11 @@ final class PhaseTransitionCoordinator {
     /// The phase of the CURRENT letter that already has its
     /// `completed: false` row, or nil. Cleared by every letter load.
     var abandonmentRecordedPhase: LearningPhase?
+    /// The FINISHED phases of the current letter whose `completed: true`
+    /// rows the abandonment path already wrote (P-04), so neither a later
+    /// abandonment nor the letter's own completion writes them again.
+    /// Cleared with `abandonmentRecordedPhase`.
+    var abandonmentRecordedFinishedPhases: Set<LearningPhase> = []
 
     func recordUnloadOfCurrentLetter(touchStillActive: Bool) {
         // After a participant switch nothing of the outgoing child may be
@@ -225,6 +230,24 @@ final class PhaseTransitionCoordinator {
 
         vm.abortInFlightRecognition()
         abandonmentRecordedPhase = phase
+        // P-04 (audit 2026-12-06; record-only): the phases this letter
+        // already FINISHED are written first, `completed: true`, exactly as
+        // `recordSessionCompletion` would have written them — their scores
+        // and their delivery (observe's r11 sound telemetry lives only in
+        // `phaseDelivery.closed[.observe]` until a row carries it). Until
+        // now only the current phase's row was written and the finished
+        // phases were dropped with the letter. Closed by navigation, as
+        // the current phase's row is (every row of a letter shares what
+        // closed it, batch D). Each finished phase is written once per
+        // letter (`abandonmentRecordedFinishedPhases`).
+        let device = vm.detector.effectiveKind.rawValue
+        for finished in LearningPhase.allCases where finished != phase {
+            guard let finishedScore = vm.phaseController.phaseScores[finished],
+                  !abandonmentRecordedFinishedPhases.contains(finished) else { continue }
+            abandonmentRecordedFinishedPhases.insert(finished)
+            recordCompletedPhaseRow(finished, score: finishedScore, finalizedBy: .navigation,
+                                    measurements: FreeWriteMeasurements(), device: device)
+        }
         let score: CGFloat
         switch phase {
         case .guided:           score = vm.progress
@@ -627,47 +650,12 @@ final class PhaseTransitionCoordinator {
         // sorting by time saw a per-letter order that changed run to run.
         for phase in LearningPhase.allCases {
             guard let phaseScore = phaseScores[phase] else { continue }
-            // One typed comparison gates all measurement fields. A
-            // wrong phase here is the defect PhaseRecordAttachmentTests
-            // exists to catch; a wrong *spelling* is no longer possible.
-            let isFreeWrite = phase == .freeWrite
-            vm.dashboardStore.recordPhaseSession(
-                letter: vm.currentLetterName,
-                phase: phase.rawName,
-                completed: true,
-                score: Double(phaseScore),
-                schedulerPriority: vm.lastScheduledLetterPriority,
-                condition: vm.thesisCondition,
-                audioCondition: vm.audioCondition,
-                assessment: isFreeWrite ? m.assessment : nil,
-                recognition: isFreeWrite ? m.recognition : nil,
-                // The freeWrite row says what wrote THIS trace; the
-                // detector's hysteresis can still say "pencil" for a
-                // finger-written letter (audit 2026-09-05).
-                inputDevice: isFreeWrite ? (traceInputDevice() ?? device) : device,
-                rawTraceID: isFreeWrite ? m.traceID : nil,
-                // Same correction as the incomplete-row stamp above:
-                // this column says which letters the CHILD trained, so it
-                // reads the session's trained set, not the assignment
-                // axis. Identical value with the comparison switch off.
-                trainedSubset: vm.effectiveTrainedSubset.rawValue,
-                phaseDurationSeconds: isFreeWrite ? m.duration : nil,
-                frechetDistance: nil,
-                checkpointCoverage: isFreeWrite ? m.coverage : nil,
-                spatialDeviation: isFreeWrite ? m.spatialDeviation : nil,
-                strokeCount: isFreeWrite ? m.strokeProcess?.strokeCount : nil,
-                strokeOrder: isFreeWrite ? m.strokeProcess?.matchedReferenceOrderField : nil,
-                reversedStrokeCount: isFreeWrite ? m.strokeProcess?.reversedStrokeCount : nil,
-                studyMode: vm.studyMode,
-                probe: vm.currentProbe?.rawValue,
-                // Same stamp, same rule as the incomplete-row site above:
-                // captured here, from the session, and never at export.
-                comparisonConfiguration: vm.comparisonConfigurationStamp,
-                spatialDeviationRaw: isFreeWrite ? m.spatialDeviationRaw : nil,
-                // Each phase's own delivery; every row of the letter shares
-                // what closed it (batch D).
-                context: rowContext(for: phase, finalizedBy: finalizedBy, measurements: m)
-            )
+            // P-04: a finished phase already written when this letter was
+            // abandoned (a failed seal leaves the child writing on) is not
+            // written a second time.
+            guard !abandonmentRecordedFinishedPhases.contains(phase) else { continue }
+            recordCompletedPhaseRow(phase, score: phaseScore, finalizedBy: finalizedBy,
+                                    measurements: m, device: device)
         }
         commitCompletion(letter: vm.currentLetterName,
                          accuracy: accuracy,
@@ -683,6 +671,59 @@ final class PhaseTransitionCoordinator {
         // comparison readable at all. At the default of 1 this is one
         // boolean test and nothing else happens.
         vm.repeatCurrentLetterIfConfigured()
+    }
+
+    /// One `completed: true` row for a finished phase — the shape
+    /// `recordSessionCompletion` writes, shared with the abandonment path
+    /// (P-04) so a finished phase is recorded one way whichever route
+    /// writes it. The freeWrite-only fields are filled only for
+    /// `.freeWrite`.
+    private func recordCompletedPhaseRow(_ phase: LearningPhase, score phaseScore: CGFloat,
+                                         finalizedBy: RowFinalization,
+                                         measurements m: FreeWriteMeasurements,
+                                         device: String) {
+        guard let vm else { return }
+        // One typed comparison gates all measurement fields. A
+        // wrong phase here is the defect PhaseRecordAttachmentTests
+        // exists to catch; a wrong *spelling* is no longer possible.
+        let isFreeWrite = phase == .freeWrite
+        vm.dashboardStore.recordPhaseSession(
+            letter: vm.currentLetterName,
+            phase: phase.rawName,
+            completed: true,
+            score: Double(phaseScore),
+            schedulerPriority: vm.lastScheduledLetterPriority,
+            condition: vm.thesisCondition,
+            audioCondition: vm.audioCondition,
+            assessment: isFreeWrite ? m.assessment : nil,
+            recognition: isFreeWrite ? m.recognition : nil,
+            // The freeWrite row says what wrote THIS trace; the
+            // detector's hysteresis can still say "pencil" for a
+            // finger-written letter (audit 2026-09-05).
+            inputDevice: isFreeWrite ? (traceInputDevice() ?? device) : device,
+            rawTraceID: isFreeWrite ? m.traceID : nil,
+            // Same correction as the incomplete-row stamp above:
+            // this column says which letters the CHILD trained, so it
+            // reads the session's trained set, not the assignment
+            // axis. Identical value with the comparison switch off.
+            trainedSubset: vm.effectiveTrainedSubset.rawValue,
+            phaseDurationSeconds: isFreeWrite ? m.duration : nil,
+            frechetDistance: nil,
+            checkpointCoverage: isFreeWrite ? m.coverage : nil,
+            spatialDeviation: isFreeWrite ? m.spatialDeviation : nil,
+            strokeCount: isFreeWrite ? m.strokeProcess?.strokeCount : nil,
+            strokeOrder: isFreeWrite ? m.strokeProcess?.matchedReferenceOrderField : nil,
+            reversedStrokeCount: isFreeWrite ? m.strokeProcess?.reversedStrokeCount : nil,
+            studyMode: vm.studyMode,
+            probe: vm.currentProbe?.rawValue,
+            // Same stamp, same rule as the incomplete-row site above:
+            // captured here, from the session, and never at export.
+            comparisonConfiguration: vm.comparisonConfigurationStamp,
+            spatialDeviationRaw: isFreeWrite ? m.spatialDeviationRaw : nil,
+            // Each phase's own delivery; every row of the letter shares
+            // what closed it (batch D).
+            context: rowContext(for: phase, finalizedBy: finalizedBy, measurements: m)
+        )
     }
 
     /// Shared completion side-effects: durable progress + streak +

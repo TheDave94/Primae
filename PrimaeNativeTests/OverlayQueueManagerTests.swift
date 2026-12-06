@@ -19,7 +19,7 @@ private func sampleResult(_ predicted: String = "A",
     )
 }
 
-@Suite @MainActor struct OverlayQueueManagerTests {
+@Suite(.isolatedDefaults) @MainActor struct OverlayQueueManagerTests {
 
     // MARK: - Default duration table
 

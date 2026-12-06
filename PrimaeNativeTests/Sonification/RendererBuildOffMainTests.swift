@@ -13,7 +13,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("RENDERFREEZE: a load's renderer build never runs on the main thread")
+@Suite("RENDERFREEZE: a load's renderer build never runs on the main thread", .isolatedDefaults)
 @MainActor struct RendererBuildOffMainTests {
 
     /// A builder that takes time: it waits for `release()` (bounded at 1 s, so a build that runs on the main

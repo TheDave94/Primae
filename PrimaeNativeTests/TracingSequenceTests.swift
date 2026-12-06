@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite @MainActor struct TracingSequenceTests {
+@Suite(.isolatedDefaults) @MainActor struct TracingSequenceTests {
 
     // MARK: - Migration-neutral guarantee: length-1 sequence == today's app
 

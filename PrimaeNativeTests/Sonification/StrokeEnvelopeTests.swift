@@ -10,7 +10,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("ENV3 stroke envelope")
+@Suite("ENV3 stroke envelope", .isolatedDefaults)
 @MainActor struct StrokeEnvelopeTests {
     static let sr = LiveSonificationKernel.referenceSampleRate
 

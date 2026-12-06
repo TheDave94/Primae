@@ -13,7 +13,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("TDQ pulse limiter")
+@Suite("TDQ pulse limiter", .isolatedDefaults)
 nonisolated struct TDQPulseTests {
 
     static let sr = LiveSonificationKernel.referenceSampleRate

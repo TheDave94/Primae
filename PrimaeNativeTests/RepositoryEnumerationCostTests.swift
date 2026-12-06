@@ -56,7 +56,7 @@ private final class CountingResourceProvider: LetterResourceProviding {
     }
 }
 
-@Suite struct RepositoryEnumerationCostTests {
+@Suite(.isolatedDefaults) struct RepositoryEnumerationCostTests {
 
     /// Eight letters, each with a `strokes.json` and an audio file — enough
     /// that a per-letter enumeration would be unmistakable, small enough

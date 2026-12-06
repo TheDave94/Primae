@@ -7,6 +7,7 @@
 import Testing
 @testable import PrimaeNative
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct HeadphoneBannerTests {
 

@@ -14,7 +14,7 @@ import Foundation
 @testable import PrimaeNative
 
 @MainActor
-@Suite struct R27ExportTests {
+@Suite(.isolatedDefaults) struct R27ExportTests {
 
     private let pid = UUID(uuidString: "00000000-0000-0000-0000-00000000F027")!
     private let t0 = Date(timeIntervalSince1970: 1_793_200_000)

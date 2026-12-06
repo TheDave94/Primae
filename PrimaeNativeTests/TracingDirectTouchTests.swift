@@ -21,7 +21,7 @@ import Testing
 import SwiftUI
 @testable import PrimaeNative
 
-@Suite struct TracingDirectTouchTests {
+@Suite(.isolatedDefaults) struct TracingDirectTouchTests {
 
     @Test func canvasIsaDirectTouchArea() {
         #expect(TracingDirectTouchPolicy.isDirectTouchArea)

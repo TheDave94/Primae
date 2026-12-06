@@ -48,7 +48,7 @@ private func slowDrag(vm: TracingViewModel,
     return t
 }
 
-@Suite(.serialized) @MainActor struct TracingViewModelTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct TracingViewModelTests {
 
     fileprivate let audio: MockAudio
     fileprivate let vm: TracingViewModel

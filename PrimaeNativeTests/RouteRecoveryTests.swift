@@ -35,7 +35,7 @@ import AVFoundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite @MainActor struct RouteRecoveryTests {
+@Suite(.isolatedDefaults) @MainActor struct RouteRecoveryTests {
 
     private typealias Reason = AVAudioSession.RouteChangeReason
     private var cue: String { ChildSpeechLibrary.phaseEntry(.observe) }

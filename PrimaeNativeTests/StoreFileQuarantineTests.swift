@@ -36,7 +36,7 @@ private struct QuarantineRow: Decodable, Equatable {
     let letter: String
 }
 
-@Suite @MainActor struct StoreFileQuarantineTests {
+@Suite(.isolatedDefaults) @MainActor struct StoreFileQuarantineTests {
 
     // MARK: - Scaffolding
 

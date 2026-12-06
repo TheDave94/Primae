@@ -12,7 +12,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite(.serialized) @MainActor struct RendererD9Tests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct RendererD9Tests {
 
     private let canvas = CGSize(width: 400, height: 400)
 

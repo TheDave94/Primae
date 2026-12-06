@@ -32,7 +32,7 @@ final class Box<T> {
 }
 
 @MainActor
-@Suite struct PlaybackControllerTests {
+@Suite(.isolatedDefaults) struct PlaybackControllerTests {
 
     /// Build a controller + its spying audio. Default param omitted because
     /// `@MainActor final class PlaybackTestAudio`'s init is actor-isolated,

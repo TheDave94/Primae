@@ -46,7 +46,7 @@ import UIKit
 /// Testing runs suites in PARALLEL, so a write to the shared store lands inside
 /// somebody else's read — which is what closes the class CONVENTIONS 140 names.
 @MainActor
-@Suite struct StudyComparisonSwitchesTests {
+@Suite(.isolatedDefaults) struct StudyComparisonSwitchesTests {
 
     private let canvas = CGSize(width: 400, height: 400)
 

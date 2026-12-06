@@ -7,7 +7,7 @@ import Testing
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite @MainActor struct NoMoveTouchIdlesSoundTests {
+@Suite(.isolatedDefaults) @MainActor struct NoMoveTouchIdlesSoundTests {
 
     private func rigHoldingSound() -> LifecycleRig {
         let rig = LifecycleRig(arm: .phoneme)

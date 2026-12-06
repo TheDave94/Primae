@@ -19,7 +19,7 @@ private func makePolicy(
     )
 }
 
-@Suite @MainActor struct DifficultyTierTests {
+@Suite(.isolatedDefaults) @MainActor struct DifficultyTierTests {
     @Test func tierOrdering() {
         #expect(DifficultyTier.easy < .standard)
         #expect(DifficultyTier.standard < .strict)
@@ -37,7 +37,7 @@ private func makePolicy(
     }
 }
 
-@Suite struct FixedAdaptationPolicyTests {
+@Suite(.isolatedDefaults) struct FixedAdaptationPolicyTests {
     @Test func fixed_alwaysReturnsSameTier() {
         var policy = FixedAdaptationPolicy(currentTier: .easy)
         policy.record(sample(1.0)); policy.record(sample(1.0))
@@ -50,7 +50,7 @@ private func makePolicy(
     }
 }
 
-@Suite struct MovingAverageAdaptationPolicyTests {
+@Suite(.isolatedDefaults) struct MovingAverageAdaptationPolicyTests {
     @Test func initialTier_isStandard() {
         #expect(makePolicy().currentTier == .standard)
     }

@@ -14,7 +14,7 @@ import Testing
 import SwiftUI
 @testable import PrimaeNative
 
-@Suite @MainActor struct ObserveInterruptionRestartTests {
+@Suite(.isolatedDefaults) @MainActor struct ObserveInterruptionRestartTests {
 
     private var cue: String { ChildSpeechLibrary.phaseEntry(.observe) }
 

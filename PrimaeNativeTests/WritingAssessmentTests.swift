@@ -12,6 +12,7 @@ import CoreGraphics
 import Foundation
 @testable import PrimaeNative
 
+@Suite(.isolatedDefaults)
 struct WritingAssessmentTests {
 
     // MARK: - Fixtures

@@ -27,7 +27,7 @@ fileprivate final class ThirdPassRecordingStore: ParentDashboardStoring {
     func reset() {}
 }
 
-@Suite(.serialized) @MainActor struct AuditThirdPassTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct AuditThirdPassTests {
 
     private let canvas = CGSize(width: 400, height: 400)
 

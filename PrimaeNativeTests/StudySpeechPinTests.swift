@@ -34,7 +34,7 @@ fileprivate final class FixedVoiceSpeech: SpeechSynthesizing {
     func stop() {}
 }
 
-@Suite @MainActor struct StudySpeechPinTests {
+@Suite(.isolatedDefaults) @MainActor struct StudySpeechPinTests {
 
     private func isolatedDefaults() -> (UserDefaults, String) {
         let name = "StudySpeechPinTests.\(UUID().uuidString)"

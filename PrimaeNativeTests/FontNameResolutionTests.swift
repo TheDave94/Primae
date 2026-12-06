@@ -8,7 +8,7 @@ import SwiftUI
 import UIKit
 @testable import PrimaeNative
 
-@Suite @MainActor struct FontNameResolutionTests {
+@Suite(.isolatedDefaults) @MainActor struct FontNameResolutionTests {
 
     static let weights: [Font.Weight] = [
         .ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black,

@@ -14,7 +14,7 @@ import Foundation
 @testable import PrimaeNative
 
 @MainActor
-@Suite struct ProbeRowsExcludedFromMeansTests {
+@Suite(.isolatedDefaults) struct ProbeRowsExcludedFromMeansTests {
 
     private let pid = UUID(uuidString: "00000000-0000-0000-0000-00000000F001")!
     private let t0 = Date(timeIntervalSince1970: 1_793_100_000)

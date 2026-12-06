@@ -3005,6 +3005,73 @@ revert this lane's commit. Restoration must also drop the names it brings back
 from `REMOVED_SURFACES` and give the casual configuration a way to build
 without `STUDY_BUILD` (see CLAUDE.md, "STUDY_BUILD made unconditional").
 
+## Re-rate after an interruption or inside a stop fade; atomic slot count (lane AUDIOFIX, 2026-12-06; audit P-06..P-09; recovery-path fix, no change in normal operation)
+
+Source: the Gemini audit of 2026-12-06 (`PRIMAE-AUDIT.md`), each row confirmed against the code at 73f1ac86 before it
+was fixed.
+
+- **P-06 (holds).** `LiveSonificationAudio.handleInterruption(.began)` ran `finishStop` (which clears `loadedKey`,
+  `loadedName`, `loadedSlot`) and put back the key and the slot but not the name. `adoptOutputRate` reloads the loaded
+  sound BY NAME, so a sample-rate change during an interruption, or at any later point of the same letter, reloaded
+  nothing: every later `play()` hit `guard let key = loadedKey` and the sound arm stayed silent until the next letter
+  loaded a file. Fix: the name is kept with the key and the slot. Pinned: `OutputRateVoiceTests.reRateDuringInterruption`
+  and `reRateAfterInterruption`.
+- **P-07 (holds).** A stop keeps `shouldResumePlayback` true until its fade ends (`finishStop`, 0.4 s; 50 ms for the
+  ENV3 letter-end fade). `adoptOutputRate` read it inside the fade and reloaded with `autoplay: true`: a stopped sound
+  restarted with no pen on the canvas. The interruption and the media reset already read the intent as
+  `isPlaying && !isFadingOut` (r16 C2). Fix: a re-rate inside a fade completes the stop first (`finishStop`, the state
+  the fade's end would have left: no intent, the sound discarded), then re-rates; nothing is reloaded. Pinned:
+  `OutputRateVoiceTests.reRateDuringStopFade` (both fades).
+- **P-08 (holds).** `ArmGatedAudio` did not implement `debugAudioStateSummary`, so the protocol extension's `""`
+  answered for every view model and the engine state never rode with an `AUDIO-SIGNAL` line (probe-armed launches
+  only; nothing child-facing). Fix: forwarded to the live target like `latestAudioSignalSummary`. Pinned:
+  `LiveSonificationAudioTests.gateForwardsStateSummary`.
+- **P-09 (holds in the language model; no observed failure).** `LiveSonificationKernel.registered` was a plain `var`
+  written by `register` on the main thread and read by `begin()` on the render thread. For a slot that `open` names,
+  the release/acquire pair on `wantOpen`/`playToken` already ordered the earlier `register`, so no wrong slot could be
+  started; but a `register` concurrent with a render (the launch prewarm adopting slots while a voice sounds) was a
+  data race. Fix: `Atomic<UInt32>`, stored with release ordering after the slot's table entries, loaded with acquire
+  ordering in `begin()`. Real-time safety: the same pattern compiled at `-O` for arm64 / iOS 27.2 lowers the render
+  side to one `ldapr` (no call, no lock, no allocation) and the main side to `stlr`; the render path stays under
+  `SonificationRealtimeTests.testKernelRenderAllocatesNothing` (malloc hook around `render`, which runs `begin()`).
+- **P-13, audio half.** The audit's item 5 (a re-rate after an interruption or inside a stop fade) is the P-06/P-07
+  pins above.
+
+What a child hears: unchanged in normal operation (no interruption, no rate change inside a fade; the tests' ordinary
+re-rate, `OutputRateVoiceTests.reRate`, is unchanged). In the defective cases the sound arm now sounds after an
+interruption + rate change instead of staying silent, and a stopped sound stays stopped across a rate change instead
+of restarting.
+
+## Audit 2026-12-06 fixes, P-01..P-16 (lanes DATAFIX, AUDIOFIX, TESTISO, HYGIENE; integration INTEG-R37; protocol r37)
+
+Source: the Gemini audit of 2026-12-06 (`PRIMAE-AUDIT.md`, rows P-01..P-16), an unverified second opinion; every
+row was checked against the code at 73f1ac86 before it was fixed. David's instruction (2026-12-06): "Fix all findings
+for both primae and thesis in parallel lanes". Protocol revision 37 carries the two child-facing/record texts
+(AUDIOFIX recovery fix; DATAFIX record-only fix); everything else changes nothing a child sees or hears and nothing
+the export writes.
+
+| Row | Verdict | What was done |
+|---|---|---|
+| P-01 | holds, fixed (DATAFIX) | `runRecognizerForFreeWrite` no longer calls `recordRecognitionSample`; an accepted production's reading reaches progress once, through `recordCompletion(recognitionResult:)`; a rejected r25 attempt records none. Record change, r37. Pinned at store level (`FreeWriteAttemptCheckTests`) and at export level (`acceptedProductionExportsOneSample`: the letterProgress row reads recognitionSamples 1). |
+| P-02 | holds, fixed (DATAFIX) | A present, non-array `phaseSessionRecords` throws, so `StoreFileQuarantine` moves the file aside and lists it (`PhaseRecordsBlockCorruptionTests`). No row content changes. |
+| P-03 | holds, fixed (DATAFIX) | The four live stores report `wipeFailure`; a failed wipe stops "Nächstes Kind", the restore and the withdrawal before any identity or record changes (`WipeDurabilityTests`, `NewParticipantResetTests`, `ParticipantErasureTests`). Proctor-facing only. |
+| P-04 | holds, fixed (DATAFIX) | A letter left before its free writing completes writes its finished phases first (completed:true, with delivery), each once per letter, then the current phase's completed:false row. Record change, r37. Pinned at store level and at export level (`abandonedLetterExportsFinishedObserve`). |
+| P-05 | holds, fixed (INTEG-R37) | r36 stamped `2026-11-30 21:09`, PR 170 (af65961b, the r36 feature merge; #171 was a CI fix on top). `StudyProtocolTests.mergedRevisionsAreDated` no longer exempts the newest entry: every shipped revision needs a PR and a `yyyy-MM-dd HH:mm` merge time, except the CURRENT revision while it carries the marked placeholder `StudyProtocol.pendingMerge`, which the landing seat replaces. |
+| P-06 | holds, fixed (AUDIOFIX) | See "Re-rate after an interruption or inside a stop fade" above. Child-audible only after an interruption + sample-rate change; r37. |
+| P-07 | holds, fixed (AUDIOFIX) | Same entry. Child-audible only for a rate change inside a stop's fade-out; r37. |
+| P-08 | holds, fixed (AUDIOFIX) | Same entry. Diagnostics only. |
+| P-09 | holds in the language model, fixed (AUDIOFIX) | Same entry. `Atomic<UInt32>`, release/acquire. |
+| P-10 | holds, fixed (HYGIENE) | `docs/APP_DOCUMENTATION.md` brought to the code (deleted files, no study haptics, 81 columns, `LiveSonificationHost`). `freeformCompletionCount` documented as legacy, always blank in study builds (INTEG-R37: its only writer, `enterFreeformMode`, was reachable only from `WerkstattWorldView`, compiled out of every study build; the column stays, no schema change). |
+| P-11 | holds, fixed (HYGIENE diff, applied by INTEG-R37) | CLAUDE.md counts and removed UI references. |
+| P-12 | holds, wider than reported (TESTISO) | Every PrimaeNativeTests suite carries `.isolatedDefaults` (a per-test `UserDefaults` domain through the test-host-only seam `HostedTestIsolation.scopedDefaults`); exempt by name: `HostedTestIsolationTests`. INTEG-R37 added the trait to DATAFIX's two new suites and a source-scan guard (`scripts/check_isolated_defaults.py`, pinned by `scripts/tests/test_isolated_defaults_guard.py`, CI "Script tests"). **The audit's cache-reset half does not hold:** `LevelTable` is Mutex-guarded and deterministic, and every loudness-cache caller is `@MainActor` and synchronous, so no interleaving is possible. |
+| P-13 | holds, fixed (DATAFIX + AUDIOFIX) | Tests for P-01..P-04 and P-06..P-08, each mutation-checked. |
+| P-14 | holds, fixed (HYGIENE) | Dead casual code deleted (StickerButton, LetterPickerBar, CalibrationSessionLogger, Freeform*, WritingMode, OnboardingCoordinator, probe UI, the unattached pan recognizer, audio-variant cycling, `recordFreeformCompletion`). |
+| P-15 | holds, fixed (HYGIENE) | CI: test-count floor 1600 -> 2000; blocking pytest in the macOS job; `release_study_tests` pre-boots the simulator and uploads results; bake-gates `upload-artifact` v4 -> v6. Takes effect only on CI after landing. |
+| P-16 | holds, fixed (HYGIENE) | `check_unwired_guards.sh` prunes `.claude/` and `.git`; self-test CASE 9. |
+
+TRIAGE / ROADMAP: no row in `docs/audit/TRIAGE-2026-11-18.md` or `docs/ROADMAP.md` named any of P-01..P-16 (grep for the
+symbols each row names), so none is closed by this entry; the audit's own rows are closed by the table above.
+
 ## Related separate workstreams (not the Primae freeze)
 
 **Listening study — a SEPARATE app David will build.** Not a Primae mode. Tests non-phoneme sounds; out of scope for the Primae freeze.

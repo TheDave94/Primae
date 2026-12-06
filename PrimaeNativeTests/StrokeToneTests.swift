@@ -17,7 +17,7 @@ import CoreGraphics
 
 // MARK: - Seam A
 
-@Suite("R18 stroke tone mapping (seam A)") @MainActor
+@Suite("R18 stroke tone mapping (seam A)", .isolatedDefaults) @MainActor
 struct StrokeToneMappingTests {
 
     /// Writes bottom-left to apex: direction (+0.3, -0.8) per step in cell fractions (y grows downwards).
@@ -185,7 +185,7 @@ struct StrokeToneMappingTests {
 
 // MARK: - Seam B
 
-@Suite("R18 stroke tone stamp (seam B)") @MainActor
+@Suite("R18 stroke tone stamp (seam B)", .isolatedDefaults) @MainActor
 struct StrokeToneStampTests {
     @Test("each switch is named when non-default; nothing at defaults; reset restores both")
     func stamp() {
@@ -227,7 +227,7 @@ struct StrokeToneStampTests {
 
 // MARK: - Seam C
 
-@Suite("R18 stroke tone kernel render (seam C)")
+@Suite("R18 stroke tone kernel render (seam C)", .isolatedDefaults)
 nonisolated struct StrokeToneKernelTests {
     static let sr = LiveSonificationKernel.referenceSampleRate
 
@@ -308,7 +308,7 @@ nonisolated struct StrokeToneKernelTests {
 
 // MARK: - Touch-path wiring (the "is it inert?" check)
 
-@Suite("R18 stroke tone on the pen's touch path", .serialized) @MainActor
+@Suite("R18 stroke tone on the pen's touch path", .serialized, .isolatedDefaults) @MainActor
 struct StrokeToneTouchPathTests {
     private let canvas = CGSize(width: 400, height: 400)
 

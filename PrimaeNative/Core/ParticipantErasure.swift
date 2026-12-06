@@ -59,9 +59,11 @@ final class UserDefaultsWithdrawalTally: WithdrawalCounting {
 struct ParticipantErasure {
     /// The child on the device now, when there is one enrolled, and how to
     /// wipe them: the live stores emptied and the device un-enrolled.
+    /// `wipe` returns nil when the empty state is on disk, else what did
+    /// not land (P-03, audit 2026-12-06) — the child then stays enrolled.
     struct LiveParticipant {
         let id: UUID
-        let wipe: () -> Void
+        let wipe: () -> String?
     }
 
     enum Outcome: Equatable {
@@ -101,7 +103,14 @@ struct ParticipantErasure {
             return .failed("Eine Export-Datei mit diesem Kind konnte nicht gelöscht werden (\(error.localizedDescription)). Es wurde sonst nichts gelöscht; bitte erneut versuchen.")
         }
         let wasLive = live?.id == id
-        if wasLive { live?.wipe() }
+        // P-03 (audit 2026-12-06): a wipe that did not reach disk is a
+        // failed erasure. It used to be ignored, and the erasure reported
+        // success while the child's live rows stayed and reloaded at the
+        // next launch. Stops BEFORE the enrolment record and the archive
+        // go, so the child is still listed and the action can be re-run.
+        if wasLive, let failure = live?.wipe() {
+            return .failed("Die laufenden Daten dieses Kindes konnten nicht vom Gerät gelöscht werden (\(failure)). Das Kind steht weiter in der Liste; bitte Speicherplatz prüfen und erneut versuchen.")
+        }
         setCompletion.forget(participantId: id)
         do {
             try await enrolmentLog.erase(participantId: id)

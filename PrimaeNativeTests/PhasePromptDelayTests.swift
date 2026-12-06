@@ -11,7 +11,7 @@ import Testing
 import SwiftUI
 @testable import PrimaeNative
 
-@Suite @MainActor struct PhasePromptDelayTests {
+@Suite(.isolatedDefaults) @MainActor struct PhasePromptDelayTests {
 
     private var cue: String { ChildSpeechLibrary.phaseEntry(.observe) }
 

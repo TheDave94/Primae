@@ -33,7 +33,7 @@ import SwiftUI
 @testable import PrimaeNative
 
 @MainActor
-@Suite struct NextParticipantControlTests {
+@Suite(.isolatedDefaults) struct NextParticipantControlTests {
 
     // MARK: - Helpers
 

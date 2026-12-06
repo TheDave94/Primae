@@ -31,7 +31,7 @@ import CoreGraphics
 
 // MARK: - 1. The freeWrite verdict
 
-@Suite struct FreeWriteFeedbackTests {
+@Suite(.isolatedDefaults) struct FreeWriteFeedbackTests {
 
     // MARK: stars — boundaries at 0.85 / 0.6 / 0.35
 
@@ -110,7 +110,7 @@ import CoreGraphics
 // MARK: - 2. The star total
 
 @MainActor
-@Suite struct StarTotalTests {
+@Suite(.isolatedDefaults) struct StarTotalTests {
 
     private func progress(_ scores: [String: Double]?) -> LetterProgress {
         LetterProgress(phaseScores: scores)

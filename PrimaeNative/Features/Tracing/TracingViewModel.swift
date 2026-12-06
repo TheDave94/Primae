@@ -677,13 +677,6 @@ public final class TracingViewModel {
                 forKey: "de.flamingistan.primae.enablePaperTransfer")
         }
     }
-    /// Freeform-mode picker entry exposed; default on.
-    var enableFreeformMode: Bool = true {
-        didSet {
-            UserDefaults.standard.set(enableFreeformMode,
-                forKey: "de.flamingistan.primae.enableFreeformMode")
-        }
-    }
     /// Play the phoneme (/a/) instead of the letter name (/aː/);
     /// falls back to name audio when a letter ships no phoneme set so
     /// the toggle never produces silence.
@@ -751,12 +744,13 @@ public final class TracingViewModel {
         }
     }
 
-    // MARK: - Recognition + freeform state (forwarded from FreeformController)
+    // MARK: - Recognition state
 
-    /// Owns the freeform fields. VM owns the methods (they touch
-    /// audio / recognizer / speech / stores). Views observe via
-    /// forwarders.
-    private let freeform = FreeformController()
+    /// True while a recognition Task is in flight (the spinner flag).
+    /// Held by `FreeformController` until that type, and the casual
+    /// freeform writing mode it served, was deleted as dead code after
+    /// R-120 (audit P-14, 2026-12-06).
+    private(set) var isRecognizing: Bool = false
 
     /// Most recent CoreML recognition result. Cleared on letter load
     /// and phase reset.
@@ -765,32 +759,6 @@ public final class TracingViewModel {
     /// Idempotency gate for in-flight recognition Tasks; state-clearing
     /// transitions cancel so late completions are dropped.
     private let recognitionTokens = RecognitionTokenTracker()
-
-    var writingMode: WritingMode {
-        get { freeform.writingMode }
-        set { freeform.writingMode = newValue }
-    }
-    var freeformSubMode: FreeformSubMode {
-        get { freeform.freeformSubMode }
-        set { freeform.freeformSubMode = newValue }
-    }
-    var freeformTargetWord: FreeformWord? { freeform.freeformTargetWord }
-    var freeformPoints: [CGPoint] { freeform.freeformPoints }
-    var freeformStrokeSizes: [Int] { freeform.freeformStrokeSizes }
-    var freeformActivePath: [CGPoint] { freeform.freeformActivePath }
-    var freeformWordResults: [RecognitionResult] { freeform.freeformWordResults }
-    var freeformWordResultSlots: [RecognitionResult?] { freeform.freeformWordResultSlots }
-    var freeformRecognitionDelay: TimeInterval {
-        get { freeform.freeformRecognitionDelay }
-        set { freeform.freeformRecognitionDelay = newValue }
-    }
-    var isWaitingForRecognition: Bool { freeform.isWaitingForRecognition }
-    var isRecognizing: Bool { freeform.isRecognizing }
-    var freeformCanvasSize: CGSize { freeform.freeformCanvasSize }
-    var hasRecognitionCompleted: Bool { freeform.hasRecognitionCompleted }
-    var isRecognitionModelAvailable: Bool? { freeform.isRecognitionModelAvailable }
-    /// Form-accuracy from the last freeform recognition (0–1).
-    var lastFreeformFormScore: CGFloat? { freeform.lastFreeformFormScore }
 
     /// Serialised canvas overlay scheduler. Canonical post-freeWrite
     /// order: kpOverlay → recognitionBadge → paperTransfer →
@@ -829,15 +797,6 @@ public final class TracingViewModel {
     /// Normalized 0–1 point for the animated guide dot; canvas scales
     /// to screen coords. Forwarded from AnimationGuideController.
     var animationGuidePoint: CGPoint? { animation.guidePoint }
-
-    // MARK: - Onboarding state
-
-    var isOnboardingComplete: Bool = false
-    private(set) var onboardingStep: OnboardingStep = .welcome
-    /// Onboarding variant locked at first `markComplete` so a later
-    /// Settings toggle can't change the historical record.
-    var onboardingVariant: OnboardingVariant = .full
-    var onboardingProgress: Double { onboardingCoordinator.progress }
 
     // MARK: - Private dependencies
 
@@ -935,9 +894,7 @@ public final class TracingViewModel {
     private(set) var trainedSubset: TrainedLetterSubset {
         didSet { visibleLetterNamesCache = nil }
     }
-    private let onboardingStore: OnboardingStoring
     var adaptationPolicy: any AdaptationPolicy
-    private var onboardingCoordinator: OnboardingCoordinator
     var phaseController: LearningPhaseController
     /// Set immediately before a `startColdProbe(letter:kind:)` load and
     /// consumed at the top of `load(letter:)` — see there. Kept as a
@@ -1360,7 +1317,6 @@ public final class TracingViewModel {
         self.enrolmentLog           = deps.enrolmentLog
         self.setCompletion          = deps.setCompletion
         self.withdrawalTally        = deps.withdrawalTally
-        self.onboardingStore        = deps.onboardingStore
         self.observeCueEndToPresentation = deps.observeCueEndToPresentationSeconds
         self.observeCueFallback = deps.observeCueFallbackSeconds
         self.presentationSpacing = deps.presentationSpacingSeconds
@@ -1394,7 +1350,6 @@ public final class TracingViewModel {
         self.letterRepeatCount      = deps.letterRepeatCount.map { max(1, $0) }
             ?? StudyComparisonSettings.configuration(in: deps.comparisonDefaults).letterRepeatCount
         self.enablePaperTransfer    = deps.enablePaperTransfer
-        self.enableFreeformMode     = deps.enableFreeformMode
         self.enablePhonemeMode      = deps.enablePhonemeMode
         self.studyMode              = deps.studyMode
         self.participantEnrolled    = deps.participantEnrolled
@@ -1522,22 +1477,6 @@ public final class TracingViewModel {
                 : MovingAverageAdaptationPolicy()
         )
 
-        // Honour any recorded variant so post-hoc analysis sees the
-        // first-encounter variant for this participant; otherwise
-        // fall back to the parent's toggle.
-        let useShort = UserDefaults.standard.bool(forKey: "de.flamingistan.primae.useShortOnboarding")
-        let recordedVariant = deps.onboardingStore.variantUsed
-        let activeVariant: OnboardingVariant = recordedVariant ?? (useShort ? .short : .full)
-        self.onboardingVariant = activeVariant
-
-        var coordinator = OnboardingCoordinator(steps: activeVariant.steps)
-        if let savedStep = deps.onboardingStore.savedStep,
-           activeVariant.steps.contains(savedStep) {
-            coordinator.resume(at: savedStep)
-        }
-        self.onboardingCoordinator = coordinator
-        self.onboardingStep        = coordinator.currentStep
-        self.isOnboardingComplete  = deps.onboardingStore.hasCompletedOnboarding
         self.phaseController = LearningPhaseController(condition: effectiveCondition)
         // Study pins: the pilot is Druckschrift-only and its letter
         // order must be identical across children/devices — a stray
@@ -2744,50 +2683,6 @@ public final class TracingViewModel {
         toast("Zufall: \(currentLetterName)")
     }
 
-    func nextAudioVariant() {
-        // Study sessions: the two-finger canvas swipe that cycles takes
-        // would (a) autoplay the arm's sound in any phase, freeWrite and
-        // post-test included — a child-triggered preview outside the
-        // protocol, layered over the writing passes' own coupling (the
-        // sound-off gate this used to cite was lifted 2026-10-02, #27),
-        // and (b) let the child pick which take plays, unrecorded. Every
-        // study load resets `audioIndex` to 0, so the realised file is a
-        // deterministic function of (letter, arm, bundle). Gated
-        // 2026-09-04, same reasoning as `replayAudio`.
-        guard !studyMode else { return }
-        guard !letters.isEmpty else { return }
-        let files = activeAudioFiles(for: letters[letterIndex])
-        guard !files.isEmpty else { return }
-        guard files.indices.contains(audioIndex) else { audioIndex = 0; return }
-        audioIndex = (audioIndex + 1) % files.count
-        // Autoplay so the long-press UI gesture both switches and previews
-        // in one step — no "silent swap" that requires a second tap to hear.
-        audio.loadAudioFile(named: files[audioIndex], autoplay: true)
-        toast("Ton \(audioIndex + 1) von \(files.count): \(soundLabel(for: files[audioIndex]))")
-    }
-
-    func previousAudioVariant() {
-        // See `nextAudioVariant`.
-        guard !studyMode else { return }
-        guard !letters.isEmpty else { return }
-        let files = activeAudioFiles(for: letters[letterIndex])
-        guard !files.isEmpty else { return }
-        guard files.indices.contains(audioIndex) else { audioIndex = 0; return }
-        audioIndex = (audioIndex - 1 + files.count) % files.count
-        audio.loadAudioFile(named: files[audioIndex], autoplay: true)
-        toast("Ton \(audioIndex + 1) von \(files.count): \(soundLabel(for: files[audioIndex]))")
-    }
-
-    /// Human-friendly label — strips the letter prefix and `.mp3` so
-    /// toasts read "Ton 4 von 5: Affe" instead of raw filenames.
-    private func soundLabel(for file: String) -> String {
-        var label = (file as NSString).deletingPathExtension
-        if label.hasPrefix(currentLetterName), label.count > currentLetterName.count {
-            label.removeFirst(currentLetterName.count)
-        }
-        return label.isEmpty ? file : label
-    }
-
     // MARK: - Touch handling (forwarded to TouchDispatcher)
 
     func beginTouch(at p: CGPoint, t: CFTimeInterval, force: CGFloat? = nil) {
@@ -2932,7 +2827,6 @@ public final class TracingViewModel {
         // exists to prevent — and the trial at risk is the last one of a
         // session, because that is when the proctor closes the app.
         await rawTraceStore.flush()
-        await onboardingStore.flush()
         await enrolmentLog.flush()
     }
 
@@ -3850,61 +3744,6 @@ public final class TracingViewModel {
         animation.stop()
     }
 
-    // MARK: - Onboarding control
-
-    /// Advance one onboarding step.
-    func advanceOnboarding() {
-        guard onboardingCoordinator.advance() else { return }
-        onboardingStep = onboardingCoordinator.currentStep
-        if onboardingCoordinator.isComplete {
-            // Record the first-completion variant only; re-runs leave
-            // the historical record alone.
-            onboardingStore.markComplete(variant: onboardingVariant)
-            isOnboardingComplete = true
-            speakInitialPhaseCueAfterOnboarding()
-        } else {
-            onboardingStore.saveProgress(step: onboardingCoordinator.currentStep)
-        }
-    }
-
-    /// Skip all onboarding steps immediately.
-    func skipOnboarding() {
-        onboardingCoordinator.skip()
-        onboardingStep = onboardingCoordinator.currentStep
-        onboardingStore.markComplete(variant: onboardingVariant)
-        isOnboardingComplete = true
-        speakInitialPhaseCueAfterOnboarding()
-    }
-
-    /// Play the phase-entry prompt right after onboarding finishes —
-    /// the cue at the end of `load(letter:)` is gated on
-    /// isOnboardingComplete and skipped during init, so refire here.
-    private func speakInitialPhaseCueAfterOnboarding() {
-        prompts.play(
-            ChildSpeechLibrary.phaseEntryPromptKey(phaseController.currentPhase),
-            fallbackText: ChildSpeechLibrary.phaseEntry(phaseController.currentPhase)
-        )
-    }
-
-    /// Reset onboarding so it replays. Re-reads the parent variant
-    /// preference; the historical `variantUsed` is preserved.
-    func restartOnboarding() {
-        // Read the recorded A/B variant BEFORE the reset wipes it — the
-        // guard in `markComplete` ("record only on the first complete")
-        // was defeated by the one path it exists for (audit 2026-09-04).
-        let recordedVariant = onboardingStore.variantUsed
-        onboardingStore.reset()
-        // The recorded assignment is the install's ORIGINAL variant and is
-        // kept across the reset; the flow shown on a parent re-run follows
-        // the parent's toggle (review 2026-09-05).
-        if let recordedVariant { onboardingStore.recordVariant(recordedVariant) }
-        let useShort = UserDefaults.standard.bool(forKey: "de.flamingistan.primae.useShortOnboarding")
-        onboardingVariant = useShort ? .short : .full
-        onboardingCoordinator = OnboardingCoordinator(steps: onboardingVariant.steps)
-        onboardingStep = onboardingCoordinator.currentStep
-        isOnboardingComplete = false
-    }
-
     // MARK: - Learning phase control
 
     /// Forwards to PhaseTransitionCoordinator.
@@ -3919,9 +3758,8 @@ public final class TracingViewModel {
         let breaks = freeWriteRecorder.strokeStartIndices
         let size = canvasSize
         let expected = currentLetterName
-        // FreeformController owns the spinner flag — only one
-        // recognition is ever in flight.
-        freeform.isRecognizing = true
+        // Only one recognition is ever in flight.
+        isRecognizing = true
         // Form-accuracy history feeds the calibrator's practised-letter
         // boost; empty on first encounter (skipped path). NOT
         // `recognitionAccuracy` — that is the recognizer's own past
@@ -3932,10 +3770,6 @@ public final class TracingViewModel {
                        .formAccuracyHistory ?? [])
                       .map { CGFloat($0) }
         let token = recognitionTokens.issue()
-        // R-030: decided HERE, at launch; the probe may have ended by the
-        // time the recognizer returns. A probe's recognition sample must
-        // not feed the child's learning progress.
-        let isProbe = currentProbe != nil
         Task { [weak self, letterRecognizer] in
             let result = await letterRecognizer.recognize(
                 points: pts, strokeStartIndices: breaks,
@@ -3943,13 +3777,17 @@ public final class TracingViewModel {
                 historicalFormScores: history)
             guard let self else { return }
             guard self.recognitionTokens.isStillActive(token) else { return }
-            self.freeform.isRecognizing = false
+            self.isRecognizing = false
             self.lastRecognitionResult = result
-            if let r = result, !isProbe {
-                self.progressStore.recordRecognitionSample(
-                    letter: expected, result: r)
-                self.refreshProgressMirror()
-            }
+            // P-01 (audit 2026-12-06): no learning-progress sample here.
+            // The accepted production's reading reaches ProgressStore
+            // exactly once, through `commitCompletion` →
+            // `recordCompletion(recognitionResult:)`; a rejected r25
+            // attempt (or a recognizer-forced retry) is not an attempt
+            // and records none. This used to append here as well, so
+            // every accepted production counted twice and every rejected
+            // one once. A probe's reading stays out of progress because
+            // `commitCompletion` skips probes (R-030).
             self.phaseTransitions.completePostFreeWriteRecognition(
                 score: score, result: result)
         }
@@ -3961,7 +3799,7 @@ public final class TracingViewModel {
     /// (`PhaseTransitionCoordinator.finalizeFinishedFreeWriteIfPending`).
     func abortInFlightRecognition() {
         recognitionTokens.cancel()
-        freeform.isRecognizing = false
+        isRecognizing = false
     }
 
     /// A free-writing retry (r25) starts a new attempt: the rejected
@@ -4736,6 +4574,7 @@ public final class TracingViewModel {
         phaseTransitions.recordUnloadOfCurrentLetter(
             touchStillActive: touchDispatcher.isSingleTouchInteractionActive)
         phaseTransitions.abandonmentRecordedPhase = nil   // a new letter starts
+        phaseTransitions.abandonmentRecordedFinishedPhases = []
         // A letter load never changes the arm: one arm per child holds by
         // construction (the within-subject cycle switch was removed,
         // 2026-11-25, docs/DECISIONS.md).
@@ -4770,9 +4609,10 @@ public final class TracingViewModel {
         showingVariant = false
         variantStrokeCache = nil
         scriptStrokeCache.removeAll(keepingCapacity: true)
-        // FreeformController owns lastFreeformFormScore now — clearing the
-        // freeform buffers as part of letter load resets it alongside.
-        freeform.clearBuffers()
+        // A recognition Task in flight when the letter changes returns early
+        // through its token and never resets the flag; clear it here so the
+        // spinner stops (was `FreeformController.clearBuffers()`, P-14).
+        isRecognizing = false
         lastRecognitionResult = nil
         recognitionTokens.cancel()
         overlayQueue.reset()
@@ -4983,7 +4823,11 @@ public final class TracingViewModel {
         //
         // STUDY BUILDS HAVE NO ONBOARDING (2026-10-04). `OnboardingView`
         // is compiled out, so nothing ever set `isOnboardingComplete` and
-        // "Schau genau hin." reached no child in any arm. The study-safe
+        // "Schau genau hin." reached no child in any arm. (The flag itself,
+        // always false in a study build, was deleted with the onboarding
+        // state as dead code — audit P-14, 2026-12-06; MEASURED that day:
+        // no onboarding.json in the study iPad's container, so it was false
+        // there too and the condition below is unchanged in effect.) The study-safe
         // trigger: study mode, landing in observe, and NOT parked — the
         // parked launch load runs before a child is enrolled, and
         // `startParkedLetter` re-runs this load un-parked when one is.
@@ -5002,7 +4846,7 @@ public final class TracingViewModel {
             // late is not mistaken for this one's.
             pendingObserveCues += 1
         }
-        if (isOnboardingComplete || studyObserveCue) && playPhaseCue {
+        if studyObserveCue && playPhaseCue {
             prompts.play(
                 ChildSpeechLibrary.phaseEntryPromptKey(phaseController.currentPhase),
                 fallbackText: ChildSpeechLibrary.phaseEntry(phaseController.currentPhase)
@@ -5394,7 +5238,11 @@ public final class TracingViewModel {
             guard sealOutgoingParticipant() else {
                 return .sealFailed(participantSealFailure ?? Self.participantSealFailureMessage)
             }
-            wipeLiveParticipantState()
+            // P-03: a wipe that did not reach disk switches no identity.
+            if let failure = wipeLiveParticipantState() {
+                participantSealFailure = Self.participantWipeFailureMessage(failure)
+                return .sealFailed(participantSealFailure ?? Self.participantSealFailureMessage)
+            }
         }
         silenceOutgoingChildsVoice()
         _ = ParticipantStore.restoreParticipant(uuidString: restored.uuidString)
@@ -5483,6 +5331,15 @@ public final class TracingViewModel {
     static let participantSealFailureMessage =
         "Das aktuelle Kind konnte nicht archiviert werden. Es wurde nichts gelöscht und kein neues Kind begonnen — die Daten des aktuellen Kindes sind unverändert auf dem Gerät. Bitte Speicherplatz prüfen und erneut versuchen. Die App nicht löschen oder neu installieren."
 
+    /// P-03 (audit 2026-12-06): the outgoing child was sealed, but emptying
+    /// the live stores did not reach disk, so their rows would reload under
+    /// the next child. No identity is switched; the proctor is told, as for
+    /// a seal failure (`participantSealFailure`), and retrying runs the wipe
+    /// again (the empty in-memory child is not sealed a second time).
+    static func participantWipeFailureMessage(_ detail: String) -> String {
+        "Die laufenden Daten des aktuellen Kindes konnten nicht vollständig vom Gerät gelöscht werden (\(detail)). Es wurde kein neues Kind begonnen. Was das Kind geschrieben hat, ist archiviert. Bitte Speicherplatz prüfen und erneut versuchen. Die App nicht löschen oder neu installieren."
+    }
+
     /// Non-blocking confirmation that a new child is enrolled and the app is
     /// ready to start them.
     ///
@@ -5540,7 +5397,16 @@ public final class TracingViewModel {
         guard sealOutgoingParticipant() else { return ParticipantStore.participantId }
         dropOutgoingEnrolmentIfInactive()
         silenceOutgoingChildsVoice()
-        wipeLiveParticipantState()
+        // P-03 (audit 2026-12-06): the identity switch waits for an empty
+        // state ON DISK. A refused or failed wipe write used to be ignored,
+        // so the next child was enrolled while the outgoing child's files
+        // stayed, and reloaded under the new id at the next launch.
+        if let failure = wipeLiveParticipantState() {
+            participantSealFailure = Self.participantWipeFailureMessage(failure)
+            storePersistenceLogger.error(
+                "TracingViewModel: outgoing participant sealed but the live wipe did not reach disk (\(failure, privacy: .public)); identity unchanged.")
+            return ParticipantStore.participantId
+        }
         let newID = ParticipantStore.startNewParticipant()  // new UUID + arms + enrolment
         // …and TELL this view model, or `studyPreconditionFailure` keeps
         // reading the value captured at init and the start-gate never
@@ -5605,9 +5471,14 @@ public final class TracingViewModel {
     var liveParticipantForErasure: ParticipantErasure.LiveParticipant? {
         guard participantEnrolled else { return nil }
         return ParticipantErasure.LiveParticipant(id: ParticipantStore.participantId) { [weak self] in
-            guard let self else { return }
+            guard let self else { return nil }
             self.silenceOutgoingChildsVoice()
-            self.wipeLiveParticipantState()
+            // P-03: a wipe that did not reach disk leaves the child
+            // enrolled and reports the failure; the erasure stops there.
+            if let failure = self.wipeLiveParticipantState() {
+                self.refreshProgressMirror()
+                return failure
+            }
             ParticipantStore.withdrawCurrentParticipant()
             self.participantEnrolled = ParticipantStore.isEnrolled
             // `participantIdentityChanged` stays SET, as after every
@@ -5619,6 +5490,7 @@ public final class TracingViewModel {
             // (`identityRelaunchPending`): the start gate names enrolment.
             self.assignmentOverrideChanged = false
             self.refreshProgressMirror()
+            return nil
         }
     }
 
@@ -5687,7 +5559,12 @@ public final class TracingViewModel {
     /// `sealOutgoingParticipant()` returned true. Shared by "Nächstes Kind"
     /// and "Teilnehmer wiederherstellen" (R-047), which hand the device
     /// from one child to another in the same way.
-    private func wipeLiveParticipantState() {
+    ///
+    /// Returns nil when every live store's empty state is on disk, else
+    /// what did not land (P-03, audit 2026-12-06): the callers then switch
+    /// no identity and report it.
+    @discardableResult
+    private func wipeLiveParticipantState() -> String? {
         participantIdentityChanged = true
         strokeTempo = StrokeTempo()
         phaseDelivery.setTempo(strokeTempo)
@@ -5726,6 +5603,7 @@ public final class TracingViewModel {
         // successful load.
         phaseController.reset()
         phaseTransitions.abandonmentRecordedPhase = nil
+        phaseTransitions.abandonmentRecordedFinishedPhases = []
         progress = 0
         directTappedDots.removeAll()
         // A new child's session begins; the previous one's "finished,
@@ -5745,6 +5623,9 @@ public final class TracingViewModel {
         streakStore.reset()             // streak + stars
         rawTraceStore.reset()           // cold raw freeWrite traces
         clearAllCalibrations()          // on-device stroke overrides (active SchriftArt)
+        let failures = [dashboardStore.wipeFailure, progressStore.wipeFailure,
+                        streakStore.wipeFailure, rawTraceStore.wipeFailure].compactMap { $0 }
+        return failures.isEmpty ? nil : failures.joined(separator: "; ")
     }
 
     /// Seals the outgoing (live) participant if they did anything.
@@ -5942,359 +5823,6 @@ public final class TracingViewModel {
         let size: CGSize
         let schriftArt: SchriftArt
         let showingVariant: Bool
-    }
-
-    // MARK: - Freeform writing mode
-
-    /// Switch the app into freeform writing. Clears any in-progress guided
-    /// state and starts a fresh blank canvas. The reference letter is
-    /// whatever the child last tapped in the letter picker — that name
-    /// travels with us as the comparison target.
-    func enterFreeformMode(subMode: FreeformSubMode = .letter) {
-        freeform.writingMode = .freeform
-        freeform.freeformSubMode = subMode
-        clearFreeformCanvas()
-        freeform.freeformTargetWord = subMode == .word
-            ? FreeformWordList.all.first : nil
-        // Halt any in-progress phase audio/animation so freeform is quiet.
-        stopGuideAnimation()
-        audio.stop()
-        playback.forceIdle()
-        isPlaying = false
-        // Probe the recognizer so the freeform footer can distinguish
-        // "still thinking" from "model not available" on first paint.
-        // Two-flag idempotency: the value flag (`isRecognitionModelAvailable
-        // == nil`) gates *re-probing* once the answer is known, while the
-        // in-flight flag (`isProbingModel`) gates a second dispatch during
-        // the dispatch→result window — without it, rapid freeform-mode
-        // toggles spawn redundant CoreML model loads.
-        if freeform.isRecognitionModelAvailable == nil, !freeform.isProbingModel {
-            freeform.isProbingModel = true
-            Task { [weak self, letterRecognizer] in
-                let available = await letterRecognizer.isModelAvailable()
-                self?.freeform.isRecognitionModelAvailable = available
-                self?.freeform.isProbingModel = false
-            }
-        }
-        toast(subMode == .word ? "Wort schreiben" : "Freies Schreiben")
-    }
-
-    /// Return to guided tracing mode. Re-loads the current letter so
-    /// phase state and strokes are rebuilt fresh.
-    func exitFreeformMode() {
-        freeform.writingMode = .guided
-        freeform.freeformSubMode = .letter
-        freeform.freeformTargetWord = nil
-        clearFreeformCanvas()
-        if letters.indices.contains(letterIndex) {
-            load(letter: letters[letterIndex])
-        }
-    }
-
-    /// Wipe the freeform drawing buffer without leaving freeform mode.
-    /// Used by the "Nochmal" button after a recognition result.
-    func clearFreeformCanvas() {
-        freeform.clearBuffers()
-        lastRecognitionResult = nil
-        recognitionTokens.cancel()
-    }
-
-    /// Pick the next target word for freeform word mode.
-    func selectFreeformWord(_ word: FreeformWord) {
-        freeform.freeformTargetWord = word
-        freeform.freeformSubMode = .word
-        clearFreeformCanvas()
-    }
-
-    /// Begin a freeform stroke. Mirrors `beginTouch` but skips all
-    /// checkpoint / phase / audio side effects. Cancels any pending
-    /// recognition debounce so the recognizer waits for THIS stroke to
-    /// finish — critical for multi-stroke letters like A, E, F.
-    func beginFreeformTouch(at p: CGPoint) {
-        guard writingMode == .freeform else { return }
-        freeform.pendingRecognitionTask?.cancel()
-        freeform.pendingRecognitionTask = nil
-        freeform.isWaitingForRecognition = false
-        freeform.freeformActivePath = [p]
-    }
-
-    func updateFreeformTouch(at p: CGPoint, canvasSize size: CGSize) {
-        guard writingMode == .freeform else { return }
-        // Record the freeform canvas dimensions separately — we don't
-        // touch `canvasSize` because its didSet rebuilds the guided-mode
-        // stroke tracker and fires needless work during a blank-canvas
-        // stroke. Recognition uses the size passed into submit.
-        freeform.freeformCanvasSize = size
-        // Skip microscopic repeats — keeps the buffer from ballooning on
-        // a palm rest or a stationary touch.
-        if let last = freeform.freeformActivePath.last,
-           hypot(p.x - last.x, p.y - last.y) < 1.0 { return }
-        freeform.freeformActivePath.append(p)
-    }
-
-    /// End a freeform stroke. In letter sub-mode this arms a debounced
-    /// recognition call — the child has `freeformRecognitionDelay`
-    /// seconds to start the next stroke before the recognizer runs.
-    /// Multi-stroke letters (A, E, F, H, K, T, X …) need this window so
-    /// they don't get classified after only their first stroke. Word
-    /// sub-mode waits for the explicit "Fertig" button regardless.
-    func endFreeformTouch() {
-        guard writingMode == .freeform else { return }
-        if freeform.freeformActivePath.count >= 2 {
-            freeform.freeformStrokeSizes.append(freeform.freeformActivePath.count)
-            freeform.freeformPoints.append(contentsOf: freeform.freeformActivePath)
-        }
-        freeform.freeformActivePath.removeAll(keepingCapacity: true)
-
-        if freeform.freeformSubMode == .letter, freeform.freeformPoints.count >= 2 {
-            scheduleFreeformLetterRecognition()
-        }
-    }
-
-    /// Arm a debounced recognition call. Cancels any previously-armed
-    /// task first so a rapid stroke sequence only produces ONE
-    /// recognition call, fired `freeformRecognitionDelay` seconds after
-    /// the most recent pen-lift.
-    private func scheduleFreeformLetterRecognition() {
-        freeform.pendingRecognitionTask?.cancel()
-        freeform.isWaitingForRecognition = true
-        let delay = freeform.freeformRecognitionDelay
-        freeform.pendingRecognitionTask = Task { [weak self] in
-            let nanos = UInt64((delay * 1_000_000_000).rounded())
-            try? await Task.sleep(nanoseconds: nanos)
-            guard !Task.isCancelled, let self else { return }
-            self.freeform.isWaitingForRecognition = false
-            self.recognizeFreeformLetter()
-        }
-    }
-
-    private func recognizeFreeformLetter() {
-        let pts = freeform.freeformPoints
-        let size = freeform.freeformCanvasSize.width > 0
-            ? freeform.freeformCanvasSize : canvasSize
-        freeform.isRecognizing = true
-        freeform.hasRecognitionCompleted = false
-        let token = recognitionTokens.issue()
-        Task { [weak self, letterRecognizer] in
-            let result = await letterRecognizer.recognize(
-                points: pts, canvasSize: size, expectedLetter: nil)
-            guard let self else { return }
-            guard self.recognitionTokens.isStillActive(token) else { return }
-            self.freeform.isRecognizing = false
-            self.freeform.hasRecognitionCompleted = true
-            self.lastRecognitionResult = result
-            if let result {
-                self.freeform.lastFreeformFormScore = self.freeformFormAccuracy(
-                    points: pts, canvasSize: size,
-                    predictedLetter: result.predictedLetter)
-                self.recordFreeformCompletion(result: result)
-                // Verbal mirror of the freeform popup's headline so a
-                // child who can't read still hears whether the model
-                // recognised their letter. Empty string returns are
-                // intentional silence (low confidence).
-                // W-30: recognizer was called with expectedLetter: nil,
-                // so result.isCorrect is always false — ChildSpeechLibrary
-                // would never take the positive "Du hast ein X geschrieben!"
-                // branch. In freeform mode the prediction IS the answer
-                // (there is no wrong letter), so synthesise a corrected
-                // result that treats the top prediction as correct.
-                let corrected = RecognitionResult(
-                    predictedLetter: result.predictedLetter,
-                    confidence: result.confidence,
-                    topThree: result.topThree,
-                    isCorrect: true)
-                let line = ChildSpeechLibrary.recognition(
-                    corrected, expected: result.predictedLetter)
-                if !line.isEmpty { self.speech.speak(line) }
-            } else {
-                self.freeform.lastFreeformFormScore = nil
-            }
-        }
-    }
-
-    /// Score how closely the freeform path matches the recognized
-    /// letter's reference strokes — using the **currently selected
-    /// font's** stroke definition, not the Druckschrift default. A
-    /// child practising Schreibschrift draws a curvy A that should be
-    /// scored against the cursive reference, and a child practising
-    /// Druckschrift the angular one. Returns nil when the letter has
-    /// no bundled reference for the active font.
-    ///
-    /// Delegates the maths to `FreeWriteScorer.formAccuracyShape` —
-    /// bounding-box normalisation, per-stroke densification, and
-    /// symmetric Hausdorff happen there.
-    private func freeformFormAccuracy(points: [CGPoint],
-                                      canvasSize: CGSize,
-                                      predictedLetter: String) -> CGFloat? {
-        guard canvasSize.width > 0, canvasSize.height > 0,
-              points.count >= 2,
-              let reference = referenceStrokes(forLetterNamed: predictedLetter,
-                                               schrift: schriftArt)
-        else { return nil }
-        return FreeWriteScorer.formAccuracyShape(
-            tracedPoints: points,
-            reference: reference
-        )
-    }
-
-    /// Resolve a letter name (e.g. "A", "f", "ß") to the stroke
-    /// definition for the given script. Schreibschrift /
-    /// Grundschrift / Vereinfachte Ausgangsschrift /
-    /// Schulausgangsschrift each ship per-letter `strokes_<id>.json`
-    /// in the bundle (loaded via `LetterRepository.loadVariantStrokes`);
-    /// Druckschrift uses the primary `LetterAsset.strokes`. Falls back
-    /// to Druckschrift if a variant isn't bundled for this letter so
-    /// new fonts don't have to ship the full alphabet to be useful.
-    private func referenceStrokes(forLetterNamed name: String,
-                                   schrift: SchriftArt) -> LetterStrokes? {
-        let candidates = [name, name.uppercased(), name.lowercased()]
-        if let variantID = schrift.bundleVariantID {
-            for candidate in candidates {
-                if let variant = repo.loadVariantStrokes(
-                    for: candidate, variantID: variantID) {
-                    return variant
-                }
-            }
-        }
-        // Druckschrift, or variant not bundled for this letter — fall
-        // back to the primary strokes.json. Better to score against the
-        // print form than to drop the metric entirely.
-        for candidate in candidates {
-            if let asset = letters.first(where: { $0.name == candidate }) {
-                return asset.strokes
-            }
-        }
-        return nil
-    }
-
-    /// Submit a finished freeform word. Assigns each completed stroke to
-    /// one of `target.word.count` equal-width columns by its x-centroid,
-    /// then recognises each column independently. Overlapping handwritten
-    /// letter bounding boxes (M bleeds into A) no longer collapse into a
-    /// single cluster — each stroke belongs to exactly one bucket even
-    /// when the child's writing overlaps. `freeformWordResultSlots` holds
-    /// one entry per target letter (nil when the column got no strokes)
-    /// so the UI can draw grey placeholder chips for missing letters.
-    func submitFreeformWord() {
-        guard writingMode == .freeform, freeformSubMode == .word,
-              let target = freeform.freeformTargetWord,
-              !freeform.freeformPoints.isEmpty else { return }
-
-        let segmentationWidth = freeform.freeformCanvasSize.width > 0
-            ? freeform.freeformCanvasSize.width : canvasSize.width
-        let targetLetters = Array(target.word)
-        let buckets = Self.bucketStrokesByTargetLetter(
-            points: freeform.freeformPoints,
-            strokeSizes: freeform.freeformStrokeSizes,
-            canvasWidth: segmentationWidth,
-            letterCount: targetLetters.count
-        )
-        let size = freeform.freeformCanvasSize.width > 0
-            ? freeform.freeformCanvasSize : canvasSize
-
-        freeform.isRecognizing = true
-        freeform.hasRecognitionCompleted = false
-        // Pre-compute per-letter recognition history on the main
-        // actor so the detached Task can look it up without re-
-        // entering the VM's isolation. Activates the calibrator's
-        // practised-letter boost for whichever targets the child has
-        // history on. Words with repeated letters (MAMA, OMMA) map
-        // the same letter twice; both lookups return the same
-        // scores, so collapsing duplicates with `{ first, _ in first }`
-        // is semantically equivalent and sidesteps the
-        // `Dictionary(uniqueKeysWithValues:)` duplicate-key trap.
-        let historyByLetter: [String: [CGFloat]] = Dictionary(
-            targetLetters.map { ch -> (String, [CGFloat]) in
-                let key = String(ch)
-                // formAccuracyHistory, not recognitionAccuracy — see the
-                // 2026-09-04 fix note on runRecognizerForFreeWrite.
-                let scores = (progressStore.progress(for: key).formAccuracyHistory ?? [])
-                              .map { CGFloat($0) }
-                return (key, scores)
-            },
-            uniquingKeysWith: { first, _ in first }
-        )
-        let token = recognitionTokens.issue()
-        Task { [weak self, letterRecognizer] in
-            var slots: [RecognitionResult?] = []
-            for i in 0..<targetLetters.count {
-                let seg = i < buckets.count ? buckets[i] : []
-                guard seg.count >= 2 else { slots.append(nil); continue }
-                let expected = String(targetLetters[i])
-                let r = await letterRecognizer.recognize(
-                    points: seg, canvasSize: size, expectedLetter: expected,
-                    historicalFormScores: historyByLetter[expected] ?? [])
-                slots.append(r)
-            }
-            guard let self else { return }
-            guard self.recognitionTokens.isStillActive(token) else { return }
-            self.freeform.isRecognizing = false
-            self.freeform.hasRecognitionCompleted = true
-            let present = slots.compactMap { $0 }
-            self.freeform.freeformWordResultSlots = slots
-            self.freeform.freeformWordResults = present
-            if let last = present.last {
-                self.lastRecognitionResult = last
-            }
-            self.recordFreeformWordCompletion(
-                target: target, results: present)
-        }
-    }
-
-    private func recordFreeformCompletion(result: RecognitionResult) {
-        // Freeform letter sessions record under the predicted letter so
-        // the dashboard tallies what the child actually wrote (not what
-        // they were trying to write — the latter is nil in freeform).
-        let label = result.predictedLetter.uppercased()
-        progressStore.recordFreeformCompletion(letter: label, result: result)
-        refreshProgressMirror()
-    }
-
-    private func recordFreeformWordCompletion(target: FreeformWord,
-                                              results: [RecognitionResult]) {
-        for r in results {
-            let label = r.predictedLetter.uppercased()
-            progressStore.recordFreeformCompletion(letter: label, result: r)
-        }
-        refreshProgressMirror()
-    }
-
-    // MARK: - Segmentation
-
-    /// Assign every stroke to one of `letterCount` equal-width columns
-    /// by the x-coordinate of its centroid. Works even when the child's
-    /// handwriting overlaps horizontally — each stroke is a unit and
-    /// ends up in exactly one bucket regardless of what the other
-    /// strokes do. Returns an array of length `letterCount`; empty
-    /// buckets stay empty (caller pads those as missing letters in the
-    /// UI). Strokes whose centroid falls outside the canvas clamp to
-    /// the nearest bucket rather than being dropped, so a child who
-    /// started writing a bit to the right of the visual guides still
-    /// gets their strokes accounted for.
-    static func bucketStrokesByTargetLetter(
-        points: [CGPoint],
-        strokeSizes: [Int],
-        canvasWidth: CGFloat,
-        letterCount: Int
-    ) -> [[CGPoint]] {
-        guard letterCount > 0, canvasWidth > 0, !strokeSizes.isEmpty else {
-            return Array(repeating: [], count: max(letterCount, 0))
-        }
-        let bucketWidth = canvasWidth / CGFloat(letterCount)
-        var buckets: [[CGPoint]] = Array(repeating: [], count: letterCount)
-        var cursor = 0
-        for strokeLen in strokeSizes {
-            let endIdx = min(cursor + strokeLen, points.count)
-            guard endIdx > cursor else { cursor = endIdx; continue }
-            let strokePoints = Array(points[cursor..<endIdx])
-            cursor = endIdx
-            let sumX = strokePoints.reduce(0.0) { $0 + $1.x }
-            let centroidX = sumX / CGFloat(strokePoints.count)
-            let raw = Int((centroidX / bucketWidth).rounded(.down))
-            let idx = min(letterCount - 1, max(0, raw))
-            buckets[idx].append(contentsOf: strokePoints)
-        }
-        return buckets
     }
 }
 

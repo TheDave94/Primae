@@ -83,7 +83,7 @@ private func unplug(_ vm: TracingViewModel) {
 // MARK: - STATE-1 / STATE-2
 
 @MainActor
-@Suite struct BackgroundBounceTests {
+@Suite(.isolatedDefaults) struct BackgroundBounceTests {
 
     @Test("STATE-1: a return during the background flush leaves the sentinel saying running")
     func sentinelSaysRunningAfterReturnDuringFlush() async {
@@ -139,7 +139,7 @@ private func unplug(_ vm: TracingViewModel) {
 // MARK: - VERIFY-7
 
 @MainActor
-@Suite struct BlockedBackgroundInFlightRowTests {
+@Suite(.isolatedDefaults) struct BlockedBackgroundInFlightRowTests {
 
     private func partialGuidedTrace(_ rig: LifecycleRig) {
         rig.vm.loadLetter(name: "A")
@@ -177,7 +177,7 @@ private func unplug(_ vm: TracingViewModel) {
 // MARK: - STATE-7
 
 @MainActor
-@Suite struct TouchWhileInterruptedTests {
+@Suite(.isolatedDefaults) struct TouchWhileInterruptedTests {
 
     private enum Cover: String, CaseIterable { case inactiveScene, parentArea }
 
@@ -221,7 +221,7 @@ private func unplug(_ vm: TracingViewModel) {
 // MARK: - AUDIO-5 / C-1 / C-2, sound half
 
 @MainActor
-@Suite struct BlockedSessionSilenceTests {
+@Suite(.isolatedDefaults) struct BlockedSessionSilenceTests {
 
     @Test("C-1: headphones pulled during the observe cue start no arm sound behind the stop",
           arguments: [PilotAudioCondition.phoneme, .spatial])
@@ -305,7 +305,7 @@ private func replug(_ vm: TracingViewModel) {
 }
 
 @MainActor
-@Suite struct HeadphoneInterruptionTests {
+@Suite(.isolatedDefaults) struct HeadphoneInterruptionTests {
 
     @Test("B1: an unplug mid-observe freezes the letter; the re-plug restarts observe from its cue",
           arguments: [PilotAudioCondition.phoneme, .spatial, .silent])
@@ -368,7 +368,7 @@ private func replug(_ vm: TracingViewModel) {
 // MARK: - B17: the lift's tail runs at the pre-flick rate
 
 @MainActor
-@Suite struct LiftTailRateTests {
+@Suite(.isolatedDefaults) struct LiftTailRateTests {
 
     @Test("B17: a flick before the lift does not set the held tail's rate",
           arguments: [PilotAudioCondition.phoneme, .spatial])
@@ -395,7 +395,7 @@ private func replug(_ vm: TracingViewModel) {
 // MARK: - B18: spatial pitch at most once per display frame
 
 @MainActor
-@Suite struct SpatialPitchPerFrameTests {
+@Suite(.isolatedDefaults) struct SpatialPitchPerFrameTests {
 
     private func spatialFreeWrite() -> LifecycleRig {
         let rig = LifecycleRig(arm: .spatial)
@@ -448,7 +448,7 @@ private func replug(_ vm: TracingViewModel) {
 /// guards hold. A failed disk write blocks the session WITHOUT an
 /// interruption (`handlePersistenceFailure`); these pin A13 alone.
 @MainActor
-@Suite struct PersistenceBlockSilenceTests {
+@Suite(.isolatedDefaults) struct PersistenceBlockSilenceTests {
 
     @Test("A13: a session blocked during the observe cue starts no arm sound",
           arguments: [PilotAudioCondition.phoneme, .spatial])

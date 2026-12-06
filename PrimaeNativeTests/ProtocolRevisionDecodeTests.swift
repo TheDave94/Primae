@@ -33,7 +33,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite @MainActor struct ProtocolRevisionDecodeTests {
+@Suite(.isolatedDefaults) @MainActor struct ProtocolRevisionDecodeTests {
 
     /// The five required keys of a phase row.
     private static let base = #""letter":"A","phase":"freeWrite","completed":true,"score":0.5,"schedulerPriority":0"#

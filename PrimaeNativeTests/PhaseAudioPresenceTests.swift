@@ -63,7 +63,7 @@ fileprivate final class RecordingAudio: AudioControlling {
 }
 
 @MainActor
-@Suite struct PhaseAudioPresenceTests {
+@Suite(.isolatedDefaults) struct PhaseAudioPresenceTests {
 
     /// A study VM in the arm under test, wired to the recording engine.
     /// The fixture letter A ships `A_phoneme1.mp3`, so a phoneme-arm VM

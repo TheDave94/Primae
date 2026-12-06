@@ -23,7 +23,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("C1 TDPSOLA2: pitch gates on the voiced phonemes")
+@Suite("C1 TDPSOLA2: pitch gates on the voiced phonemes", .isolatedDefaults)
 nonisolated struct TDPSOLA2PitchGateTests {
 
     static let sr = LiveSonificationKernel.referenceSampleRate

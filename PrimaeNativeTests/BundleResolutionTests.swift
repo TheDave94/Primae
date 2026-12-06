@@ -16,7 +16,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite struct BundleResolutionTests {
+@Suite(.isolatedDefaults) struct BundleResolutionTests {
 
     @Test("the module's resource bundle resolves to something other than .main")
     func resourceBundleResolves() {

@@ -29,7 +29,7 @@ private func completeAll(_ tracker: StrokeTracker, _ def: LetterStrokes) {
     }
 }
 
-@Suite @MainActor struct StrokeTrackerTests {
+@Suite(.isolatedDefaults) @MainActor struct StrokeTrackerTests {
 
     @Test func preLoad_allComputedProperties_safeDefaults() {
         let t = StrokeTracker()

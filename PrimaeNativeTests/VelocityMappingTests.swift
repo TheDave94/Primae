@@ -4,6 +4,7 @@ import CoreGraphics
 
 // Mapping M3 (R17D, RULINGS 2026-11-06; RATE.md section 3a): 50 pt/s and
 // below -> 0.8, 150 -> 1.0, 400 and above -> 1.25, piecewise linear.
+@Suite(.isolatedDefaults)
 struct VelocityMappingTests {
 
     @Test func zeroVelocity_returnsMinRate() {

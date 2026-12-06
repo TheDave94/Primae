@@ -13,7 +13,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite @MainActor struct PhaseDeliveryExportTests {
+@Suite(.isolatedDefaults) @MainActor struct PhaseDeliveryExportTests {
 
     static let environment = EnvironmentStamp(
         outputRoute: "Headphones", outputVolume: 0.5, outputLatency: 0.005,

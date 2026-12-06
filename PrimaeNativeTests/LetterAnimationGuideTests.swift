@@ -14,14 +14,14 @@ private func makeGuide(stepCount: Int = 4, duration: TimeInterval = 0.3) -> Lett
     LetterAnimationGuide(steps: makeSteps(count: stepCount, duration: duration))
 }
 
-@Suite @MainActor struct AnimationSpeedTests {
+@Suite(.isolatedDefaults) @MainActor struct AnimationSpeedTests {
     @Test func normalMultiplier_isOne() { #expect(abs(AnimationSpeed.normal.multiplier - 1.0) < 1e-9) }
     @Test func slowMultiplier_lessThanOne() { #expect(AnimationSpeed.slow.multiplier < 1.0) }
     @Test func fastMultiplier_greaterThanOne() { #expect(AnimationSpeed.fast.multiplier > 1.0) }
     @Test func allCases_count() { #expect(AnimationSpeed.allCases.count == 3) }
 }
 
-@Suite struct LetterAnimationGuideTests {
+@Suite(.isolatedDefaults) struct LetterAnimationGuideTests {
     @Test func initialState_idle() { #expect(makeGuide().playbackState == .idle) }
     @Test func initialStepIndex_zero() { #expect(makeGuide().currentStepIndex == 0) }
     @Test func start_setsPlaying() {

@@ -31,7 +31,7 @@ import Testing
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite(.serialized) @MainActor struct ProgressStateTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct ProgressStateTests {
 
     fileprivate let audio: StubAudio
     fileprivate let vm: TracingViewModel

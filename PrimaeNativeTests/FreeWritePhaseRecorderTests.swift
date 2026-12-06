@@ -9,7 +9,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite @MainActor struct FreeWritePhaseRecorderTests {
+@Suite(.isolatedDefaults) @MainActor struct FreeWritePhaseRecorderTests {
 
     @Test func initialState_allBuffersEmpty() {
         let r = FreeWritePhaseRecorder()

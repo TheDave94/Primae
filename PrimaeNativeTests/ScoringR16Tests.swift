@@ -130,6 +130,7 @@ enum R16Geo {
 
 // MARK: - B8 (audit B-3): one point of error weighs the same on both axes
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct IsotropicScoringTests {
     @Test("B8: the same 25 pt error scores the same horizontally and vertically")
@@ -162,6 +163,7 @@ struct IsotropicScoringTests {
 
 // MARK: - B11 (audit B-5): a stray contact no longer moves the fit
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct MatchedStrokeFitTests {
     @Test("B11: one stray 3 pt contact leaves the primary outcome where it was")
@@ -198,6 +200,7 @@ struct MatchedStrokeFitTests {
 
 // MARK: - B13 (audit B-8 / B-9): tempo
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct WindowedTempoTests {
     @Test("B13: the length of a pen lift does not change tempo")
@@ -251,6 +254,7 @@ struct WindowedTempoTests {
 
 // MARK: - B15 (audit B-11): sample rate
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct SampleRateInvarianceTests {
     @Test("B15: the same noisy path sampled at 60, 120 and 240 Hz scores alike")
@@ -287,6 +291,7 @@ struct SampleRateInvarianceTests {
 
 // MARK: - Jitter per letter (report table; B8 + L8 radius)
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct JitterPerLetterTests {
     @Test("Form falls monotonically with jitter for every study letter")
@@ -313,6 +318,7 @@ struct JitterPerLetterTests {
 
 // MARK: - B16 (DEV-2): calibrated confidence is a probability
 
+@Suite(.isolatedDefaults)
 struct RecogniserSoftmaxTests {
     @Test("B16: raw model scores are softmaxed before calibration; the raw column stays raw")
     func calibratedConfidenceIsAProbability() throws {

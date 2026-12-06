@@ -36,7 +36,7 @@ fileprivate final class RecordingAudio: AudioControlling {
     func setSpatialPitch(cents: Float) { spatialPitches.append(cents) }
 }
 
-@Suite(.serialized) @MainActor struct AudioArmRoutingTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct AudioArmRoutingTests {
 
     private let canvas = CGSize(width: 400, height: 400)
 
@@ -423,14 +423,15 @@ fileprivate final class RecordingAudio: AudioControlling {
                 "the two sound arms must be driven identically: \(counts)")
     }
 
-    // The three non-touch entries that reach `loadAudioFile(autoplay:
-    // true)` — Pencil squeeze / VoiceOver action (`replayAudio`) and the
-    // two-finger canvas swipe (`next`/`previousAudioVariant`) — bypass
+    // The non-touch entry that reaches `loadAudioFile(autoplay: true)` —
+    // Pencil squeeze / VoiceOver action (`replayAudio`; the two-finger
+    // take-cycling swipe and its `next`/`previousAudioVariant` were
+    // deleted as dead code, audit P-14, 2026-12-06) — bypasses
     // the coupling gate entirely and would loop the arm's sound in any
-    // phase, freeWrite and post-test included. Under studyMode they must
+    // phase, freeWrite and post-test included. Under studyMode it must
     // be inert in every phase; the arm's sound reaches the child only via
     // the coupling and the D9 demonstration.
-    @Test("study mode: replay and take-cycling are inert in every phase",
+    @Test("study mode: replay is inert in every phase",
           arguments: [LearningPhase.observe, .guided, .freeWrite])
     func study_replayAndVariantCycling_areInert(phase: LearningPhase) {
         let audio = RecordingAudio()
@@ -439,8 +440,6 @@ fileprivate final class RecordingAudio: AudioControlling {
         let loadsBefore = audio.loadedFiles.count
         let indexBefore = vm.audioIndex
         vm.replayAudio()
-        vm.nextAudioVariant()
-        vm.previousAudioVariant()
         #expect(audio.loadedFiles.count == loadsBefore,
                 "study sessions must add no sound exposure outside the trace coupling and the D9 demo (phase \(phase))")
         #expect(vm.audioIndex == indexBefore, "the take that plays must stay deterministic in a study session")

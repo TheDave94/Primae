@@ -21,6 +21,7 @@ private func csv(_ sources: [ParticipantExportSource], enrolments: [EnrolmentRec
            as: UTF8.self)
 }
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct ExportHygieneTests {
 
@@ -127,6 +128,7 @@ struct ExportHygieneTests {
 
 // MARK: - A17
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct TopThreeOrderTests {
     @Test("A17: topThree is descending by calibrated confidence; predictedLetter stays the raw top-1")
@@ -158,6 +160,7 @@ struct TopThreeOrderTests {
 
 // MARK: - A18 / A19
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct StrokeAnalysisTests {
 

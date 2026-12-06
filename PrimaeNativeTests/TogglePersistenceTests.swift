@@ -38,7 +38,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite(.serialized) @MainActor struct TogglePersistenceTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct TogglePersistenceTests {
 
     // MARK: - Isolation
 
@@ -103,18 +103,6 @@ import Foundation
             set: { $0.enablePaperTransfer = $1 },
             readFromDeps: \.enablePaperTransfer,
             readFromVM: \.enablePaperTransfer)
-    }
-
-    /// The only default-ON toggle, so this one is written to `false`.
-    @Test("enableFreeformMode survives a rebuild (default-on, written off)")
-    func freeformModeRoundTrips() {
-        assertRoundTrip(
-            name: "enableFreeformMode",
-            key: "de.flamingistan.primae.enableFreeformMode",
-            unsetDefault: true,
-            set: { $0.enableFreeformMode = $1 },
-            readFromDeps: \.enableFreeformMode,
-            readFromVM: \.enableFreeformMode)
     }
 
     @Test("enablePhonemeMode survives a rebuild")

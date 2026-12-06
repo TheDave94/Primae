@@ -9,7 +9,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite struct CoreMLLetterRecognizerImageTests {
+@Suite(.isolatedDefaults) struct CoreMLLetterRecognizerImageTests {
 
     @Test("renderToImage returns nil for empty input")
     func emptyInputReturnsNil() {
@@ -73,7 +73,7 @@ import CoreGraphics
     }
 }
 
-@Suite struct CoreMLLetterRecognizerPipelineTests {
+@Suite(.isolatedDefaults) struct CoreMLLetterRecognizerPipelineTests {
 
     /// Deterministic stub classifier — returns canned classifications
     /// regardless of input. Lets the rest of the pipeline (calibrator,

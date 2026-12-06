@@ -13,7 +13,7 @@ import SwiftUI
 import Foundation
 @testable import PrimaeNative
 
-@Suite struct TracingCanvasStyleTests {
+@Suite(.isolatedDefaults) struct TracingCanvasStyleTests {
 
     /// Reference glyph and paper as measured on the study iPad.
     static let glyph: UInt32 = 0x424958
@@ -94,7 +94,7 @@ import Foundation
 // hard-coded ghost opacity, a dropped casing) is no longer green.
 
 @MainActor
-@Suite struct CanvasDrawnStyleTests {
+@Suite(.isolatedDefaults) struct CanvasDrawnStyleTests {
 
     private func studyVM() -> TracingViewModel {
         var deps = TracingDependencies.stub
@@ -138,7 +138,7 @@ import Foundation
 
 // MARK: - The phase dot's pulse (T1.2, audit F3)
 
-@Suite struct PhaseDotPulseTests {
+@Suite(.isolatedDefaults) struct PhaseDotPulseTests {
 
     @Test("on appear: the pulse starts animated unless Reduce Motion is on, then the dot settles enlarged")
     func appearing() {

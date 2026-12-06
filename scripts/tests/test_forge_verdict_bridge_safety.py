@@ -42,6 +42,13 @@ POLLER = SRC_DIR / "forge_ci_verdict_bridge.sh"
 INSTALLER = SRC_DIR / "install-forge-verdict-bridge.sh"
 PLIST = SRC_DIR.parent / "deploy" / "launchd" / "com.flamingistan.forge-verdict-bridge.plist"
 
+
+def _default_signals():
+	"""preexec_fn: reset the signals the SignalTests send to SIG_DFL."""
+	for _sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
+		signal.signal(_sig, signal.SIG_DFL)
+
+
 FORGE_TOKEN = "POLLERTOKEN-nonadmin"
 ADMIN_CANARY = "ADMINCANARY-must-not-be-read"
 GH_TOKEN = "GHTOKEN-stub"
@@ -215,8 +222,16 @@ class StubHome:
 		mark = self.root / "hold.mark"
 		out_path, err_path = self.root / "sig.out", self.root / "sig.err"
 		with open(out_path, "wb") as fo, open(err_path, "wb") as fe:
+			# Start the script with DEFAULT dispositions for the signals under
+			# test. POSIX: a signal ignored on entry to a non-interactive shell
+			# cannot be trapped, and a child inherits "ignored". A runner that
+			# launches pytest in the background (`cmd &` ignores SIGINT) made
+			# the script's `trap 'exit 130' INT` a no-op, so the poller ran on
+			# to completion (rc 0) or a later FATAL (rc 70): what this test saw
+			# as flaky (2026-12-06). launchd, which runs the real poller, starts
+			# it with default dispositions; this reproduces that.
 			p = subprocess.Popen(argv, cwd=str(self.root), env=self.env(**extra_env),
-			                     stdout=fo, stderr=fe)
+			                     stdout=fo, stderr=fe, preexec_fn=_default_signals)
 			deadline = time.monotonic() + 15
 			while not mark.exists() and time.monotonic() < deadline and p.poll() is None:
 				time.sleep(0.05)

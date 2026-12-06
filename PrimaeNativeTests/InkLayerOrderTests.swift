@@ -15,7 +15,7 @@ import UIKit
 /// what kept `ImageRenderer` from drawing the whole canvas) and samples
 /// pixels, with two controls so a blank or an all-dark raster cannot pass.
 @MainActor
-@Suite("ink layers: a casing never covers ink")
+@Suite("ink layers: a casing never covers ink", .isolatedDefaults)
 struct InkLayerOrderTests {
 
     private static let size = CGSize(width: 200, height: 200)

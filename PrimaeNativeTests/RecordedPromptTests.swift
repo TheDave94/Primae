@@ -48,7 +48,7 @@ private final class Sounds {
     func make(_ url: URL) throws -> any RecordedSounding { let s = FakeSound(); made.append(s); return s }
 }
 
-@Suite @MainActor struct RecordedPromptPlayerTests {
+@Suite(.isolatedDefaults) @MainActor struct RecordedPromptPlayerTests {
 
     private let cue = ChildSpeechLibrary.phaseEntry(.observe)
     private let anyURL = URL(fileURLWithPath: "/dev/null")
@@ -209,7 +209,7 @@ struct CueReport: Equatable { let text: String; let cancelled: Bool }
 
 // MARK: - The view model hears a recorded cue end
 
-@Suite @MainActor struct RecordedObserveCueTests {
+@Suite(.isolatedDefaults) @MainActor struct RecordedObserveCueTests {
 
     private var cue: String { ChildSpeechLibrary.phaseEntry(.observe) }
 
@@ -267,7 +267,7 @@ struct CueReport: Equatable { let text: String; let cancelled: Bool }
 
 // MARK: - The set
 
-@Suite @MainActor struct RecordedPromptSetTests {
+@Suite(.isolatedDefaults) @MainActor struct RecordedPromptSetTests {
 
     @Test("the seven required keys (r27: five + the two final-test phrases) are exactly the study's spoken phrases, in manifest order")
     func requiredKeys() {
@@ -371,7 +371,7 @@ struct CueReport: Equatable { let text: String; let cancelled: Bool }
 
 // MARK: - The second retry-cue call site
 
-@Suite @MainActor struct RetryCueFreeWriteSiteTests {
+@Suite(.isolatedDefaults) @MainActor struct RetryCueFreeWriteSiteTests {
     @Test("a confident-wrong free-writing result plays the recorded retry cue through the prompt player, not the live voice")
     func freeWriteRetryUsesTheRecording() {
         let speech = CueSpeechSpy()

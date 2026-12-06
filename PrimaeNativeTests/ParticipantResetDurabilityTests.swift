@@ -44,7 +44,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite @MainActor struct StoreResetDurabilityTests {
+@Suite(.isolatedDefaults) @MainActor struct StoreResetDurabilityTests {
 
     private func tempDirectory() throws -> URL {
         let dir = FileManager.default.temporaryDirectory
@@ -199,7 +199,7 @@ import CoreGraphics
 
 // MARK: - Through the view model
 
-@Suite(.serialized) @MainActor struct ParticipantResetDurabilityTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct ParticipantResetDurabilityTests {
 
     /// Restores the participant keys `startNewParticipant` writes, as the
     /// other `resetForNewParticipant` suites do (it has no defaults seam).

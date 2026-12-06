@@ -21,7 +21,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite("R18DIM integration wiring", .serialized)
+@Suite("R18DIM integration wiring", .serialized, .isolatedDefaults)
 @MainActor struct R18IntegrationWiringTests {
 
     // MARK: - s1: touch-level lift tail

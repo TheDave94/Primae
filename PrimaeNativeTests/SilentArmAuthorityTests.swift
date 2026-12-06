@@ -76,7 +76,7 @@ fileprivate final class CapturingStore: ParentDashboardStoring {
     func reset() {}
 }
 
-@Suite(.serialized) @MainActor struct SilentArmAuthorityTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct SilentArmAuthorityTests {
 
     private let canvas = CGSize(width: 400, height: 400)
 
@@ -127,8 +127,6 @@ fileprivate final class CapturingStore: ParentDashboardStoring {
         for _ in 0..<10 { t += 0.01; p.x += 10; vm.updateTouch(at: p, t: t, canvasSize: canvas) }
         vm.endTouch()
         vm.replayAudio()
-        vm.nextAudioVariant()
-        vm.previousAudioVariant()
         await vm.awaitPlaybackDebounce()
         // Let any armed demonstration task run its first turn.
         try? await Task.sleep(for: .milliseconds(30))

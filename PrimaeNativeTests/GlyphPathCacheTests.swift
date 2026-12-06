@@ -16,7 +16,7 @@ import SwiftUI
 // Serialized: the renderer's caches and its counters are static. Every
 // test body is synchronous on the main actor, so no other suite's
 // `clearCache()` (a script change) can run between two calls in one test.
-@Suite(.serialized) @MainActor struct GlyphPathCacheTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct GlyphPathCacheTests {
 
     private let size = CGSize(width: 300, height: 400)
 

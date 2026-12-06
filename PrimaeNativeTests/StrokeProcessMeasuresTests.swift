@@ -2,6 +2,7 @@ import Testing
 import CoreGraphics
 @testable import PrimaeNative
 
+@Suite(.isolatedDefaults)
 struct StrokeProcessMeasuresTests {
 
     // MARK: - Fixtures

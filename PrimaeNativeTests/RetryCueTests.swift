@@ -17,7 +17,7 @@ import AVFoundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite @MainActor struct RetryCueTests {
+@Suite(.isolatedDefaults) @MainActor struct RetryCueTests {
 
     /// Guided on A, pen down, then `edges` excursions out of the canvas
     /// and back, the k-th leaving at touch time `t0 + k * spacing`.

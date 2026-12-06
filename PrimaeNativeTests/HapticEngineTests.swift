@@ -5,7 +5,7 @@ import QuartzCore
 
 // MARK: - NullHapticEngine tests
 
-@Suite @MainActor struct NullHapticEngineTests {
+@Suite(.isolatedDefaults) @MainActor struct NullHapticEngineTests {
 
     @Test func prepare_incrementsCallCount() {
         let engine = NullHapticEngine()
@@ -48,7 +48,7 @@ import QuartzCore
 
 // MARK: - HapticEvent equatability
 
-@Suite struct HapticEventEquatabilityTests {
+@Suite(.isolatedDefaults) struct HapticEventEquatabilityTests {
 
     // DELETED 2026-09-20 (audit): `allCases_pairwiseDistinct` hand-listed
     // the five events and asserted they were pairwise unequal. `HapticEvent`
@@ -73,7 +73,7 @@ import QuartzCore
 
 // MARK: - TracingViewModel haptic integration tests
 
-@Suite @MainActor struct TracingViewModelHapticTests {
+@Suite(.isolatedDefaults) @MainActor struct TracingViewModelHapticTests {
 
     /// Every VM in this suite names its `studyMode` rather than inheriting
     /// the fixture's. These tests come in a matched pair — three asserting

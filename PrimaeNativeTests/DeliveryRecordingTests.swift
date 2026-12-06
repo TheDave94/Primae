@@ -26,7 +26,7 @@ final class SentinelSpy: LaunchSentinelRecording {
     func markActive() { calls.append("active") }
 }
 
-@Suite @MainActor struct DeliveryRecordingTests {
+@Suite(.isolatedDefaults) @MainActor struct DeliveryRecordingTests {
 
     private typealias Reason = AVAudioSession.RouteChangeReason
 

@@ -691,9 +691,15 @@ struct DashboardSnapshot: nonisolated Encodable, Decodable, Equatable {
                 "DashboardSnapshot: dropped \(durations.droppedCount) undecodable sessionDurations row(s); \(durations.elements.count) kept.")
         }
         // phaseSessionRecords was added after initial release; absent
-        // key → empty (legacy file). Present key → element-wise.
-        if c.contains(.phaseSessionRecords),
-           let records = try? c.decode(LossyArray<PhaseSessionRecord>.self, forKey: .phaseSessionRecords) {
+        // key → empty (legacy file). Present key → element-wise, and a
+        // present value that is not an array at all (`null`, an object,
+        // a truncated block) THROWS, exactly like `sessionDurations` above:
+        // `StoreFileQuarantine.load` then moves the file aside and reports
+        // it. P-02 (audit 2026-12-06): this used to be `try?`, so such a
+        // value read as "no study rows" with no copy and no notice, and the
+        // next save overwrote the original rows for good.
+        if c.contains(.phaseSessionRecords) {
+            let records = try c.decode(LossyArray<PhaseSessionRecord>.self, forKey: .phaseSessionRecords)
             phaseSessionRecords = records.elements
             decoder.storeDecodeTally?.record(records.droppedCount, of: "phaseSessionRecords")
             if records.droppedCount > 0 {
@@ -919,10 +925,18 @@ protocol ParentDashboardStoring {
     /// the outgoing child's rows under the new id.
     func reset()
     /// Await any pending background write. See ProgressStoring.flush().
+    /// Why the last wipe (`reset()`) did NOT put the empty state on disk —
+    /// a write refusal, an encode failure or an I/O error — or nil when it
+    /// did (P-03, audit 2026-12-06). The hand-over and the withdrawal read
+    /// it: a wipe that did not land must not be reported as done. Default
+    /// nil for in-memory doubles.
+    var wipeFailure: String? { get }
     func flush() async
 }
 
 extension ParentDashboardStoring {
+    /// In-memory doubles have nothing on disk to fail (P-03).
+    var wipeFailure: String? { nil }
     /// Forwarding default for the r6 variant — see the requirement. Drops
     /// `spatialDeviationRaw`; the JSON store overrides this.
     func recordPhaseSession(letter: String, phase: String, completed: Bool, score: Double, schedulerPriority: Double, condition: ThesisCondition, audioCondition: PilotAudioCondition, assessment: WritingAssessment?, recognition: RecognitionSample?, inputDevice: String?, rawTraceID: UUID?, trainedSubset: String?, phaseDurationSeconds: Double?, frechetDistance: Double?, checkpointCoverage: Double?, spatialDeviation: Double?, strokeCount: Int?, strokeOrder: String?, reversedStrokeCount: Int?, studyMode: Bool?, probe: String?, comparisonConfiguration: String?, spatialDeviationRaw: Double?) {
@@ -1047,6 +1061,8 @@ final class JSONParentDashboardStore: ParentDashboardStoring {
     /// See `JSONProgressStore.failureCenter` / `.writeRefusal`.
     private let failureCenter: PersistenceFailureCenter
     private(set) var writeRefusal: String?
+    /// See `ParentDashboardStoring.wipeFailure` (P-03).
+    private(set) var wipeFailure: String?
 
     /// The enrolment every new row is stamped with (B3, protocol r16):
     /// read when the row is written, nil while no child is enrolled. The
@@ -1277,13 +1293,19 @@ final class JSONParentDashboardStore: ParentDashboardStoring {
     private func persistNow() {
         guard writeRefusal == nil else {
             storePersistenceLogger.error("ParentDashboardStore write refused — the file on disk is kept: \(self.writeRefusal ?? "", privacy: .public)")
+            wipeFailure = "ParentDashboardStore: write refused (\(writeRefusal ?? ""))"
             return
         }
-        guard let data = StoreCoding.encode(snapshot, store: "ParentDashboardStore", center: failureCenter) else { return }
+        guard let data = StoreCoding.encode(snapshot, store: "ParentDashboardStore", center: failureCenter) else {
+            wipeFailure = "ParentDashboardStore: the empty state could not be encoded"
+            return
+        }
         pendingSave?.cancel()
         do {
             try writeGate.writeNow(data, to: fileURL)
+            wipeFailure = nil
         } catch {
+            wipeFailure = "ParentDashboardStore: \(error.localizedDescription)"
             storePersistenceLogger.warning(
                 "ParentDashboardStore wipe write failed at \(self.fileURL.path, privacy: .private): \((error as NSError).domain, privacy: .public) \((error as NSError).code, privacy: .public) \(error.localizedDescription, privacy: .private)")
             failureCenter.reportFailure(store: "ParentDashboardStore", error: error)

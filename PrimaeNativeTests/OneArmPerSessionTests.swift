@@ -59,7 +59,7 @@ fileprivate final class SpyPromptPlayer: PromptPlaying {
     func playStrokeTick()    { plays += 1 }
 }
 
-@Suite(.serialized) @MainActor struct OneArmPerSessionTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct OneArmPerSessionTests {
 
     private let canvas = CGSize(width: 400, height: 400)
 

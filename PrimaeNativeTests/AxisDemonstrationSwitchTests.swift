@@ -53,7 +53,7 @@ import CoreGraphics
 /// run — the class CONVENTIONS 140 names. `.serialized` is kept for the storage
 /// tests, which would need it even if this file were the only one touching the
 /// key.
-@Suite(.serialized) @MainActor
+@Suite(.serialized, .isolatedDefaults) @MainActor
 struct AxisDemonstrationSwitchTests {
 
     /// Every comparison key, so the restore below is complete. Spelled from

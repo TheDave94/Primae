@@ -37,21 +37,6 @@ struct ResearchDashboardView: View {
     @State private var withdrawalSelection: UUID?
     @State private var pendingWithdrawal: TracingViewModel.WithdrawalCandidate?
     @State private var withdrawalMessage: String?
-    /// Proctor-facing refusal reason from a cold-probe button
-    /// (`startColdProbe`/`startPostTest` return non-nil on refusal).
-    /// Surfaced via `.alert` so a silent VM refusal is never
-    /// indistinguishable from the dismissal itself doing nothing
-    /// (2026-09-15).
-    @State private var probeError: String?
-    /// A probe the proctor must confirm first (R-032): a repeat, or a
-    /// post-test before training is complete. Warned, never blocked.
-    @State private var pendingProbe: PendingProbe?
-    struct PendingProbe: Identifiable {
-        let letter: String
-        let kind: StudyProbe
-        let warning: String
-        var id: String { "\(kind.rawValue)-\(letter)" }
-    }
     /// Closes the WHOLE parent area (its own root `NavigationSplitView`
     /// dismiss), not just this detail column. Defaults to a no-op so any
     /// other construction site keeps compiling. `dismiss()` from a
@@ -482,25 +467,6 @@ struct ResearchDashboardView: View {
             // caller; it still said "Neuer Teilnehmer angelegt".
             Text("Teilnehmer wiederhergestellt. Bitte die App jetzt vollständig schließen und neu starten, damit die wiederhergestellte Studienarm-Zuordnung aktiv wird.")
         }
-        .alert("Test kann nicht starten", isPresented: Binding(
-            get: { probeError != nil },
-            set: { if !$0 { probeError = nil } }
-        ), presenting: probeError) { _ in
-            Button("OK", role: .cancel) {}
-        } message: { reason in
-            Text(reason)
-        }
-        .alert("Test trotzdem starten?", isPresented: Binding(
-            get: { pendingProbe != nil },
-            set: { if !$0 { pendingProbe = nil } }
-        ), presenting: pendingProbe) { probe in
-            Button("Trotzdem starten", role: .destructive) {
-                startProbe(letter: probe.letter, kind: probe.kind)
-            }
-            Button("Abbrechen", role: .cancel) {}
-        } message: { probe in
-            Text(probe.warning)
-        }
     }
 
     // MARK: - Withdrawal (R-060)
@@ -792,31 +758,6 @@ struct ResearchDashboardView: View {
                  + " (in dieser Sitzung; Einstellungen → Abschlusstest)")
                 .font(.system(.caption, design: .monospaced))
                 .textSelection(.enabled)
-        }
-    }
-
-    // MARK: - Post-test (H6)
-
-    /// Reachability for the post-test on all five study letters (protocol
-    /// r12, David 2026-10-21, "Cold probe for all"; H6 built it for the
-    /// two UNTRAINED letters only, which have no other entry point —
-    /// `visibleLetterNames` filters them out of the practice pool).
-    /// Tapping one starts a single COLD, sound-off `freeWrite` pass (see
-    /// `startPostTest(letter:)`) and leaves the parent area so the child
-    /// sees the tracing canvas directly.
-    /// The study letters this SESSION did not train. Empty when the
-    /// session trained all five (the `allFiveLetters` comparison switch),
-    /// which the section below states instead of claiming a
-    /// trained/untrained contrast.
-
-    private func startProbe(letter: String, kind: StudyProbe) {
-        if let reason = vm.startColdProbe(letter: letter, kind: kind) {
-            probeError = reason
-        } else {
-            onLeaveParentArea()
-            // Belt-and-braces: dismisses this detail column if
-            // that alone is ever sufficient. A no-op otherwise.
-            dismiss()
         }
     }
 

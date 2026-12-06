@@ -18,7 +18,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite(.serialized) @MainActor struct VisibleLetterNamesCacheTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct VisibleLetterNamesCacheTests {
 
     private func makeAsset(_ name: String,
                            base: String,

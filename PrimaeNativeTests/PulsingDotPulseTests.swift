@@ -45,7 +45,7 @@ private func animationScale(at t: Double, emphasis: Bool) -> Double {
     return rest + (peak - rest) * bezierY(controlX: PulsingDotPulse.sineControlX, at: progress)
 }
 
-@Suite struct PulsingDotPulseTests {
+@Suite(.isolatedDefaults) struct PulsingDotPulseTests {
 
     @Test("the pulse cycle is 1.2 s, as the timer's sin(πt/0.6)")
     func periodMatchesTimer() {

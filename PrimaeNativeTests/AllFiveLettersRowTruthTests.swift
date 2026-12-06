@@ -99,7 +99,7 @@ private final class RowCapturingStore: ParentDashboardStoring {
 
 // MARK: - Suite
 
-@Suite @MainActor struct AllFiveLettersRowTruthTests {
+@Suite(.isolatedDefaults) @MainActor struct AllFiveLettersRowTruthTests {
 
     private let canvas = CGSize(width: 400, height: 400)
 

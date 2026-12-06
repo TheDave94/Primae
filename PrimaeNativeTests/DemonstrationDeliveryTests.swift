@@ -45,7 +45,7 @@ private final class DeliveryRecordingAudio: AudioControlling {
     func cancelPendingLifecycleWork() {}
 }
 
-@Suite(.serialized) @MainActor
+@Suite(.serialized, .isolatedDefaults) @MainActor
 struct DemonstrationDeliveryTests {
 
     private func letterA() -> LetterAsset {

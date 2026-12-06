@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite @MainActor struct ProgressStoreTests {
+@Suite(.isolatedDefaults) @MainActor struct ProgressStoreTests {
 
     let tempURL: URL
     let store: JSONProgressStore
@@ -249,20 +249,6 @@ import Foundation
                                recognitionResult: nil, formAccuracy: -0.2)
         let history = try #require(store.progress(for: "D").formAccuracyHistory)
         #expect(history == [1.0, 0.0])
-    }
-
-    @Test func recordFreeformCompletion_storesFullRecognitionSample() {
-        let result = RecognitionResult(
-            predictedLetter: "M",
-            confidence: 0.91,
-            topThree: [.init(letter: "M", confidence: 0.91)],
-            isCorrect: false  // freeform has no expectation
-        )
-        store.recordFreeformCompletion(letter: "M", result: result)
-        let p = store.progress(for: "M")
-        #expect(p.recognitionSamples?.count == 1)
-        #expect(p.recognitionSamples?.first?.predictedLetter == "M")
-        #expect(p.freeformCompletionCount == 1)
     }
 
     @Test func recordRecognitionSample_capsAtTen() {

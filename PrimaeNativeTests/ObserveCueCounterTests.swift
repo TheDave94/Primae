@@ -31,7 +31,7 @@ final class SpeakingPrompts: PromptPlaying {
     func playStrokeTick() {}
 }
 
-@Suite @MainActor struct ObserveCueCounterTests {
+@Suite(.isolatedDefaults) @MainActor struct ObserveCueCounterTests {
 
     private var cue: String { ChildSpeechLibrary.phaseEntry(.observe) }
 

@@ -36,7 +36,7 @@ private func subset(_ raw: String) -> TrainedLetterSubset {
     TrainedLetterSubset.allSubsets.first { $0.rawValue == raw }!
 }
 
-@Suite(.serialized) @MainActor struct StudyNavigationFixTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct StudyNavigationFixTests {
 
     // MARK: - A8 (VERIFY H9)
 
@@ -252,7 +252,7 @@ private enum Relaunch {
     }
 }
 
-@Suite(.serialized) @MainActor struct StudyRelaunchParkTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct StudyRelaunchParkTests {
 
     /// Mutation check: make `loadFirstTrainedLetter` take
     /// `visibleLetterNames.first` again — RED (parks on L).

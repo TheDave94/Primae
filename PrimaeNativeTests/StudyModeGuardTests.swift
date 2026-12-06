@@ -23,7 +23,7 @@ import CoreGraphics
 import Testing
 @testable import PrimaeNative
 
-@Suite(.serialized) @MainActor
+@Suite(.serialized, .isolatedDefaults) @MainActor
 struct StudyModeGuardTests {
 
     private let studyModeKey = StudyBuild.studyModeDefaultsKey

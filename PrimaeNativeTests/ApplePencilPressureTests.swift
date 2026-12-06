@@ -2,7 +2,7 @@ import Testing
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite @MainActor struct ApplePencilPressureTests {
+@Suite(.isolatedDefaults) @MainActor struct ApplePencilPressureTests {
 
     let vm: TracingViewModel
     init() { vm = makeTestVM() }

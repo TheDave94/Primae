@@ -2,7 +2,7 @@ import Testing
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite @MainActor struct InputPresetTests {
+@Suite(.isolatedDefaults) @MainActor struct InputPresetTests {
 
     // MARK: - Finger preset matches today's single-letter canvas
 

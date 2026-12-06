@@ -12,7 +12,7 @@ import Testing
 @testable import PrimaeNative
 
 @MainActor
-@Suite struct HeadphoneRequirementTests {
+@Suite(.isolatedDefaults) struct HeadphoneRequirementTests {
 
     private static func stamp(route: String?) -> EnvironmentStamp {
         let d = FixedDeliveryEnvironment.defaultStamp

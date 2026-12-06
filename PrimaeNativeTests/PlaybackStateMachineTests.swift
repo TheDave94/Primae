@@ -4,6 +4,7 @@
 import Testing
 @testable import PrimaeNative
 
+@Suite(.isolatedDefaults)
 struct PlaybackStateMachineTests {
 
     // MARK: - Initial state

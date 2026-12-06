@@ -26,7 +26,7 @@ final class VoiceDouble: SpeechSynthesizing {
     func setUtteranceEndHandler(_ handler: (@MainActor (String, Bool) -> Void)?) {}
 }
 
-@Suite @MainActor struct VoicePinTests {
+@Suite(.isolatedDefaults) @MainActor struct VoicePinTests {
 
     private let candidates = [
         VoiceCandidate(identifier: "en.premium", name: "Ava", language: "en-US", quality: 3),

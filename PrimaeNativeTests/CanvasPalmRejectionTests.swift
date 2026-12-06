@@ -14,7 +14,7 @@ import CoreGraphics
 @testable import PrimaeNative
 
 @MainActor
-@Suite struct CanvasPalmRejectionTests {
+@Suite(.isolatedDefaults) struct CanvasPalmRejectionTests {
 
     typealias Arbiter = CanvasTouchArbiter<Int>
     typealias Sample = Arbiter.Sample

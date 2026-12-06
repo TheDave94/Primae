@@ -18,7 +18,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite(.serialized) @MainActor
+@Suite(.serialized, .isolatedDefaults) @MainActor
 struct ObserveWaitsForRendererTests {
 
     private func makeVM(arm: PilotAudioCondition, builder: RendererBuildOffMainTests.SlowBuilder)

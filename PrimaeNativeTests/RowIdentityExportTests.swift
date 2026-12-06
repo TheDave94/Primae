@@ -15,7 +15,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite @MainActor struct RowIdentityExportTests {
+@Suite(.isolatedDefaults) @MainActor struct RowIdentityExportTests {
 
     private func tempURL() -> URL {
         FileManager.default.temporaryDirectory

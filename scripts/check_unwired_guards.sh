@@ -81,6 +81,17 @@ F_FILE=$(mktemp "${TMPDIR:-/tmp}/unwired-findings.XXXXXX")
 W_FILE=$(mktemp "${TMPDIR:-/tmp}/unwired-waivers.XXXXXX")
 trap 'rm -f "$F_FILE" "$W_FILE"' EXIT INT TERM
 
+# Directories the scan never descends into. `.claude/` holds git worktrees
+# on a workstation (`.claude/worktrees/<name>/` — full copies of the tree,
+# often stale), and `.git` is git's own store (a directory in the primary
+# checkout, a file in a worktree). Scanning a worktree copy probes its
+# scripts and counts its waivers alongside the real tree's, so a stale or
+# broken copy could fail — or pad — the scan of the tree actually under
+# test (audit P-16, 2026-12-06: `waivers : 6` for a tree carrying 2).
+# Unquoted at the call sites on purpose: it expands to separate find words.
+# Each find using it must end in -print, or the pruned paths print too.
+PRUNE='( -name .git -o -name .claude ) -prune -o'
+
 # Findings are APPENDED TO A FILE, never counted in a shell variable. Every
 # check below runs its per-line loop in a pipeline, and a pipeline is a
 # subshell: `n=$((n+1))` inside one is discarded when it ends. A count that
@@ -115,7 +126,7 @@ has_reasoned_waiver() { # $1=line text
 check_selftest_reachability() { # $1=root
 	echo "--- CHECK 1  --self-test reachability"
 	_found=0
-	for _s in $(find "$1" -name '*.sh' -type f 2>/dev/null | sort); do
+	for _s in $(find "$1" $PRUNE -name '*.sh' -type f -print 2>/dev/null | sort); do
 		[ "$(basename "$_s")" = "$SELF_BASE" ] && continue   # design note 1
 		grep -q -- '--self-test' "$_s" || continue
 		_found=$((_found + 1))
@@ -153,7 +164,7 @@ check_selftest_reachability() { # $1=root
 # present, and nothing is ever checked.
 check_empty_scan_lists() { # $1=root
 	echo "--- CHECK 2  lists a scan iterates over"
-	find "$1" \( -name '*.sh' -o -name '*.yml' -o -name '*.yaml' \) -type f 2>/dev/null \
+	find "$1" $PRUNE \( -name '*.sh' -o -name '*.yml' -o -name '*.yaml' \) -type f -print 2>/dev/null \
 		| sort | while IFS= read -r _f; do
 		[ "$(basename "$_f")" = "$SELF_BASE" ] && continue
 		grep -n 'for  *[A-Za-z_][A-Za-z0-9_]*  *in  *\$' "$_f" 2>/dev/null | while IFS= read -r _hit; do
@@ -193,7 +204,7 @@ check_empty_scan_lists() { # $1=root
 # a real interval and is left alone.
 check_tautological_assertions() { # $1=root
 	echo "--- CHECK 3  assertions that hold in both directions"
-	find "$1" -name '*.swift' -type f 2>/dev/null | sort | while IFS= read -r _f; do
+	find "$1" $PRUNE -name '*.swift' -type f -print 2>/dev/null | sort | while IFS= read -r _f; do
 		grep -n '#expect(' "$_f" 2>/dev/null \
 			| grep '>=[[:space:]]*0\(\.0*\)\{0,1\}[[:space:]]*[,)]' \
 			| grep -v '<' \
@@ -411,6 +422,23 @@ FIX
 	: > "$W_FILE"
 	scan "$CLEAN" > "$ST_LOG" 2>&1 || true
 	st_assert "8  a clean tree scans clean" "0" "$(wc -l < "$F_FILE" | tr -d ' ')"
+
+	# ---- CASE 9: a worktree copy under .claude/ (and a .git dir) is not
+	# scanned. The copies carry each defect; a scan that descended into
+	# them would file findings and waivers against a tree that has none.
+	WT="$ST_DIR/worktree-root"
+	mkdir -p "$WT/.claude/worktrees/stale/scripts" "$WT/.git/hooks"
+	cp "$DIRTY/unwired.sh" "$WT/.claude/worktrees/stale/scripts/unwired.sh"
+	cp "$DIRTY/scan.yml" "$WT/.claude/worktrees/stale/scan.yml"
+	cp "$DIRTY/Tests.swift" "$WT/.claude/worktrees/stale/Tests.swift"
+	cp "$W/Tests.swift" "$WT/.git/hooks/Tests.swift"
+	cp "$CLEAN/wired.sh" "$WT/wired.sh"
+	: > "$F_FILE"
+	: > "$W_FILE"
+	scan "$WT" > "$ST_LOG" 2>&1 || true
+	st_assert "9a a worktree copy under .claude/ files no finding" "0" "$(wc -l < "$F_FILE" | tr -d ' ')"
+	st_assert "9b ... and no waiver" "0" "$(st_waivers)"
+	st_assert "9c the tree's own script is still probed" "1" "$(grep -c '^ok ' "$ST_LOG")"
 
 	echo ""
 	echo "  sandbox: $ST_DIR"

@@ -67,7 +67,7 @@ private func makeTrace(letter: String = "A", force: CGFloat = 0.5) -> RawTrace {
 
 // MARK: - R-053 non-finite values
 
-@Suite @MainActor struct NonFinitePersistenceTests {
+@Suite(.isolatedDefaults) @MainActor struct NonFinitePersistenceTests {
 
     @Test("a NaN score is not recorded as a perfect 1.0")
     func nanScoreIsNeverAPerfectScore() {
@@ -219,7 +219,7 @@ private func makeTrace(letter: String = "A", force: CGFloat = 0.5) -> RawTrace {
 
 // MARK: - R-054 unreadable / future-schema files are never overwritten
 
-@Suite @MainActor struct StoreReadRefusalTests {
+@Suite(.isolatedDefaults) @MainActor struct StoreReadRefusalTests {
 
     @Test("ProgressStore: a future-schema file keeps every byte after a record")
     func progressFutureSchemaIsNotOverwritten() async throws {
@@ -319,7 +319,7 @@ private func makeTrace(letter: String = "A", force: CGFloat = 0.5) -> RawTrace {
     }
 }
 
-@Suite @MainActor struct StoreFailureWiringTests {
+@Suite(.isolatedDefaults) @MainActor struct StoreFailureWiringTests {
 
     /// A path whose parent is a regular FILE: every write fails, and the
     /// load sees no file (a first launch), so the first save is the probe.
@@ -425,9 +425,153 @@ private func makeTrace(letter: String = "A", force: CGFloat = 0.5) -> RawTrace {
     }
 }
 
+// MARK: - P-02 a present-but-non-array phaseSessionRecords block
+
+/// Audit 2026-12-06, P-02: `DashboardSnapshot.init(from:)` read a present
+/// `phaseSessionRecords` value that is not an array (`null`, an object)
+/// through `try?` as "no study rows": no copy, no notice, and the next save
+/// overwrote the original rows. It must be handled like its sibling
+/// `sessionDurations`: the file is moved aside byte for byte and listed.
+@Suite(.isolatedDefaults) @MainActor struct PhaseRecordsBlockCorruptionTests {
+
+    @Test("a non-array phaseSessionRecords value moves the file aside, is listed, and survives the next save",
+          arguments: ["null", "{}", "{\"letter\":\"A\"}", "\"rows\""])
+    func nonArrayPhaseRecordsAreQuarantined(_ value: String) async throws {
+        let dir = try makeTempDirectory(); defer { removeTempDirectory(dir) }
+        let url = dir.appendingPathComponent("dashboard.json")
+        let text = #"{"letterStats":{},"sessionDurations":[],"phaseSessionRecords":\#(value),"schemaVersion":1}"#
+        let original = Data(text.utf8)
+        try original.write(to: url)
+
+        let center = PersistenceFailureCenter()
+        let store = JSONParentDashboardStore(fileURL: url, failureCenter: center)
+        #expect(center.notices.count == 1 && center.notices.first?.hasPrefix("ParentDashboardStore:") == true,
+                "a corrupt study-row block must be listed for the proctor: \(center.notices)")
+        let setAside = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.contains(StoreFileQuarantine.setAsideMarker) }
+        #expect(setAside.count == 1, "the original bytes were not set aside: \(setAside)")
+
+        // The next save must not be the only copy left.
+        store.recordPhaseSession(letter: "F", phase: "freeWrite", completed: true, score: 0.5,
+                                 schedulerPriority: 0, condition: .threePhase)
+        await store.flush()
+        if let kept = setAside.first {
+            #expect(try Data(contentsOf: kept) == original, "the set-aside copy must be byte-identical")
+        }
+    }
+
+    @Test("control: an absent phaseSessionRecords key is a legacy file, read as no rows, nothing listed")
+    func absentKeyIsLegacy() throws {
+        let dir = try makeTempDirectory(); defer { removeTempDirectory(dir) }
+        let url = dir.appendingPathComponent("dashboard.json")
+        try Data(#"{"letterStats":{},"sessionDurations":[],"schemaVersion":1}"#.utf8).write(to: url)
+        let center = PersistenceFailureCenter()
+        let store = JSONParentDashboardStore(fileURL: url, failureCenter: center)
+        #expect(store.snapshot.phaseSessionRecords.isEmpty)
+        #expect(center.notices.isEmpty && !center.hasFailed, "\(center.notices)")
+        #expect(store.writeRefusal == nil)
+    }
+
+    @Test("control: an empty phaseSessionRecords array is no rows, nothing listed")
+    func emptyArrayIsNoRows() throws {
+        let dir = try makeTempDirectory(); defer { removeTempDirectory(dir) }
+        let url = dir.appendingPathComponent("dashboard.json")
+        try Data(#"{"letterStats":{},"sessionDurations":[],"phaseSessionRecords":[],"schemaVersion":1}"#.utf8).write(to: url)
+        let center = PersistenceFailureCenter()
+        let store = JSONParentDashboardStore(fileURL: url, failureCenter: center)
+        #expect(store.snapshot.phaseSessionRecords.isEmpty)
+        #expect(center.notices.isEmpty && !center.hasFailed, "\(center.notices)")
+    }
+}
+
+// MARK: - P-03 a wipe says whether its empty state reached disk
+
+/// Audit 2026-12-06, P-03: `reset()` / `resetAll()` returned nothing, and
+/// a refused or failed wipe write was invisible to the hand-over and the
+/// withdrawal. Each store now says so in `wipeFailure`.
+/// Mutation: in any store's `persistNow`, drop the `wipeFailure = …` in the
+/// refusal branch → the refusal tests here go RED.
+@Suite(.isolatedDefaults) @MainActor struct WipeDurabilityTests {
+
+    private func futureSchemaFile(_ dir: URL, _ name: String, _ body: String) throws -> URL {
+        let url = dir.appendingPathComponent(name)
+        try Data(body.utf8).write(to: url)
+        return url
+    }
+
+    @Test("a healthy wipe reports no failure, for every live store")
+    func healthyWipeReportsNothing() throws {
+        let dir = try makeTempDirectory(); defer { removeTempDirectory(dir) }
+        let center = PersistenceFailureCenter()
+        let dashboard = JSONParentDashboardStore(fileURL: dir.appendingPathComponent("d.json"), failureCenter: center)
+        let progress = JSONProgressStore(fileURL: dir.appendingPathComponent("p.json"), failureCenter: center)
+        let streak = JSONStreakStore(fileURL: dir.appendingPathComponent("s.json"), failureCenter: center)
+        let traces = JSONRawTraceStore(fileURL: dir.appendingPathComponent("t.json"), failureCenter: center)
+        dashboard.reset(); progress.resetAll(); streak.reset(); traces.reset()
+        #expect(dashboard.wipeFailure == nil && progress.wipeFailure == nil
+                && streak.wipeFailure == nil && traces.wipeFailure == nil)
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("d.json").path))
+    }
+
+    @Test("a refusing store's wipe reports the refusal, for every live store")
+    func refusedWipeIsReported() async throws {
+        let dir = try makeTempDirectory(); defer { removeTempDirectory(dir) }
+        let center = PersistenceFailureCenter()
+        let d = try futureSchemaFile(dir, "d.json", #"{"letterStats":{},"sessionDurations":[],"phaseSessionRecords":[],"schemaVersion":99}"#)
+        let dashboard = JSONParentDashboardStore(fileURL: d, failureCenter: center)
+        #expect(dashboard.writeRefusal != nil, "precondition: refusing")
+        let before = try Data(contentsOf: d)
+        dashboard.reset()
+        #expect(dashboard.wipeFailure?.hasPrefix("ParentDashboardStore:") == true, "\(dashboard.wipeFailure ?? "nil")")
+        #expect(try Data(contentsOf: d) == before, "the refused file is kept")
+
+        let p = dir.appendingPathComponent("p.json")
+        let firstProgress = JSONProgressStore(fileURL: p)
+        firstProgress.recordCompletion(for: "A", accuracy: 0.5)
+        await firstProgress.flush()
+        try bumpSchemaVersion(at: p)
+        let progress = JSONProgressStore(fileURL: p, failureCenter: center)
+        #expect(progress.writeRefusal != nil, "precondition: refusing")
+        progress.resetAll()
+        #expect(progress.wipeFailure?.hasPrefix("ProgressStore:") == true)
+
+        // An unreadable file (chmod 000) refuses the stores without a schema.
+        for (name, make) in [("s.json", { (u: URL) -> String? in
+                                  let s = JSONStreakStore(fileURL: u, failureCenter: center); s.reset(); return s.wipeFailure }),
+                             ("t.json", { (u: URL) -> String? in
+                                  let t = JSONRawTraceStore(fileURL: u, failureCenter: center); t.reset(); return t.wipeFailure })] {
+            let u = dir.appendingPathComponent(name)
+            try Data("[]".utf8).write(to: u)
+            try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: u.path)
+            #expect(make(u) != nil, "\(name): a refused wipe must be reported")
+        }
+    }
+
+    @Test("a wipe whose write fails (I/O) reports it, and a later healthy wipe clears it")
+    func failedWriteIsReportedAndCleared() throws {
+        let dir = try makeTempDirectory(); defer { removeTempDirectory(dir) }
+        let sub = dir.appendingPathComponent("live", isDirectory: true)
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        let center = PersistenceFailureCenter()
+        let dashboard = JSONParentDashboardStore(fileURL: sub.appendingPathComponent("dashboard.json"), failureCenter: center)
+        #expect(dashboard.writeRefusal == nil, "precondition: a missing file is writable")
+        // The directory becomes a plain file: the atomic write cannot land.
+        try FileManager.default.removeItem(at: sub)
+        try Data("x".utf8).write(to: sub)
+        dashboard.reset()
+        #expect(dashboard.wipeFailure != nil, "an I/O failure must be reported")
+        #expect(center.hasFailed, "and reach the failure center, as before")
+        // Restored: the next wipe lands and the failure clears.
+        try FileManager.default.removeItem(at: sub)
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        dashboard.reset()
+        #expect(dashboard.wipeFailure == nil)
+    }
+}
+
 // MARK: - R-055 archive / enrolment load is element-wise and visible
 
-@Suite @MainActor struct ArchiveLoadRobustnessTests {
+@Suite(.isolatedDefaults) @MainActor struct ArchiveLoadRobustnessTests {
 
     private func archived(traces: [RawTrace], progress: [String: LetterProgress]) -> ArchivedParticipant {
         var snap = DashboardSnapshot()
@@ -570,7 +714,7 @@ private func makeTrace(letter: String = "A", force: CGFloat = 0.5) -> RawTrace {
 
 // MARK: - R-056 replay on subscribe
 
-@Suite @MainActor struct PersistenceFailureReplayTests {
+@Suite(.isolatedDefaults) @MainActor struct PersistenceFailureReplayTests {
 
     @Test("a failure reported BEFORE anyone subscribed reaches the subscriber")
     func failureBeforeSubscribeIsReplayed() async {
@@ -607,7 +751,7 @@ private func makeTrace(letter: String = "A", force: CGFloat = 0.5) -> RawTrace {
 // same value "no data" gives today. Each test reads ONE aggregate family
 // so a mutation of one site turns exactly its own test red.
 
-@Suite @MainActor struct NonFiniteAggregateTests {
+@Suite(.isolatedDefaults) @MainActor struct NonFiniteAggregateTests {
 
     private let pid = UUID(uuidString: "00000000-0000-0000-0000-0000000000B2")!
 

@@ -21,7 +21,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("LOOPX transitions")
+@Suite("LOOPX transitions", .isolatedDefaults)
 nonisolated struct LoopXRegressionTests {
 
     static let sr = LiveSonificationKernel.referenceSampleRate

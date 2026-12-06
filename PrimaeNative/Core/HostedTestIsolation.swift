@@ -29,6 +29,20 @@
 // Application Support is NOT redirected: the study stores are stubbed in
 // the test fixture (`TracingDependencies.stub`) and the store tests use
 // temporary directories.
+//
+// P-12 (audit 2026-12-06): one redirected domain is shared by every test in
+// the run, and Swift Testing runs suites in PARALLEL (`.serialized` orders
+// tests within one suite only). Suites that enrol a child, set an arm
+// override or flip a comparison switch therefore raced each other through
+// that one domain. `scopedDefaults` is the per-test seam: a task-local that,
+// when set, the redirected getter answers instead of the shared suite. The
+// test target's `.isolatedDefaults` trait sets it to a fresh, throw-away
+// domain around each test, so every `UserDefaults.standard` read and write
+// that test makes — its own, `ParticipantStore`'s, `StudyComparisonSettings`'
+// and the view model's — lands in a domain no other test can see. Task-locals
+// follow the test into its child tasks and `Task {}` (not `Task.detached` or a
+// GCD hop). The app never consults it: the getter is only exchanged when the
+// process hosts XCTest, so production keeps `UserDefaults.standard`.
 
 import Foundation
 import ObjectiveC
@@ -42,6 +56,18 @@ nonisolated public enum HostedTestIsolation {
 
     /// Whether `UserDefaults.standard` has been redirected in this process.
     public static var isActive: Bool { installed }
+
+    /// One test's own preferences domain (P-12). A class so the task-local
+    /// can hold it: `UserDefaults` is thread-safe but not declared Sendable.
+    nonisolated public final class Scope: @unchecked Sendable {
+        public let defaults: UserDefaults
+        public init(defaults: UserDefaults) { self.defaults = defaults }
+    }
+
+    /// The domain `UserDefaults.standard` answers for the CURRENT task, when
+    /// set; nil means the shared hosted-test domain. Consulted only after
+    /// `installIfHostingTests()` exchanged the getter, i.e. never in the app.
+    @TaskLocal public static var scopedDefaults: Scope? = nil
 
     /// Redirects `UserDefaults.standard` to `suiteName` when this process
     /// hosts XCTest; does nothing otherwise. Call first thing in `main`,
@@ -62,8 +88,10 @@ extension UserDefaults {
     nonisolated(unsafe) fileprivate static let primaeHostedTestSuite =
         UserDefaults(suiteName: HostedTestIsolation.suiteName) ?? UserDefaults()
 
-    /// After the exchange this body answers `UserDefaults.standard`.
+    /// After the exchange this body answers `UserDefaults.standard`: the
+    /// current test's own domain inside an `.isolatedDefaults` scope (P-12),
+    /// the shared hosted-test domain otherwise.
     @objc nonisolated fileprivate class var primaeHostedTestStandard: UserDefaults {
-        primaeHostedTestSuite
+        HostedTestIsolation.scopedDefaults?.defaults ?? primaeHostedTestSuite
     }
 }

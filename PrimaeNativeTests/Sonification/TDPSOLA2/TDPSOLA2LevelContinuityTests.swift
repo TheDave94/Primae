@@ -17,7 +17,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("r33: the phoneme level is continuous in pitch through item 17's upshift band")
+@Suite("r33: the phoneme level is continuous in pitch through item 17's upshift band", .isolatedDefaults)
 nonisolated struct TDPSOLA2LevelContinuityTests {
 
     static let sr = LiveSonificationKernel.referenceSampleRate

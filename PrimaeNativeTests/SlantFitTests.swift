@@ -94,7 +94,7 @@ enum SlantFixtures {
 }
 
 @MainActor
-@Suite struct SlantFitTests {
+@Suite(.isolatedDefaults) struct SlantFitTests {
 
     /// 5x the largest residual measured on an exactly-upright letter (F, 0.00036).
     private static let uprightEpsilon: CGFloat = 0.002

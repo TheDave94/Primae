@@ -13,7 +13,7 @@ import Foundation
 import AVFoundation
 @testable import PrimaeNative
 
-@Suite("SDK27 audio-session interruption mapping")
+@Suite("SDK27 audio-session interruption mapping", .isolatedDefaults)
 @MainActor struct AudioSessionInterruptionTests {
 
     @Test("a system deactivation begins an interruption; the app's own does not; no context fails safe")

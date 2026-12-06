@@ -11,7 +11,7 @@ import Foundation
 import CryptoKit
 @testable import PrimaeNative
 
-@Suite("R17D: phoneme onsets, F unstretched, demonstration speed")
+@Suite("R17D: phoneme onsets, F unstretched, demonstration speed", .isolatedDefaults)
 nonisolated struct PhonemeOnsetTests {
 
     static let sr = LiveSonificationKernel.referenceSampleRate

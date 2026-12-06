@@ -22,7 +22,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite struct PooledHeadlineAggregatesAbsentTests {
+@Suite(.isolatedDefaults) struct PooledHeadlineAggregatesAbsentTests {
 
     private let pid = UUID(uuidString: "00000000-0000-0000-0000-00000000A031")!
 

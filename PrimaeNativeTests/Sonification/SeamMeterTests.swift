@@ -17,7 +17,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("SEAM2 seam meter controls")
+@Suite("SEAM2 seam meter controls", .isolatedDefaults)
 nonisolated struct SeamMeterControlTests {
     static let sr = SeamControls.sr
 
@@ -61,7 +61,7 @@ nonisolated struct SeamMeterControlTests {
     }
 }
 
-@Suite("SEAM2 loop seam, rendered")
+@Suite("SEAM2 loop seam, rendered", .isolatedDefaults)
 nonisolated struct LoopSeamRegressionTests {
     static let rates: [Float] = [0.5, 0.7, 1.0, 1.4, 2.0]
 

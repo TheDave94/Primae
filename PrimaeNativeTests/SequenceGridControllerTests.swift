@@ -2,7 +2,7 @@ import Testing
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite @MainActor struct SequenceGridControllerTests {
+@Suite(.isolatedDefaults) @MainActor struct SequenceGridControllerTests {
 
     // MARK: - Migration-neutral setup
 

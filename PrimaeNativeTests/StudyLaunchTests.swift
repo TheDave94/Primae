@@ -76,6 +76,7 @@ private func staleLetter(_ id: String) -> LetterAsset {
 
 // MARK: - Tests
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct StudyLaunchTests {
 

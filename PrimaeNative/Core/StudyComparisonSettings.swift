@@ -634,7 +634,7 @@ enum StudyComparisonSettings {
     // MARK: - Typed reads
 
     private static func boolValue(_ key: String, default fallback: Bool, in defaults: UserDefaults) -> Bool {
-        // Same default-when-unset shape as `enableFreeformMode`: a stored
+        // Default-when-unset: a stored
         // value is authoritative once written, and an untouched key takes
         // the current behaviour.
         guard defaults.object(forKey: key) != nil else { return fallback }

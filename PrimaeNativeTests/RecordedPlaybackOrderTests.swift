@@ -24,7 +24,7 @@ nonisolated private final class PlaybackOrderLog: @unchecked Sendable {
     }
 }
 
-@Suite struct RecordedPlaybackOrderTests {
+@Suite(.isolatedDefaults) struct RecordedPlaybackOrderTests {
 
     /// Interleaved "play"/"stop" items run in exactly the order they were
     /// enqueued, and never two at once.

@@ -10,7 +10,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite(.serialized) @MainActor struct StudyLetterSetTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct StudyLetterSetTests {
 
     private func makeAsset(_ name: String,
                            base: String,

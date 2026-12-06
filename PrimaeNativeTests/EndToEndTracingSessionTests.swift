@@ -24,7 +24,7 @@ fileprivate final class RecordingAudio: AudioControlling {
     func reset() { events.removeAll(); isPlaying = false }
 }
 
-@Suite(.serialized) @MainActor struct EndToEndTracingSessionTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct EndToEndTracingSessionTests {
 
     fileprivate let audio: RecordingAudio
     fileprivate let vm: TracingViewModel

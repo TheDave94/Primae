@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite @MainActor struct InputModeDetectorTests {
+@Suite(.isolatedDefaults) @MainActor struct InputModeDetectorTests {
 
     // MARK: - Initial state
 

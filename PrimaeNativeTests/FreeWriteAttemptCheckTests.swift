@@ -42,7 +42,7 @@ fileprivate struct AttemptSubsetProvider: LetterResourceProviding {
 /// Drawings in canvas points, one array per stroke.
 fileprivate typealias Drawing = [[CGPoint]]
 
-@Suite(.serialized) @MainActor struct FreeWriteAttemptCheckTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct FreeWriteAttemptCheckTests {
 
     /// The study iPad's free-writing canvas.
     private let canvas = CGSize(width: 1270, height: 874)
@@ -362,6 +362,122 @@ fileprivate typealias Drawing = [[CGPoint]]
             #expect(freeWriteRows(store).map(\.completed) == [false, true])
             #expect(store.snapshot.phaseCompletionRates[LearningPhase.freeWrite.rawName] == 1.0)
         }
+    }
+
+    // MARK: - 2a. One recognition sample per accepted production (P-01)
+    //
+    // Audit 2026-12-06, P-01: the recognizer's reading reached learning
+    // progress twice per accepted production (`recordRecognitionSample` at
+    // the recognizer's return AND `recordCompletion(recognitionResult:)`),
+    // and once for every r25-rejected non-attempt. The export's
+    // `recognitionSamples` / `recognitionAvg` read that list. These drive
+    // the real recognizer path (`runRecognizerForFreeWrite`) into a real
+    // `JSONProgressStore`.
+
+    private func makeRecognitionVM(_ progressFile: URL, _ dashboardFile: URL) -> TracingViewModel {
+        var deps = TracingDependencies.stub
+        deps.studyMode = true
+        deps.spokenFeedbackInStudy = true
+        deps.makePromptPlayer = { _ in AttemptPromptSpy() }
+        deps.dashboardStore = JSONParentDashboardStore(fileURL: dashboardFile)
+        deps.progressStore = JSONProgressStore(fileURL: progressFile)
+        deps.letterRecognizer = StubLetterRecognizer.alwaysReturn(predicted: "A", confidence: 0.82)
+        deps.repo = makeRepo(["A", "F", "I"])
+        let vm = TracingViewModel(deps)
+        vm.canvasSize = canvas
+        vm.loadLetter(name: "A")
+        vm.phaseController.resume(at: .freeWrite)
+        return vm
+    }
+
+    private func recognize(_ vm: TracingViewModel, score: CGFloat) async {
+        vm.runRecognizerForFreeWrite(score: score)
+        for _ in 0..<500 where vm.isRecognizing {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    private func tempFile(_ tag: String) -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("\(tag)-\(UUID().uuidString).json")
+    }
+
+    /// The letterProgress block of the CSV export, as it reaches the
+    /// analysis: the header and the row of `letter` (INTEG-R37, P-01).
+    private func letterProgressExcerpt(_ vm: TracingViewModel, letter: String) throws -> (header: String, row: [String]) {
+        let csv = String(decoding: ParentDashboardExporter.csvData(
+            from: vm.dashboardStore.snapshot, participantId: UUID(),
+            progress: vm.progressStore.allProgress, enrolledAt: nil), as: UTF8.self)
+        let lines = csv.components(separatedBy: "\n")
+        let h = try #require(lines.firstIndex { $0.hasPrefix("letter,sessionCount,trend,recognitionSamples") },
+                             "no letterProgress block in the export")
+        let row = try #require(lines[(h + 1)...].prefix { !$0.isEmpty }.first { $0.hasPrefix(letter + ",") },
+                               "no letterProgress row for \(letter)")
+        return (lines[h], row.components(separatedBy: ","))
+    }
+
+    /// Mutation (INTEG-R37): put back `progressStore.recordRecognitionSample`
+    /// in `runRecognizerForFreeWrite` → the row reads 2 → RED.
+    @Test("P-01 export: one accepted production is recognitionSamples 1 in the export's letterProgress row")
+    func acceptedProductionExportsOneSample() async throws {
+        let progressFile = tempFile("p01x-progress"), dashboardFile = tempFile("p01x-dashboard")
+        defer {
+            try? FileManager.default.removeItem(at: progressFile)
+            try? FileManager.default.removeItem(at: dashboardFile)
+        }
+        let vm = makeRecognitionVM(progressFile, dashboardFile)
+        draw(letter(try #require(vm.strokeTracker.definition)), into: vm)
+        await recognize(vm, score: 0.9)
+        #expect(vm.phaseController.isLetterSessionComplete, "the production was not accepted")
+        let (header, row) = try letterProgressExcerpt(vm, letter: "A")
+        print("INTEG37-EXCERPT P-01 letterProgress: \(header) | \(row.joined(separator: ","))")
+        let cols = header.components(separatedBy: ",")
+        let samples = try #require(cols.firstIndex(of: "recognitionSamples"))
+        let avg = try #require(cols.firstIndex(of: "recognitionAvg"))
+        #expect(row[samples] == "1", "one accepted production exported as \(row[samples]) recognition samples")
+        #expect(row[avg] == "0.8200")
+    }
+
+    @Test("P-01: an accepted training production adds exactly one recognition sample")
+    func acceptedProductionRecordsOneSample() async throws {
+        let progressFile = tempFile("p01-progress"), dashboardFile = tempFile("p01-dashboard")
+        defer {
+            try? FileManager.default.removeItem(at: progressFile)
+            try? FileManager.default.removeItem(at: dashboardFile)
+        }
+        let vm = makeRecognitionVM(progressFile, dashboardFile)
+        draw(letter(try #require(vm.strokeTracker.definition)), into: vm)
+        await recognize(vm, score: 0.9)
+        #expect(!vm.isRecognizing, "the recognizer never returned")
+        #expect(vm.phaseController.isLetterSessionComplete, "the production was not accepted")
+        let p = vm.progressStore.progress(for: "A")
+        #expect(p.recognitionSamples?.count == 1,
+                "one accepted production, \(p.recognitionSamples?.count ?? 0) recognition samples")
+        #expect(p.recognitionAccuracy == [0.82])
+        // The persisted file says the same (what the export reads).
+        await vm.progressStore.flush()
+        let reloaded = JSONProgressStore(fileURL: progressFile)
+        #expect(reloaded.progress(for: "A").recognitionSamples?.count == 1)
+    }
+
+    @Test("P-01: a rejected attempt adds no recognition sample; the accepted retry adds one")
+    func rejectedAttemptRecordsNoSample() async throws {
+        let progressFile = tempFile("p01-progress"), dashboardFile = tempFile("p01-dashboard")
+        defer {
+            try? FileManager.default.removeItem(at: progressFile)
+            try? FileManager.default.removeItem(at: dashboardFile)
+        }
+        let vm = makeRecognitionVM(progressFile, dashboardFile)
+        draw(try scribbleFor(vm), into: vm)
+        await recognize(vm, score: 0.1)
+        #expect(vm.freeWriteAttempt == 2, "the scribble was not rejected")
+        #expect((vm.progressStore.progress(for: "A").recognitionSamples ?? []).isEmpty,
+                "a rejected non-attempt reached learning progress")
+
+        draw(letter(try #require(vm.strokeTracker.definition)), into: vm)
+        await recognize(vm, score: 0.9)
+        #expect(vm.phaseController.isLetterSessionComplete, "the retry was not accepted")
+        #expect(vm.progressStore.progress(for: "A").recognitionSamples?.count == 1,
+                "rejected + accepted attempt must leave exactly one sample")
     }
 
     // MARK: - 2b. One evaluation per production (T1R, 2026-11-24)

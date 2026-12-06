@@ -61,7 +61,7 @@ fileprivate final class TickerCountingAudio: AudioControlling {
     func currentLabel() -> String? { labelProvider?() }
 }
 
-@Suite(.serialized) @MainActor struct AudioSignalTickerCoverageTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct AudioSignalTickerCoverageTests {
 
     /// A study view model on the phoneme arm — the configuration the
     /// 2026-10-03 device measurement ran.

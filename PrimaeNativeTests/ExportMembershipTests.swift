@@ -66,6 +66,7 @@ private func duration(at date: Date, enrolment: UUID?) -> SessionDurationRecord 
 
 // MARK: - B3
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct EnrolmentMembershipExportTests {
 
@@ -173,6 +174,7 @@ struct EnrolmentMembershipExportTests {
 
 // MARK: - B4
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct ArchiveSetAsideExportTests {
 
@@ -230,7 +232,7 @@ private final class SetAsideArchive: ParticipantArchiving {
 }
 
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .isolatedDefaults)
 struct ExportFinalizesHeldTrialTests {
 
     @Test("B22: exporting while the parent area holds a finished freeWrite records it first (finalizedBy export) and names set-aside files")

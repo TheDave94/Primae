@@ -12,7 +12,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite("r18 slice 6: pencil pressure to loudness") @MainActor
+@Suite("r18 slice 6: pencil pressure to loudness", .isolatedDefaults) @MainActor
 struct PressureLoudnessTests {
 
     private let mid = CGPoint(x: 0.5, y: 0.5)

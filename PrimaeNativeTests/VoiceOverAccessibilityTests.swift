@@ -23,7 +23,7 @@ fileprivate final class LocalMockAudioController: AudioControlling {
     func cancelPendingLifecycleWork() {}
 }
 
-@Suite @MainActor struct VoiceOverAccessibilityTests {
+@Suite(.isolatedDefaults) @MainActor struct VoiceOverAccessibilityTests {
 
     fileprivate let vm: TracingViewModel
     fileprivate let audioController: LocalMockAudioController

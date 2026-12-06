@@ -264,7 +264,7 @@ enum WritingPass: String, CaseIterable, CustomTestStringConvertible {
     var testDescription: String { rawValue }
 }
 
-@Suite @MainActor struct ProtocolMatrixTests {
+@Suite(.isolatedDefaults) @MainActor struct ProtocolMatrixTests {
 
     /// Poll floor for waits on a whole observe pass. The pass is a 60 Hz
     /// frame loop on the main actor, one turn per frame; the longest study

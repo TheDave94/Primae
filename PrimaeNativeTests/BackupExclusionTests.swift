@@ -12,7 +12,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite struct BackupExclusionTests {
+@Suite(.isolatedDefaults) struct BackupExclusionTests {
 
     private func scratch() -> URL {
         FileManager.default.temporaryDirectory

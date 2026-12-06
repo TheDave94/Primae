@@ -41,9 +41,8 @@ struct TrainedLetterSubset: RawRepresentable, Codable, Equatable, Hashable, Send
     let rawValue: String
 
     /// The 5-letter pilot stimulus set, sorted. THE single owner of
-    /// this list: `TracingViewModel.studyBaseLetters` and
-    /// `LetterPickerBar.demoLetters` both read it from here, and
-    /// `allSubsets` below derives the ten assignment buckets from it.
+    /// this list: `TracingViewModel.studyBaseLetters` reads it from
+    /// here, and `allSubsets` below derives the ten assignment buckets from it.
     /// `nonisolated`: an immutable `[String]` is Sendable, and the test
     /// target reads it from a nonisolated context (`StudySources`).
     nonisolated static let studyLetters = ["A", "F", "I", "L", "M"]

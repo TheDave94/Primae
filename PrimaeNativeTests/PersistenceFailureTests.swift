@@ -24,7 +24,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite @MainActor struct PersistenceFailureCenterTests {
+@Suite(.isolatedDefaults) @MainActor struct PersistenceFailureCenterTests {
 
     @Test("reportFailure records the failure and is reflected in hasFailed/failures")
     func reportFailureRecords() {
@@ -74,7 +74,7 @@ import Foundation
     }
 }
 
-@Suite @MainActor struct SessionBlockOnPersistenceFailureTests {
+@Suite(.isolatedDefaults) @MainActor struct SessionBlockOnPersistenceFailureTests {
 
     @Test("a persistence failure hard-blocks the study session with a visible reason")
     func persistenceFailureBlocksSession() {

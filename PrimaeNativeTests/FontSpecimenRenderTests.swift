@@ -14,7 +14,7 @@ import Testing
 import UIKit
 @testable import PrimaeNative
 
-@Suite @MainActor struct FontSpecimenRenderTests {
+@Suite(.isolatedDefaults) @MainActor struct FontSpecimenRenderTests {
 
     static let specimen = "Aa Ff Ii Ll Mm Ää Öö Üü ß"
 

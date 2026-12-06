@@ -16,7 +16,7 @@ import CoreGraphics
 
 // MARK: - Pure axis-sweep math
 
-@Suite struct PreTaskDemonstrationSweepTests {
+@Suite(.isolatedDefaults) struct PreTaskDemonstrationSweepTests {
 
     @Test("axisSweep produces the requested number of samples")
     func sampleCount() {
@@ -65,7 +65,7 @@ import CoreGraphics
 
 // MARK: - VM wiring
 
-@Suite(.serialized) @MainActor struct PreTaskDemonstrationWiringTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct PreTaskDemonstrationWiringTests {
 
     private func asset(_ name: String = "A") -> LetterAsset {
         LetterAsset(

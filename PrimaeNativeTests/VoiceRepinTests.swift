@@ -51,7 +51,7 @@ private func installedVoices() async -> [AVSpeechSynthesisVoice] {
     }
 }
 
-@Suite @MainActor struct VoiceRepinTests {
+@Suite(.isolatedDefaults) @MainActor struct VoiceRepinTests {
 
     private let healed = SpeechVoiceInfo(identifier: "com.apple.voice.enhanced.de-DE.Anna",
                                          name: "Anna", quality: "Erweitert")

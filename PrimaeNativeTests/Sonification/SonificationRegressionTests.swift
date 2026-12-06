@@ -16,7 +16,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("r17 sonification regression")
+@Suite("r17 sonification regression", .isolatedDefaults)
 nonisolated struct SonificationRegressionTests {
 
     static let sr = LiveSonificationKernel.referenceSampleRate

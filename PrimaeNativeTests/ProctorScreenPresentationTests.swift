@@ -14,7 +14,7 @@ import Foundation
 @testable import PrimaeNative
 
 @MainActor
-@Suite struct ProctorScreenPresentationTests {
+@Suite(.isolatedDefaults) struct ProctorScreenPresentationTests {
 
     // MARK: Removed controls
 
@@ -233,7 +233,7 @@ import Foundation
 // MARK: - The enrolment record's comparison stamp across a relaunch
 
 @MainActor
-@Suite struct EnrolmentRestampTests {
+@Suite(.isolatedDefaults) struct EnrolmentRestampTests {
 
     private let staleStamp = "panningEnabled=true;old=1"
 

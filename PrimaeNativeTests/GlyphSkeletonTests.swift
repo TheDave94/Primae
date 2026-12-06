@@ -7,7 +7,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite struct GlyphSkeletonTests {
+@Suite(.isolatedDefaults) struct GlyphSkeletonTests {
 
     // MARK: - nearestIndex
 

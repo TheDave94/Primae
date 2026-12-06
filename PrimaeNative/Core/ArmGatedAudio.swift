@@ -103,4 +103,7 @@ final class ArmGatedAudio: AudioControlling {
     }
     func stopAudioSignalTicker() { live.stopAudioSignalTicker() }
     var latestAudioSignalSummary: String? { live.latestAudioSignalSummary }
+    /// P-08 (2026-12-06): forwarded like the probe's summary. Not forwarded, the protocol extension's `""` answered
+    /// for every view model, so the engine state never rode along with an `AUDIO-SIGNAL` line.
+    var debugAudioStateSummary: String { live.debugAudioStateSummary }
 }

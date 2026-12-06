@@ -11,7 +11,7 @@ import Foundation
 @testable import PrimaeNative
 
 @MainActor
-@Suite("R18 pitch scope")
+@Suite("R18 pitch scope", .isolatedDefaults)
 struct PitchScopeTests {
 
     private func params(_ y: CGFloat, arm: PilotAudioCondition, _ pitch: PitchCoupling? = nil) -> ArmCoupling.Parameters {

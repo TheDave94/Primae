@@ -62,7 +62,12 @@ struct LetterProgress: Codable, Equatable {
     var recognitionSamples: [RecognitionSample]?
     /// Count of freeform-mode completions. Kept separate from
     /// `completionCount` so the dashboard can distinguish guided
-    /// mastery from exploratory writing.
+    /// mastery from exploratory writing. Nothing writes it any more: its
+    /// writer, `recordFreeformCompletion`, and the freeform mode were
+    /// deleted as dead code (audit P-14, 2026-12-06). Kept because the
+    /// per-letter export block still has the column
+    /// (`ParentDashboardExporter`, "freeformCompletionCount"), filled from
+    /// progress stored before.
     var freeformCompletionCount: Int?
     /// Rolling log of retrieval-practice outcomes (`true` = correct).
     /// Capped at 10 entries (latest).
@@ -109,10 +114,6 @@ protocol ProgressStoring {
                           formAccuracy: Double?)
     func recordPaperTransferScore(for letter: String, score: Double)
     func recordVariantUsed(for letter: String, variantID: String?)
-    /// Record a freeform-mode recognition result. Does not increment the
-    /// guided `completionCount` — freeform usage is tracked separately so
-    /// the parent dashboard can distinguish guided mastery from exploration.
-    func recordFreeformCompletion(letter: String, result: RecognitionResult)
     /// Append a recognition confidence sample without incrementing
     /// counters — used when a recognizer result lands after the
     /// completion record was already committed.
@@ -128,10 +129,18 @@ protocol ProgressStoring {
     var completionsToday: Int { get }
     /// Await any pending background write — call before suspension to
     /// guarantee durability. Default is no-op for in-memory mocks.
+    /// Why the last wipe (`resetAll()`) did NOT put the empty state on disk —
+    /// a write refusal, an encode failure or an I/O error — or nil when it
+    /// did (P-03, audit 2026-12-06). The hand-over and the withdrawal read
+    /// it: a wipe that did not land must not be reported as done. Default
+    /// nil for in-memory doubles.
+    var wipeFailure: String? { get }
     func flush() async
 }
 
 extension ProgressStoring {
+    /// In-memory doubles have nothing on disk to fail (P-03).
+    var wipeFailure: String? { nil }
     var completionsToday: Int { 0 }
 
     func recordRetrievalAttempt(letter: String, correct: Bool) {}
@@ -207,6 +216,8 @@ public final class JSONProgressStore: ProgressStoring {
     /// future schema) — `save()` then writes nothing. See
     /// `StoreFileQuarantine.load`.
     private(set) var writeRefusal: String?
+    /// See `ProgressStoring.wipeFailure` (P-03).
+    private(set) var wipeFailure: String?
 
     public convenience init(fileURL: URL? = nil) {
         self.init(fileURL: fileURL, failureCenter: .shared)
@@ -321,15 +332,6 @@ public final class JSONProgressStore: ProgressStoring {
         save()
     }
 
-    func recordFreeformCompletion(letter: String, result: RecognitionResult) {
-        let key = Self.canonicalKey(letter)
-        var p = store.letterProgress[key] ?? LetterProgress()
-        Self.appendRecognition(result, into: &p)
-        p.freeformCompletionCount = (p.freeformCompletionCount ?? 0) + 1
-        store.letterProgress[key] = p
-        save()
-    }
-
     func recordRecognitionSample(letter: String, result: RecognitionResult) {
         let key = Self.canonicalKey(letter)
         var p = store.letterProgress[key] ?? LetterProgress()
@@ -424,13 +426,19 @@ public final class JSONProgressStore: ProgressStoring {
     private func persistNow() {
         guard writeRefusal == nil else {
             storePersistenceLogger.error("ProgressStore write refused — the file on disk is kept: \(self.writeRefusal ?? "", privacy: .public)")
+            wipeFailure = "ProgressStore: write refused (\(writeRefusal ?? ""))"
             return
         }
-        guard let data = StoreCoding.encode(store, store: "ProgressStore", center: failureCenter) else { return }
+        guard let data = StoreCoding.encode(store, store: "ProgressStore", center: failureCenter) else {
+            wipeFailure = "ProgressStore: the empty state could not be encoded"
+            return
+        }
         pendingSave?.cancel()
         do {
             try writeGate.writeNow(data, to: fileURL)
+            wipeFailure = nil
         } catch {
+            wipeFailure = "ProgressStore: \(error.localizedDescription)"
             storePersistenceLogger.warning(
                 "ProgressStore wipe write failed at \(self.fileURL.path, privacy: .private): \((error as NSError).domain, privacy: .public) \((error as NSError).code, privacy: .public) \(error.localizedDescription, privacy: .private)")
             failureCenter.reportFailure(store: "ProgressStore", error: error)

@@ -66,7 +66,7 @@ private final class CountingAudio: AudioControlling {
     func cancelPendingLifecycleWork() {}
 }
 
-@Suite(.serialized) @MainActor
+@Suite(.serialized, .isolatedDefaults) @MainActor
 struct TriggerBoundaryTests {
 
     private let canvas = CGSize(width: 400, height: 400)

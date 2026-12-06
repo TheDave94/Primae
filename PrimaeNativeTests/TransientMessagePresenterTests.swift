@@ -3,7 +3,7 @@ import Testing
 @testable import PrimaeNative
 
 @MainActor
-@Suite struct TransientMessagePresenterTests {
+@Suite(.isolatedDefaults) struct TransientMessagePresenterTests {
 
     @Test func initialState_bothNil() {
         let p = TransientMessagePresenter()

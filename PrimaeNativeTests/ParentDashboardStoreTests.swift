@@ -19,7 +19,7 @@ private func makeStore() -> JSONParentDashboardStore {
     return JSONParentDashboardStore(fileURL: url, calendar: utcCal())
 }
 
-@Suite @MainActor struct LetterAccuracyStatTests {
+@Suite(.isolatedDefaults) @MainActor struct LetterAccuracyStatTests {
     @Test func averageAccuracy_empty() {
         #expect(LetterAccuracyStat(letter: "A", accuracySamples: []).averageAccuracy == 0)
     }
@@ -47,7 +47,7 @@ private func makeStore() -> JSONParentDashboardStore {
     }
 }
 
-@Suite struct DashboardSnapshotTests {
+@Suite(.isolatedDefaults) struct DashboardSnapshotTests {
     @Test func topLetters_empty() {
         #expect(DashboardSnapshot().topLetters.isEmpty)
     }
@@ -204,7 +204,7 @@ private func makeStore() -> JSONParentDashboardStore {
     }
 }
 
-@Suite struct JSONParentDashboardStoreTests {
+@Suite(.isolatedDefaults) struct JSONParentDashboardStoreTests {
     @Test func initialState_empty() {
         let store = makeStore()
         #expect(store.snapshot.letterStats.isEmpty)
@@ -289,7 +289,7 @@ private func makeStore() -> JSONParentDashboardStore {
 
 // MARK: - averageWritingDimensions denominators (audit 2026-09-04)
 
-@Suite @MainActor struct WritingDimensionAverageTests {
+@Suite(.isolatedDefaults) @MainActor struct WritingDimensionAverageTests {
     private func record(_ json: String) throws -> PhaseSessionRecord {
         try JSONDecoder().decode(PhaseSessionRecord.self, from: Data(json.utf8))
     }

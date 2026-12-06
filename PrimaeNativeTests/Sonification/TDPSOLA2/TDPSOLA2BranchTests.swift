@@ -11,7 +11,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("C1 item 1: a pitch-shifted F is a clean resample (candidate A's suite)")
+@Suite("C1 item 1: a pitch-shifted F is a clean resample (candidate A's suite)", .isolatedDefaults)
 nonisolated struct TDPSOLA2UnvoicedTests {
 
     static let sr = LiveSonificationKernel.referenceSampleRate
@@ -87,7 +87,7 @@ nonisolated struct TDPSOLA2UnvoicedTests {
     }
 }
 
-@Suite("C1 item 2: a voiced grain holds one source period (candidate B's suite, generalised)")
+@Suite("C1 item 2: a voiced grain holds one source period (candidate B's suite, generalised)", .isolatedDefaults)
 nonisolated struct TDPSOLA2WindowTests {
 
     static let sr = LiveSonificationKernel.referenceSampleRate

@@ -16,7 +16,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("C1 item 5: epoch (GCI) refinement")
+@Suite("C1 item 5: epoch (GCI) refinement", .isolatedDefaults)
 nonisolated struct TDPSOLA2EpochTests {
 
     static let sr = 44100.0

@@ -12,7 +12,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite(.serialized) @MainActor struct PenDownForceTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct PenDownForceTests {
     private func freeWriteVM() -> TracingViewModel {
         var deps = TracingDependencies.stub
         deps.studyMode = true

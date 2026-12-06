@@ -11,7 +11,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite(.serialized) @MainActor struct ProbeAttemptTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct ProbeAttemptTests {
 
     private func makeAsset(_ name: String) -> LetterAsset {
         LetterAsset(id: name, name: name, baseLetter: name, letterCase: .upper, audioFiles: [],

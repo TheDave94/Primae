@@ -19,7 +19,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("r31 production renderer: TDPSOLA2 for the phonemes, the carrier unchanged")
+@Suite("r31 production renderer: TDPSOLA2 for the phonemes, the carrier unchanged", .isolatedDefaults)
 nonisolated struct ProductionRendererTests {
 
     static let sr = LiveSonificationKernel.referenceSampleRate

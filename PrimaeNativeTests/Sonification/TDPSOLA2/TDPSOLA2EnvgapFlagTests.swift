@@ -15,7 +15,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("ENVGAP flags: OFF in every shipped option set, bit-identical when off")
+@Suite("ENVGAP flags: OFF in every shipped option set, bit-identical when off", .isolatedDefaults)
 nonisolated struct TDPSOLA2EnvgapFlagTests {
 
     static let drives: [(rate: Float, cents: Float)] = [(0.8, 450), (1, -600), (2, 600), (0.5, -300), (1, 0)]

@@ -174,7 +174,7 @@ private final class CapturingDashboardStore: ParentDashboardStoring {
 
 // MARK: - Suite
 
-@Suite @MainActor struct PhaseRecordAttachmentTests {
+@Suite(.isolatedDefaults) @MainActor struct PhaseRecordAttachmentTests {
 
     /// A completed three-phase session, captured at the store seam.
     private struct Session {

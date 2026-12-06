@@ -17,7 +17,7 @@ import Testing
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite @MainActor struct TouchLiftAudioTests {
+@Suite(.isolatedDefaults) @MainActor struct TouchLiftAudioTests {
 
     // MARK: - F1
 

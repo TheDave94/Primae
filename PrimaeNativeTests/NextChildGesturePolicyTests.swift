@@ -13,7 +13,7 @@ import Testing
 import SwiftUI
 @testable import PrimaeNative
 
-@Suite struct NextChildGesturePolicyTests {
+@Suite(.isolatedDefaults) struct NextChildGesturePolicyTests {
 
     @Test func fingerTouchEnablesEnrolment() {
         #expect(NextChildGesturePolicy.enablesEnrolment(.directTouch))

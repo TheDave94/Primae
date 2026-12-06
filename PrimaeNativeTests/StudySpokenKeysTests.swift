@@ -5,7 +5,7 @@
 import Testing
 @testable import PrimaeNative
 
-@Suite @MainActor struct StudySpokenKeysTests {
+@Suite(.isolatedDefaults) @MainActor struct StudySpokenKeysTests {
 
     @Test("studySpokenKeys is exactly RecordedPromptSet.requiredKeys")
     func spokenKeysAreTheRecordedSet() {

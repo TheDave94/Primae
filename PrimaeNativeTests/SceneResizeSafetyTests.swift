@@ -21,7 +21,7 @@ import CoreGraphics
 import UIKit
 @testable import PrimaeNative
 
-@Suite @MainActor struct CanvasResizeRemapTests {
+@Suite(.isolatedDefaults) @MainActor struct CanvasResizeRemapTests {
 
     @Test("same canvas: identity")
     func sameCanvasIsIdentity() {
@@ -73,7 +73,7 @@ import UIKit
     }
 }
 
-@Suite @MainActor struct GlyphFitTests {
+@Suite(.isolatedDefaults) @MainActor struct GlyphFitTests {
     // Primae-Regular metrics at the 800 pt probe are not needed: the rule
     // is arithmetic. Ascent/descent/ink below mimic a wide capital (W,
     // 0.701 em, measured with CoreText 2026-11-24).
@@ -121,7 +121,7 @@ import UIKit
     }
 }
 
-@Suite @MainActor struct StrokeTrackerReplaceGeometryTests {
+@Suite(.isolatedDefaults) @MainActor struct StrokeTrackerReplaceGeometryTests {
     private func letter(_ dx: CGFloat) -> LetterStrokes {
         LetterStrokes(letter: "T", checkpointRadius: 0.05, strokes: [
             StrokeDefinition(id: 1, checkpoints: [Checkpoint(x: 0.1 + dx, y: 0.1),
@@ -192,7 +192,7 @@ import UIKit
     }
 }
 
-@Suite(.serialized) @MainActor struct ViewModelCanvasResizeTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct ViewModelCanvasResizeTests {
     private func studyVM() -> TracingViewModel {
         var deps = TracingDependencies.stub
         deps.studyMode = true
@@ -232,7 +232,7 @@ import UIKit
     }
 }
 
-@Suite @MainActor struct SessionEndLayoutTests {
+@Suite(.isolatedDefaults) @MainActor struct SessionEndLayoutTests {
     @Test("a full landscape scene shows the end screen at its natural size")
     func fullSceneIsUnscaled() {
         #expect(SessionEndLayout.fitScale(letterCount: 3, available: CGSize(width: 1302, height: 1024)) == 1)

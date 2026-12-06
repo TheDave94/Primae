@@ -7,6 +7,7 @@ import CoreGraphics
 // The observe dot is covered in ProtocolMatrixTests.observeRateIsOneWhenRateCouplingIsOff.
 // Pan (panningEnabled) already has its switch, Settings row and stamp test;
 // its seam A pair is pinned here too.
+@Suite(.isolatedDefaults)
 struct RateCouplingSwitchTests {
 
     private let slowPen: CGFloat = 20     // below the M3 floor (50 pt/s)

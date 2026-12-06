@@ -4,7 +4,7 @@ import Testing
 @testable import PrimaeNative
 
 @MainActor
-@Suite struct AnimationGuideControllerTests {
+@Suite(.isolatedDefaults) struct AnimationGuideControllerTests {
 
     private func sampleStrokes() -> LetterStrokes {
         // Minimal 2-checkpoint stroke so the built guide has a non-empty step list.

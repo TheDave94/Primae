@@ -63,7 +63,7 @@ private let twoURLs = [URL(fileURLWithPath: "/fake/A.otf"), URL(fileURLWithPath:
 /// starved MainActor; `neverDoneTimesOut` owns the timeout itself.
 private let orderingOnlyTimeout: TimeInterval = 24 * 60 * 60
 
-@Suite @MainActor struct FontRegistrationGateTests {
+@Suite(.isolatedDefaults) @MainActor struct FontRegistrationGateTests {
 
     @Test("the gate stays closed until CoreText says done, however often it reports progress")
     func gateWaitsForDone() async {

@@ -750,6 +750,11 @@ final class LiveSonificationAudio: AudioControlling {
         guard rate.isFinite, rate > 0, rate != kernel.sampleRate, let rebuildOutput,
               let rebuilt = rebuildOutput(output, rate) else { return }
         let from = kernel.sampleRate
+        // P-07 (2026-12-06): a stop that is still fading out wins. Its bookkeeping (`finishStop`: no resume intent,
+        // the loaded sound discarded) is done now, as the fade would have done it, instead of the re-rate reading the
+        // intent the fade had not cleared yet and restarting the stopped sound (C2, as the interruption and the media
+        // reset read it).
+        if isFadingOut { fadeTask?.cancel(); finishStop() }
         let name = loadedName
         let resume = shouldResumePlayback
         let waiting = readyWaiters
@@ -873,11 +878,13 @@ final class LiveSonificationAudio: AudioControlling {
         case .began:
             // Resume intent read BEFORE any state changes; none when a stop was already fading (C2).
             let intent = isPlaying && !isFadingOut
-            let key = loadedKey, slot = loadedSlot
+            // P-06 (2026-12-06): the NAME is kept with the key and the slot. Dropped, a re-rate during or after the
+            // interruption (`adoptOutputRate`) had nothing to reload: the sound arm stayed silent until the next letter.
+            let key = loadedKey, name = loadedName, slot = loadedSlot
             fadeTask?.cancel(); fadeTask = nil
             kernel.close(fadeOutFrames: 0)
             finishStop(cancelHostLifecycleWork: false)
-            loadedKey = key; loadedSlot = slot
+            loadedKey = key; loadedName = name; loadedSlot = slot
             shouldResumePlayback           = intent
             interrupted                    = true
             interruptionResumeGateRequired = true

@@ -6,7 +6,7 @@
 // a second, unplanned exit. Every per-child JSON store lives under
 // `Application Support/PrimaeNative/` (ProgressStore, RawTraceStore,
 // ParentDashboardStore, StreakStore, ParticipantArchiveStore, EnrolmentLog,
-// OnboardingCoordinator, CalibrationStore, DeliveryEnvironment, LetterCache,
+// CalibrationStore, DeliveryEnvironment, LetterCache,
 // AudioSignalProbe, and `Exports/` via ExportFileRetention), so flagging that
 // ONE directory covers them all: `isExcludedFromBackup` on a directory
 // excludes its contents. File-protection classes are deliberately untouched.

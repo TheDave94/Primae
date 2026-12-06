@@ -10,7 +10,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite @MainActor struct ComparisonRunIndicatorTests {
+@Suite(.isolatedDefaults) @MainActor struct ComparisonRunIndicatorTests {
 
     @Test("R-017: no banner for a pilot session; a VERGLEICHSLAUF banner naming the switches otherwise")
     func bannerFollowsTheStamp() throws {

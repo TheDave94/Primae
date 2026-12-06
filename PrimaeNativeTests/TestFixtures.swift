@@ -233,7 +233,6 @@ final class StubProgressStore: ProgressStoring {
     // trap. Opt in to no-op behaviour explicitly, per channel.
     func recordPaperTransferScore(for letter: String, score: Double) {}
     func recordVariantUsed(for letter: String, variantID: String?) {}
-    func recordFreeformCompletion(letter: String, result: RecognitionResult) {}
     func recordRecognitionSample(letter: String, result: RecognitionResult) {}
     func resetAll() {}
     var allProgress: [String: LetterProgress] { [:] }
@@ -321,16 +320,6 @@ final class StubWithdrawalTally: WithdrawalCounting {
     func recordWithdrawal() { withdrawalCount += 1 }
 }
 
-// MARK: - No-op onboarding store
-final class StubOnboardingStore: OnboardingStoring {
-    var hasCompletedOnboarding: Bool { false }
-    var savedStep: OnboardingStep? { nil }
-    var variantUsed: OnboardingVariant? { nil }
-    func markComplete(variant: OnboardingVariant) {}
-    func saveProgress(step: OnboardingStep) {}
-    func reset() {}
-}
-
 // MARK: - No-op notification center (avoids UNUserNotificationCenter.current() in CI)
 // The scheduler is compiled out of a study build (R-065).
 
@@ -411,7 +400,6 @@ extension TracingDependencies {
             setCompletion:        StubSetCompletionLedger(),
             // In memory, for the same reason as the ledger above.
             withdrawalTally:      StubWithdrawalTally(),
-            onboardingStore:      StubOnboardingStore(),
             thesisCondition:      .guidedOnly,
             // Pin the audio arm too so tests don't depend on global
             // ParticipantStore enrolment state (mirrors thesisCondition).
@@ -547,9 +535,6 @@ extension TracingDependencies {
     }
     func with(participantArchive: ParticipantArchiving) -> TracingDependencies {
         var copy = self; copy.participantArchive = participantArchive; return copy
-    }
-    func with(onboardingStore: OnboardingStoring) -> TracingDependencies {
-        var copy = self; copy.onboardingStore = onboardingStore; return copy
     }
     func with(thesisCondition: ThesisCondition) -> TracingDependencies {
         var copy = self; copy.thesisCondition = thesisCondition; return copy

@@ -29,7 +29,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite struct ExporterGoldenFileTests {
+@Suite(.isolatedDefaults) struct ExporterGoldenFileTests {
 
     @Test("The combined research CSV matches the checked-in golden byte for byte")
     func combinedCsvMatchesGoldenByteForByte() {

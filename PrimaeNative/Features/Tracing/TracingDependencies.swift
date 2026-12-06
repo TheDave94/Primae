@@ -36,7 +36,6 @@ struct TracingDependencies {
     /// How many children were withdrawn and erased on this device — a
     /// count only (R-060). See `ParticipantErasure.swift`.
     var withdrawalTally: WithdrawalCounting
-    var onboardingStore: OnboardingStoring
     var thesisCondition: ThesisCondition
     /// Pilot audio arm (phoneme / spatial-sonification / silent). Orthogonal
     /// to `thesisCondition`; assigned at the same point. H1 carries it
@@ -87,7 +86,6 @@ struct TracingDependencies {
     var letterOrdering: LetterOrderingStrategy
     var enablePaperTransfer: Bool
     /// Whether freeform writing is exposed in the picker bar.
-    var enableFreeformMode: Bool
     /// Play the phoneme instead of the letter name; falls back to
     /// name audio for letters without phoneme recordings.
     var enablePhonemeMode: Bool
@@ -327,7 +325,6 @@ struct TracingDependencies {
         enrolmentLog: EnrolmentLogging = JSONEnrolmentLog(),
         setCompletion: SetCompletionRecording = UserDefaultsSetCompletionLedger(),
         withdrawalTally: WithdrawalCounting = UserDefaultsWithdrawalTally(),
-        onboardingStore: OnboardingStoring = JSONOnboardingStore(),
         // Default to the full three-phase flow unless the install opted
         // into the thesis A/B study; gate lives on ThesisCondition for
         // testability.
@@ -361,17 +358,10 @@ struct TracingDependencies {
         enablePaperTransfer: Bool = UserDefaults.standard.bool(
             forKey: "de.flamingistan.primae.enablePaperTransfer"
         ),
-        enableFreeformMode: Bool = {
-            // Default-on when the key has never been set; once parents
-            // toggle it the stored Bool becomes authoritative.
-            let key = "de.flamingistan.primae.enableFreeformMode"
-            if UserDefaults.standard.object(forKey: key) == nil { return true }
-            return UserDefaults.standard.bool(forKey: key)
-        }(),
         enablePhonemeMode: Bool = UserDefaults.standard.bool(
             forKey: "de.flamingistan.primae.enablePhonemeMode"
         ),
-        // Default-when-unset, same shape as `enableFreeformMode` above:
+        // Default-when-unset (absent key → the default below):
         // ON in a study build (B2), OFF otherwise, and a stored value
         // always wins. See `StudyBuild.resolveStudyMode`.
         studyMode: Bool = StudyBuild.resolveStudyMode(),
@@ -451,7 +441,6 @@ struct TracingDependencies {
         self.enrolmentLog = enrolmentLog
         self.setCompletion = setCompletion
         self.withdrawalTally = withdrawalTally
-        self.onboardingStore = onboardingStore
         self.thesisCondition = thesisCondition
         self.audioCondition = audioCondition
         self.trainedSubset = trainedSubset
@@ -460,7 +449,6 @@ struct TracingDependencies {
         self.schriftArt = schriftArt
         self.letterOrdering = letterOrdering
         self.enablePaperTransfer = enablePaperTransfer
-        self.enableFreeformMode = enableFreeformMode
         self.enablePhonemeMode = enablePhonemeMode
         self.studyMode = studyMode
         self.spokenFeedbackInStudy = spokenFeedbackInStudy

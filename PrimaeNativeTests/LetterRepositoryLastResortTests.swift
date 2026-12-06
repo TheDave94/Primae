@@ -18,7 +18,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite struct LetterRepositoryLastResortTests {
+@Suite(.isolatedDefaults) struct LetterRepositoryLastResortTests {
 
     private final class Recorder {
         var paths: [String] = []

@@ -68,7 +68,7 @@ fileprivate final class RecordingDashboardStore: ParentDashboardStoring {
     func reset() {}
 }
 
-@Suite(.serialized) @MainActor struct StudyCleanConfigTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct StudyCleanConfigTests {
 
     // Nil defaults (not `= SpySpeech()`): default-argument expressions
     // evaluate in a nonisolated context, which can't call the spies'

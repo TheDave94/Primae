@@ -42,7 +42,7 @@ private func makeSampleLetter(_ id: String = "A") -> LetterAsset {
 
 // MARK: - JSONLetterCache tests
 
-@Suite @MainActor struct JSONLetterCacheTests {
+@Suite(.isolatedDefaults) @MainActor struct JSONLetterCacheTests {
 
     let tempURL: URL
     let cache: JSONLetterCache
@@ -102,7 +102,7 @@ private func makeSampleLetter(_ id: String = "A") -> LetterAsset {
 
 // MARK: - LetterRepository error handling tests
 
-@Suite struct LetterRepositoryErrorHandlingTests {
+@Suite(.isolatedDefaults) struct LetterRepositoryErrorHandlingTests {
 
     @Test func emptyBundle_usesCacheFallback() {
         let cache = InMemoryCache(storedLetters: [makeSampleLetter("A"), makeSampleLetter("B")])

@@ -32,7 +32,7 @@ private struct EmptyResourceProvider: LetterResourceProviding {
     func resourceURL(for relativePath: String) -> URL? { nil }
 }
 
-@Suite(.serialized) @MainActor struct ColdProbeRefusalReasonTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct ColdProbeRefusalReasonTests {
 
     /// Every fixture letter carries a phoneme take: the stub arm is
     /// phoneme, and since P2 (2026-10-04) a probe in a sound arm is refused

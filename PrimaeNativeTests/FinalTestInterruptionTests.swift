@@ -31,7 +31,7 @@ private func settle() async {
 }
 
 @MainActor
-@Suite struct FinalTestInterruptionTests {
+@Suite(.isolatedDefaults) struct FinalTestInterruptionTests {
 
     // MARK: Pause
 

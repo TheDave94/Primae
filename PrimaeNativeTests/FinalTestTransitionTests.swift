@@ -27,7 +27,7 @@ import CoreGraphics
 @testable import PrimaeNative
 
 @MainActor
-@Suite struct FinalTestTransitionTests {
+@Suite(.isolatedDefaults) struct FinalTestTransitionTests {
 
     // MARK: The rules, as values
 

@@ -2,7 +2,7 @@ import Testing
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite @MainActor struct GridLayoutCalculatorTests {
+@Suite(.isolatedDefaults) @MainActor struct GridLayoutCalculatorTests {
 
     // MARK: - Migration-neutral guarantee
 

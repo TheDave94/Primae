@@ -67,10 +67,18 @@ protocol RawTraceStoring {
     func append(_ trace: RawTrace)
     func reset()
     /// Await any pending background write.
+    /// Why the last wipe (`reset()`) did NOT put the empty state on disk —
+    /// a write refusal, an encode failure or an I/O error — or nil when it
+    /// did (P-03, audit 2026-12-06). The hand-over and the withdrawal read
+    /// it: a wipe that did not land must not be reported as done. Default
+    /// nil for in-memory doubles.
+    var wipeFailure: String? { get }
     func flush() async
 }
 
 extension RawTraceStoring {
+    /// In-memory doubles have nothing on disk to fail (P-03).
+    var wipeFailure: String? { nil }
     func flush() async {}
 }
 
@@ -92,6 +100,8 @@ final class JSONRawTraceStore: RawTraceStoring {
     /// See `JSONProgressStore.failureCenter` / `.writeRefusal`.
     private let failureCenter: PersistenceFailureCenter
     private(set) var writeRefusal: String?
+    /// See `RawTraceStoring.wipeFailure` (P-03).
+    private(set) var wipeFailure: String?
 
     init(fileURL: URL? = nil, failureCenter: PersistenceFailureCenter = .shared) {
         self.failureCenter = failureCenter
@@ -148,13 +158,19 @@ final class JSONRawTraceStore: RawTraceStoring {
     private func persistNow() {
         guard writeRefusal == nil else {
             storePersistenceLogger.error("RawTraceStore write refused — the file on disk is kept: \(self.writeRefusal ?? "", privacy: .public)")
+            wipeFailure = "RawTraceStore: write refused (\(writeRefusal ?? ""))"
             return
         }
-        guard let data = StoreCoding.encode(traces, store: "RawTraceStore", center: failureCenter) else { return }
+        guard let data = StoreCoding.encode(traces, store: "RawTraceStore", center: failureCenter) else {
+            wipeFailure = "RawTraceStore: the empty state could not be encoded"
+            return
+        }
         pendingSave?.cancel()
         do {
             try writeGate.writeNow(data, to: fileURL)
+            wipeFailure = nil
         } catch {
+            wipeFailure = "RawTraceStore: \(error.localizedDescription)"
             storePersistenceLogger.warning(
                 "RawTraceStore wipe write failed at \(self.fileURL.path, privacy: .private): \((error as NSError).domain, privacy: .public) \((error as NSError).code, privacy: .public) \(error.localizedDescription, privacy: .private)")
             failureCenter.reportFailure(store: "RawTraceStore", error: error)

@@ -2,7 +2,7 @@ import Testing
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite("ConfidenceCalibrator")
+@Suite("ConfidenceCalibrator", .isolatedDefaults)
 struct ConfidenceCalibratorTests {
 
     @Test("raw confidence passes through for non-confusable letters with no history")

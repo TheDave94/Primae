@@ -11,7 +11,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite("R18DIM s7 dysfluency roughness")
+@Suite("R18DIM s7 dysfluency roughness", .isolatedDefaults)
 @MainActor struct DysfluencyRoughnessTests {
 
     // MARK: Meter

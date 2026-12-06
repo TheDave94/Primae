@@ -133,9 +133,10 @@ that failed for the WRONG reason (see below) — a test that cannot PASS is
 the mirror of one that cannot fail, and just as worthless.
 
 **2. Tests that cannot fail inflate the count.** Measured in this suite:
-`AudioEngineTests`' 37 methods skip unconditionally on the simulator
+`AudioEngineTests`' 29 methods (37 before AUDIOPATH deleted the r16 player
+path; re-measured 2026-12-06) skip unconditionally on the simulator
 (`XCTSkip` in `setUp`, correct — AVAudioEngine crashes the sim) and **CI is
-a simulator**, so 37 tests contribute to the count and nothing to CI's
+a simulator**, so 29 tests contribute to the count and nothing to CI's
 evidence. `PerformanceBenchmarkTests`' 5 have no assertions, and
 `StrokeTrackerRegressionGateTests`' 5 are `measure`-only with no committed
 baseline — CI starts clean, so each run establishes fresh baselines and
@@ -302,6 +303,12 @@ on a setting, give the production type a **seam** for it
 (`LetterRepository.init(weight:)` was added for exactly this) and inject
 the value; never flip a global and rely on a `defer` to put it back, because
 the window between the two is where every other test runs.
+Every PrimaeNativeTests suite carries `.isolatedDefaults`; inside it
+`UserDefaults.standard` is a per-test domain (P-12). Exempt by name:
+`HostedTestIsolationTests`. `scripts/check_isolated_defaults.py` (pinned by
+`scripts/tests/test_isolated_defaults_guard.py`, CI "Script tests") fails on a
+suite, an implicit suite or a free `@Test` without it; it is a source scan, so
+it runs on CI/the Mac, not on the iPad.
 
 **MEASURED 2026-09-17 — a thorough test file that never executes.**
 `StrokeCalibrationOverlayHelpersTests.swift` was wholly `#if !STUDY_BUILD`,
@@ -332,11 +339,13 @@ arm configuration) is reached by two code hits (re-measured 2026-11-16):
 `NewParticipantResetTests` reads `SettingsView.defaultsKey`, and
 `ComparisonControlDomainsTests` pins the Vergleichsmodus panel's option
 lists, ranges, steps and "(Vorgabe)" labels against the store through the
-extracted `ComparisonControlDomains`. Its 34 `@State` properties themselves
+extracted `ComparisonControlDomains`. Its 32 `@State` properties themselves
+(re-measured 2026-12-06, after audit P-14 removed three dead ones)
 are still untested.
-`StoreFileQuarantine` (data-loss prevention), `CalibrationSessionLogger`
-(corpus capture) and `LetterStars` / `PhaseDotIndicator` **are now
-genuinely covered** (`ce5a6dea`, `4c9ff51f`); the 2026-09-17 list must
+`StoreFileQuarantine` (data-loss prevention) and `LetterStars` /
+`PhaseDotIndicator` **are now genuinely covered** (`CalibrationSessionLogger`
+was too, and was then deleted as dead code with its tests, audit P-14,
+2026-12-06: its only caller went with R-120) (`ce5a6dea`, `4c9ff51f`); the 2026-09-17 list must
 not be read as current.
 
 > **Note:** `xcodebuild` is NOT available on claudebox (Linux). Only Swift syntax
@@ -1577,8 +1586,8 @@ Every change in this list needs, before it lands: (1) **read `docs/LESSONS.md` f
 - Animations use SwiftUI `.transition()` and `withAnimation {}`
 - Debug features gated on `vm.showDebug`
 - German UI text (the app is for German-speaking children)
-- Child-facing screens (Schule and the overlays during practice; Werkstatt, Fortschritte and Onboarding were deleted with the casual code, R-120) must work via icons + animation + TTS, not text — the target audience is 5–6 yr-old Volksschule 1. Klasse children who can't or barely read. Text is fine for parent-area screens (Settings, ParentDashboard, ResearchDashboard, Datenexport).
-- Design tokens: read from `PrimaeNative/Theme/{Colors, Radii, Fonts}.swift`. Color values are auto-flipping light/dark via `Color("name")` (Asset-Catalog colorsets); fonts via `Font.display(_:weight:)` / `Font.body(_:weight:)` / `Font.cursive(_:)`. The picker for the appearance override lives in the parent area as "Erscheinungsbild" (System / Hell / Dunkel).
+- Child-facing screens (Schule and the overlays during practice; Werkstatt, Fortschritte and Onboarding were deleted with the casual code, R-120) must work via icons + animation + TTS, not text — the target audience is 5–6 yr-old Volksschule 1. Klasse children who can't or barely read. Text is fine for parent-area screens (Settings, ResearchDashboard, Datenexport; the ParentDashboard "Übersicht" was deleted with the casual code, R-120).
+- Design tokens: read from `PrimaeNative/Theme/{Colors, Radii, Fonts}.swift`. Color values are auto-flipping light/dark via `Color("name")` (Asset-Catalog colorsets); fonts via `Font.display(_:weight:)` / `Font.body(_:weight:)` / `Font.cursive(_:)`. A study build pins the light appearance (`PrimaeApp.swift:72`, `.preferredColorScheme(vm.studyMode ? .light : …)`); the "Erscheinungsbild" picker that set the override is gone from `SettingsView` (R-120; its leftover `@AppStorage` deleted by audit P-14, 2026-12-06).
 - Run `git config core.quotePath false` in every fresh clone. 35 of the ~500 tracked paths carry umlauts (`PrimaeNative/Resources/Letters/F/Föhn.mp3`, `.../Regular/Ä/strokes.json`, …); under git's default `quotePath=true` those come back octal-escaped and double-quoted (`"…/F\303\266hn.mp3"`), so any instrument that greps or diffs tracked paths silently drops exactly the letter assets that matter. This setting lives in `.git/config`, which is untracked — a fresh clone does NOT inherit it, which is why it is written down here.
 
 ## Visual sweep workflow

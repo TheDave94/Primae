@@ -10,7 +10,7 @@ import CoreGraphics
 @testable import PrimaeNative
 
 @MainActor
-@Suite struct LingeringInkOnLoadTests {
+@Suite(.isolatedDefaults) struct LingeringInkOnLoadTests {
 
     @Test func loadingALetterClearsLingeringInk() throws {
         let vm = TracingViewModel(.stub)

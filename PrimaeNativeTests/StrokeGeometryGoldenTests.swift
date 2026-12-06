@@ -38,6 +38,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct StrokeGeometryGoldenTests {
 

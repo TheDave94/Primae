@@ -11,7 +11,7 @@ import Testing
 import SwiftUI
 @testable import PrimaeNative
 
-@Suite @MainActor struct OrientationHoldTests {
+@Suite(.isolatedDefaults) @MainActor struct OrientationHoldTests {
 
     private var cue: String { ChildSpeechLibrary.phaseEntry(.observe) }
 

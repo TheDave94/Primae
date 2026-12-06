@@ -7,7 +7,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite @MainActor struct RetrievalSchedulerTests {
+@Suite(.isolatedDefaults) @MainActor struct RetrievalSchedulerTests {
 
     // Each test uses a fresh UserDefaults state by passing `initialCounter`
     // explicitly. That sidesteps cross-test contamination from the

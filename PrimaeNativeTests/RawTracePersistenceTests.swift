@@ -16,7 +16,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite(.serialized) @MainActor struct RawTracePersistenceTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct RawTracePersistenceTests {
 
     private func vmWith(_ store: StubRawTraceStore) -> TracingViewModel {
         TracingViewModel(.stub.with(rawTraceStore: store))

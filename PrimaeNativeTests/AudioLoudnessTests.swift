@@ -14,6 +14,7 @@ import Foundation
 import AVFoundation
 @testable import PrimaeNative
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct AudioLoudnessTests {
 

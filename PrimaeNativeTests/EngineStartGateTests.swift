@@ -49,7 +49,7 @@ final class FakeStartOps {
     }
 }
 
-@Suite("SDK27: the engine starts only after the asynchronous activation")
+@Suite("SDK27: the engine starts only after the asynchronous activation", .isolatedDefaults)
 @MainActor struct EngineStartGateTests {
 
     /// Lets the gate's task reach its `await` (or finish after a release).

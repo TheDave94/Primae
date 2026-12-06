@@ -376,10 +376,7 @@ struct TracingCanvasView: View {
                     onSingleTouchMoved:  { pt, t, size in vm.updateTouch(at: pt, t: t, canvasSize: size, fromPencil: false) },
                     onSingleTouchEnded:  { vm.endTouch(fromPencil: false) },
                     // A system cancel is not a lift (R-024).
-                    onSingleTouchCancelled: { vm.cancelTouch(fromPencil: false) },
-                    // Two-finger swipe cycles audio variants.
-                    onTwoFingerSwipeUp:   { vm.nextAudioVariant() },
-                    onTwoFingerSwipeDown: { vm.previousAudioVariant() }
+                    onSingleTouchCancelled: { vm.cancelTouch(fromPencil: false) }
                 )
                 .allowsHitTesting(vm.learningPhase != .direct && !vm.isCalibrating)
             )
@@ -789,8 +786,6 @@ private struct UnifiedTouchOverlay: UIViewRepresentable {
     let onSingleTouchMoved: (CGPoint, CFTimeInterval, CGSize) -> Void
     let onSingleTouchEnded: () -> Void
     let onSingleTouchCancelled: () -> Void
-    let onTwoFingerSwipeUp: () -> Void
-    let onTwoFingerSwipeDown: () -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
@@ -798,29 +793,21 @@ private struct UnifiedTouchOverlay: UIViewRepresentable {
             onSingleTouchBegan:   onSingleTouchBegan,
             onSingleTouchMoved:   onSingleTouchMoved,
             onSingleTouchEnded:   onSingleTouchEnded,
-            onSingleTouchCancelled: onSingleTouchCancelled,
-            onTwoFingerSwipeUp:   onTwoFingerSwipeUp,
-            onTwoFingerSwipeDown: onTwoFingerSwipeDown
+            onSingleTouchCancelled: onSingleTouchCancelled
         )
     }
 
     func makeUIView(context: Context) -> TouchView {
         let view = TouchView(coordinator: context.coordinator)
         view.backgroundColor        = .clear
-        // Multi-touch on so the 2-finger pan recognizer fires.
-        view.isMultipleTouchEnabled = true
-        let pan = UIPanGestureRecognizer(
-            target: context.coordinator,
-            action: #selector(Coordinator.handleTwoFingerPan(_:))
-        )
-        pan.minimumNumberOfTouches = 2
-        pan.maximumNumberOfTouches = 2
-        // Don't eat an in-progress 1-finger trace.
-        pan.cancelsTouchesInView = false
-        pan.delegate = context.coordinator
-        // Not in a study build (B10, 2026-11-02). The swipe it serves
+        // Multi-touch on: the arbiter (`CanvasTouchArbiter`) must see every
+        // finger on this view to pick the pen (A20 / UI-1). It once also
+        // fed a 2-finger pan recognizer, which is gone; it was never added
+        // to the view after B10 and was deleted as dead code (audit P-14,
+        // 2026-12-06). B10, 2026-11-02, on why it was removed: the swipe it served
         // (cycling audio takes) is a no-op in a study session
-        // (`nextAudioVariant` returns when `studyMode`), and the recogniser
+        // (`nextAudioVariant` returned when `studyMode`; it was deleted as dead
+        // code with this recognizer, audit P-14), and the recogniser
         // is not inert: MEASURED on the iPad, with a palm resting on the
         // canvas, a finger's moves did not reach this view until the pan
         // began (the first ~20 pt of the stroke lost), and then arrived
@@ -860,35 +847,28 @@ private struct UnifiedTouchOverlay: UIViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject {
         var canvasSize: CGSize
         private let onSingleTouchBegan: (CGPoint, CFTimeInterval) -> Void
         private let onSingleTouchMoved: (CGPoint, CFTimeInterval, CGSize) -> Void
         private let onSingleTouchEnded: () -> Void
         private let onSingleTouchCancelled: () -> Void
-        private let onTwoFingerSwipeUp: () -> Void
-        private let onTwoFingerSwipeDown: () -> Void
 
         /// Which finger on THIS view is the child's pen (UI-1 / A20 / B10,
         /// 2026-11-02). Keyed by the touch's object identity; every entry
         /// is removed on its end or cancel.
         private var arbiter = CanvasTouchArbiter<ObjectIdentifier>()
-        private var twoFingerSwipeFired = false
 
         init(canvasSize: CGSize,
              onSingleTouchBegan: @escaping (CGPoint, CFTimeInterval) -> Void,
              onSingleTouchMoved: @escaping (CGPoint, CFTimeInterval, CGSize) -> Void,
              onSingleTouchEnded: @escaping () -> Void,
-             onSingleTouchCancelled: @escaping () -> Void,
-             onTwoFingerSwipeUp: @escaping () -> Void,
-             onTwoFingerSwipeDown: @escaping () -> Void) {
+             onSingleTouchCancelled: @escaping () -> Void) {
             self.canvasSize           = canvasSize
             self.onSingleTouchBegan   = onSingleTouchBegan
             self.onSingleTouchMoved   = onSingleTouchMoved
             self.onSingleTouchEnded   = onSingleTouchEnded
             self.onSingleTouchCancelled = onSingleTouchCancelled
-            self.onTwoFingerSwipeUp   = onTwoFingerSwipeUp
-            self.onTwoFingerSwipeDown = onTwoFingerSwipeDown
         }
 
         func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?, in view: UIView) {
@@ -970,39 +950,6 @@ private struct UnifiedTouchOverlay: UIViewRepresentable {
             guard let first = replay.first else { return }
             onSingleTouchBegan(first.point, first.time)
             for s in replay.dropFirst() { onSingleTouchMoved(s.point, s.time, canvasSize) }
-        }
-
-        @objc func handleTwoFingerPan(_ gesture: UIPanGestureRecognizer) {
-            switch gesture.state {
-            case .began, .possible:
-                twoFingerSwipeFired = false
-            case .changed:
-                // Fire once per gesture on threshold crossing so the
-                // user doesn't have to lift fingers first.
-                guard !twoFingerSwipeFired, let view = gesture.view else { return }
-                let dy = gesture.translation(in: view).y
-                let threshold: CGFloat = 50
-                if dy < -threshold {
-                    twoFingerSwipeFired = true
-                    onTwoFingerSwipeUp()
-                } else if dy > threshold {
-                    twoFingerSwipeFired = true
-                    onTwoFingerSwipeDown()
-                }
-            case .ended, .cancelled, .failed:
-                twoFingerSwipeFired = false
-            @unknown default:
-                break
-            }
-        }
-
-        // 1-finger and 2-finger gestures are disjoint, so simultaneous
-        // recognition can't conflict.
-        func gestureRecognizer(
-            _ gestureRecognizer: UIGestureRecognizer,
-            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
-        ) -> Bool {
-            true
         }
     }
 }

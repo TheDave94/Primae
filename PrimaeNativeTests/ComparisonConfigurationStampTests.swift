@@ -86,7 +86,7 @@ private final class StampCapturingStore: ParentDashboardStoring {
 
 // MARK: - Suite
 
-@Suite @MainActor struct ComparisonConfigurationStampTests {
+@Suite(.isolatedDefaults) @MainActor struct ComparisonConfigurationStampTests {
 
     private let canvas = CGSize(width: 400, height: 400)
 

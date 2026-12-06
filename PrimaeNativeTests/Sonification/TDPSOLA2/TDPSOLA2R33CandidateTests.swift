@@ -17,7 +17,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("R33: production is C3d-C5-M17 (items 11, 15, 17); the other shipped sets keep them OFF; device renders equal the offline bench's")
+@Suite("R33: production is C3d-C5-M17 (items 11, 15, 17); the other shipped sets keep them OFF; device renders equal the offline bench's", .isolatedDefaults)
 nonisolated struct TDPSOLA2R33CandidateTests {
 
     static func c3dc5(_ m17: Bool) -> TDPSOLA2Options {

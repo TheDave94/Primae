@@ -16,7 +16,7 @@ import Foundation
 import AVFoundation
 @testable import PrimaeNative
 
-@Suite("POP2 pops and loudness")
+@Suite("POP2 pops and loudness", .isolatedDefaults)
 nonisolated struct PopOnsetRegressionTests {
     static let sr = LiveSonificationKernel.referenceSampleRate
 

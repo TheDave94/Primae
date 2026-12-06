@@ -15,6 +15,8 @@
 //     `PhaseSessionRecord.init`.
 //   - exportCarriesProtocolRevisionFromTheRecord: drop `"protocolRevision"` from
 //     the exporter's header array.
+//   - mergedRevisionsAreDated (P-05): set r36's mergedAtUTC back to nil, or
+//     to `StudyProtocol.pendingMerge`.
 //   - legacyRowDecodesRevisionAsNil: change the decode to
 //     `(try? c.decode(Int.self, forKey: .protocolRevision)) ?? StudyProtocol.revision`.
 
@@ -22,7 +24,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite @MainActor struct StudyProtocolTests {
+@Suite(.isolatedDefaults) @MainActor struct StudyProtocolTests {
 
     @Test("history revisions are contiguous from 1 and the last one is `revision`")
     func historyIsContiguousAndEndsAtRevision() {
@@ -34,12 +36,24 @@ import Foundation
     }
 
     @Test("every merged revision names its PR and its merge time")
-    func mergedRevisionsAreDated() {
-        // Only the newest revision may still be unmerged, apart from a
-        // number that never shipped (r29), which can have neither.
-        for entry in StudyProtocol.history.dropLast() where !entry.neverShipped {
-            #expect(entry.mergedAtUTC != nil && entry.pullRequest != nil,
-                    "revision \(entry.revision) is not the newest but has no merge date or PR")
+    func mergedRevisionsAreDated() throws {
+        // P-05 (audit 2026-12-06): `dropLast()` exempted the newest entry
+        // whether or not it had merged, so r36 shipped unstamped. Now every
+        // shipped revision needs a PR and a merge time; the ONLY exemption is
+        // the current revision while its merge time is the marked
+        // placeholder `StudyProtocol.pendingMerge` (the landing seat replaces
+        // it). A number that never shipped (r29) has neither (next test).
+        let stamp = try Regex(#"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$"#)
+        for entry in StudyProtocol.history where !entry.neverShipped {
+            #expect(entry.pullRequest != nil, "revision \(entry.revision) names no PR")
+            let merged = try #require(entry.mergedAtUTC, "revision \(entry.revision) has no merge time")
+            if merged == StudyProtocol.pendingMerge {
+                #expect(entry.revision == StudyProtocol.revision,
+                        "revision \(entry.revision) is not the current one but still carries the pending-merge placeholder")
+            } else {
+                #expect(merged.wholeMatch(of: stamp) != nil,
+                        "revision \(entry.revision) merge time \(merged) is not yyyy-MM-dd HH:mm (UTC)")
+            }
         }
     }
 

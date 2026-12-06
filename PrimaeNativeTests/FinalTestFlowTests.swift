@@ -202,7 +202,7 @@ final class FinalTestRig {
 // MARK: - Decisions as plain values
 
 @MainActor
-@Suite struct FinalTestRulesTests {
+@Suite(.isolatedDefaults) struct FinalTestRulesTests {
 
     @Test("the test letters are the trained letters in TRAINING order, each once")
     func lettersFollowTrainingOrder() {
@@ -292,7 +292,7 @@ final class FinalTestRig {
 // MARK: - The bubbles
 
 @MainActor
-@Suite struct PauseBubblesTests {
+@Suite(.isolatedDefaults) struct PauseBubblesTests {
 
     @Test("a bubble is a pure function of its index and age")
     func deterministic() {
@@ -337,7 +337,7 @@ final class FinalTestRig {
 // MARK: - Settings, revision, prompt set
 
 @MainActor
-@Suite struct FinalTestSettingsTests {
+@Suite(.isolatedDefaults) struct FinalTestSettingsTests {
 
     typealias S = StudyComparisonSettings
 
@@ -432,7 +432,7 @@ final class FinalTestRig {
 // MARK: - The flow through the view model
 
 @MainActor
-@Suite struct FinalTestFlowTests {
+@Suite(.isolatedDefaults) struct FinalTestFlowTests {
 
     @Test("the third trained letter starts the pause: no celebration, no end screen, navigation held")
     func trainingEndsInThePause() async {
@@ -741,7 +741,7 @@ final class FinalTestRig {
 // MARK: - No arm sound
 
 @MainActor
-@Suite struct FinalTestSilenceTests {
+@Suite(.isolatedDefaults) struct FinalTestSilenceTests {
 
     /// A whole final-test letter in `arm`, measuring the engine from the pause
     /// on: the sound arms play in training (the control) and not in the test.
@@ -786,7 +786,7 @@ final class FinalTestRig {
 // MARK: - The export
 
 @MainActor
-@Suite struct FinalTestExportTests {
+@Suite(.isolatedDefaults) struct FinalTestExportTests {
 
     @Test("a final-test row records planned and MEASURED glimpse, planned pause and the hide-to-touch latency")
     func rowCarriesTheFacts() async throws {

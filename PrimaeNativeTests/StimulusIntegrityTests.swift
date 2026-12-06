@@ -28,7 +28,7 @@ import Foundation
 import CryptoKit
 @testable import PrimaeNative
 
-@Suite struct StimulusIntegrityTests {
+@Suite(.isolatedDefaults) struct StimulusIntegrityTests {
 
     /// sha256 of `Resources/Sonification/spatial_carrier.wav` measured at
     /// origin/main c9166da7 (176444 bytes, mono, 44.1 kHz, 16-bit, 2.000 s). A new

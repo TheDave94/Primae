@@ -18,7 +18,7 @@ import Foundation
 import AVFoundation
 @testable import PrimaeNative
 
-@Suite("D13.1: the arm sounds reach the same level through the engine's topology")
+@Suite("D13.1: the arm sounds reach the same level through the engine's topology", .isolatedDefaults)
 struct ArmLevelMatchingTests {
 
     static func resolve(_ f: String) -> URL? {

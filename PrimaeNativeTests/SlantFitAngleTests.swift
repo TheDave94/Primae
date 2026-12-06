@@ -26,7 +26,7 @@ extension SlantFixtures {
 }
 
 @MainActor
-@Suite struct SlantFitAngleTests {
+@Suite(.isolatedDefaults) struct SlantFitAngleTests {
 
     private static func leanDegrees(_ ref: LetterStrokes) -> Double {
         atan(Double(SlantFixtures.lean(ref))) * 180 / Double.pi

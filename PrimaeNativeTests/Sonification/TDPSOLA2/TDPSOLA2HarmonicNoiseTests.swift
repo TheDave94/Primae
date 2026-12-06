@@ -15,7 +15,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("C1 item 4: harmonic/noise split and noise swap")
+@Suite("C1 item 4: harmonic/noise split and noise swap", .isolatedDefaults)
 nonisolated struct TDPSOLA2HarmonicNoiseTests {
 
     static let sr = LiveSonificationKernel.referenceSampleRate

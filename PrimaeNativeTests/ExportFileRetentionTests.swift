@@ -31,7 +31,7 @@ import Foundation
 import UIKit
 @testable import PrimaeNative
 
-@Suite @MainActor struct ExportFileRetentionTests {
+@Suite(.isolatedDefaults) @MainActor struct ExportFileRetentionTests {
 
     private func scratchDirectory(_ label: String) throws -> URL {
         let dir = FileManager.default.temporaryDirectory

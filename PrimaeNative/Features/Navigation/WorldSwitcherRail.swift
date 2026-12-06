@@ -140,35 +140,6 @@ struct WorldSwitcherRail: View {
         .accessibilityLabel("Navigationsleiste")
     }
 
-    // MARK: - World buttons
-    //
-    // Gated at the DECLARATION, not merely where `body` uses it: a
-    // gated call site leaves the declaration compiling, and
-    // `worldButton(for:)` references `.fortschritte`, which does not
-    // exist in a study build.
-
-    private func starBadge(count: Int) -> some View {
-        Text(badgeText(for: count))
-            .font(.body(FontSize.xs, weight: .bold))
-            .foregroundStyle(Color.paper)
-            .padding(.horizontal, 4).padding(.vertical, 1)
-            .background(Color.star, in: Capsule())
-            .overlay(Capsule().stroke(Color.paper, lineWidth: 1))
-            .accessibilityLabel("\(count) Sterne")
-    }
-
-    private func badgeText(for n: Int) -> String {
-        n > 99 ? "99+" : "\(n)"
-    }
-
-    /// Sum of quality-gated star counts across letters. Delegates to
-    /// `LetterStars.total`, the same call `SchuleWorldView`'s badge makes —
-    /// the two were separate copies of this expression, each with a comment
-    /// claiming agreement, and nothing enforced it (audit 2026-09-20).
-    private var starTotal: Int {
-        LetterStars.total(for: vm.allProgress)
-    }
-
     // MARK: - Gear long-press
 
     @ViewBuilder

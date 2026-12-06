@@ -48,7 +48,7 @@ import CoreGraphics
 @testable import PrimaeNative
 
 @MainActor
-@Suite struct StudyAutoAdvanceTests {
+@Suite(.isolatedDefaults) struct StudyAutoAdvanceTests {
 
     private let canvas = CGSize(width: 400, height: 400)
 

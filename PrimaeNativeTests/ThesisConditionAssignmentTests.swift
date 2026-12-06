@@ -5,7 +5,7 @@ import Foundation
 import Testing
 @testable import PrimaeNative
 
-@Suite(.serialized) @MainActor struct ThesisConditionAssignmentTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct ThesisConditionAssignmentTests {
 
     @Test("Same UUID always maps to the same condition")
     func stable_assignment() {

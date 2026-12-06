@@ -14,7 +14,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("r22: a recorded onset stays under full scale at its loudness gain")
+@Suite("r22: a recorded onset stays under full scale at its loudness gain", .isolatedDefaults)
 nonisolated struct OnsetCeilingTests {
 
     static let sr = LiveSonificationKernel.referenceSampleRate

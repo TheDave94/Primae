@@ -44,6 +44,7 @@ private extension MockResourceProvider {
     }
 }
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct LetterRepositoryTests {
 

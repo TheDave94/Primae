@@ -24,7 +24,7 @@ nonisolated enum C1Make {
     static func with(_ f: (inout TDPSOLA2Options) -> Void) -> TDPSOLA2Options { var o = TDPSOLA2Options.default; f(&o); return o }
 }
 
-@Suite("C1 TDPSOLA2: the copy is the shipped renderer where it should be")
+@Suite("C1 TDPSOLA2: the copy is the shipped renderer where it should be", .isolatedDefaults)
 nonisolated struct TDPSOLA2IdentityTests {
 
     struct LCG {
@@ -133,7 +133,7 @@ nonisolated struct TDPSOLA2IdentityTests {
     }
 }
 
-@Suite("C1 TDPSOLA2: the device renders what the lane's macOS driver rendered")
+@Suite("C1 TDPSOLA2: the device renders what the lane's macOS driver rendered", .isolatedDefaults)
 nonisolated struct TDPSOLA2RenderHashTests {
     /// FNV-1a of a 2 s render (default options, rate 0.8, +450 c, gain 1), computed by the lane's macOS driver (-O and
     /// -Onone alike, 2026-11-23). Equal on the iPad = the harness WAVs (rendered on macOS) are what the device plays.

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import PrimaeNative
 
+@Suite(.isolatedDefaults)
 struct LetterSchedulerTests {
 
     private let scheduler = LetterScheduler.standard
@@ -250,6 +251,7 @@ struct LetterSchedulerTests {
 
 // MARK: - LetterOrderingStrategy
 
+@Suite(.isolatedDefaults)
 struct LetterOrderingStrategyTests {
 
     @Test("motorSimilarity matches the spec ordering")

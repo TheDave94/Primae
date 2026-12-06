@@ -14,7 +14,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite(.serialized) @MainActor struct StrokeAnalysisMemoTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct StrokeAnalysisMemoTests {
 
     private let canvas = CGSize(width: 1270, height: 874)
 

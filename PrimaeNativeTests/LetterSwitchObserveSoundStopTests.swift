@@ -48,7 +48,7 @@ private final class SwitchRecordingAudio: AudioControlling {
     func cancelPendingLifecycleWork() {}
 }
 
-@Suite(.serialized) @MainActor
+@Suite(.serialized, .isolatedDefaults) @MainActor
 struct LetterSwitchObserveSoundStopTests {
 
     private func makeVM(audio: SwitchRecordingAudio, arm: PilotAudioCondition) -> TracingViewModel {

@@ -24,7 +24,7 @@ import CoreGraphics
 // MARK: - A21
 
 @MainActor
-@Suite struct CanvasGhostPlanTests {
+@Suite(.isolatedDefaults) struct CanvasGhostPlanTests {
 
     private func studyVM() -> TracingViewModel {
         var deps = TracingDependencies.stub
@@ -69,7 +69,7 @@ import CoreGraphics
 
 // MARK: - A23
 
-@Suite struct ComparisonResetChangeTests {
+@Suite(.isolatedDefaults) struct ComparisonResetChangeTests {
 
     @Test("a reset on an untouched store reports no change")
     func resetOnDefaultsIsNoChange() {
@@ -100,7 +100,7 @@ import CoreGraphics
 // MARK: - UI-1 / B10
 
 @MainActor
-@Suite struct CanvasTouchArbiterTests {
+@Suite(.isolatedDefaults) struct CanvasTouchArbiterTests {
 
     typealias Arbiter = CanvasTouchArbiter<Int>
     typealias Sample = Arbiter.Sample

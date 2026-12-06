@@ -16,7 +16,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite("R20 stage smoothing in seconds") nonisolated struct StageSmoothingSecondsTests {
+@Suite("R20 stage smoothing in seconds", .isolatedDefaults) nonisolated struct StageSmoothingSecondsTests {
     static let sizes: [R20.Pattern] = [.fixed(64), .fixed(128), .ipad, .fixed(256), .fixed(512), .fixed(1024)]
 
     /// y_on and y_off with `event` applied to `on` after 0.3 s (the sound is steady by then).
@@ -152,7 +152,7 @@ extension R20.Pattern: CustomTestStringConvertible {
     var testDescription: String { description }
 }
 
-@Suite("R21 the distance low-pass is the 2-pole") nonisolated struct TwoPoleLowpassTests {
+@Suite("R21 the distance low-pass is the 2-pole", .isolatedDefaults) nonisolated struct TwoPoleLowpassTests {
 
     /// Steady-state gain of a probe sine through the filter at `ratio` x the cutoff.
     static func gain(ratio: Double, cutoff: Double = 1000) -> Double {
@@ -228,7 +228,7 @@ extension R20.Pattern: CustomTestStringConvertible {
     }
 }
 
-@Suite("R20 direction mute hysteresis") @MainActor struct DirectionHysteresisTests {
+@Suite("R20 direction mute hysteresis", .isolatedDefaults) @MainActor struct DirectionHysteresisTests {
 
     @Test("the pure mapping: no hysteresis unless asked (r18/r19 semantics), then release above the margin")
     func pureMapping() {

@@ -16,7 +16,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite("r17 TDPSOLA: OPT-T rebase is bit-identical")
+@Suite("r17 TDPSOLA: OPT-T rebase is bit-identical", .isolatedDefaults)
 nonisolated struct TDPSOLAIdentityTests {
 
     struct LCG {

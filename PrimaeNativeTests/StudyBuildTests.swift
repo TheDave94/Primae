@@ -12,7 +12,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite struct StudyBuildTests {
+@Suite(.isolatedDefaults) struct StudyBuildTests {
 
     /// Read from the production constant, not re-typed: a test that
     /// hardcodes the key would keep passing if the app started writing a

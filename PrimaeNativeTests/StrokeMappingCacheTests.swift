@@ -28,7 +28,7 @@ import SwiftUI
 @testable import PrimaeNative
 
 @MainActor
-@Suite
+@Suite(.isolatedDefaults)
 struct StrokeMappingCacheTests {
 
     // MARK: fixtures

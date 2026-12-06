@@ -63,7 +63,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite("R-086 export and archive-load scale measurement")
+@Suite("R-086 export and archive-load scale measurement", .isolatedDefaults)
 struct ExportScaleMeasurementTests {
 
     /// The fixture's shape. Edit here to re-measure at another scale.

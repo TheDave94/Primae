@@ -37,7 +37,7 @@ import CoreGraphics
 // MARK: - 1. The star calculator
 
 @MainActor
-@Suite struct LetterStarsTests {
+@Suite(.isolatedDefaults) struct LetterStarsTests {
 
     /// A score map for every phase at the same value, keyed the way the
     /// persisted JSON keys it.
@@ -154,7 +154,7 @@ import CoreGraphics
 // MARK: - 2. The phase-progress dots
 
 @MainActor
-@Suite(.serialized) struct PhaseDotIndicatorTests {
+@Suite(.serialized, .isolatedDefaults) struct PhaseDotIndicatorTests {
 
     // MARK: The instrument
 
@@ -348,7 +348,7 @@ import CoreGraphics
 /// (`allProgress[canonicalKey(letter)]`) start describing different letters,
 /// and the badge total stops matching the gallery.
 @MainActor
-@Suite struct StarTotalInputTests {
+@Suite(.isolatedDefaults) struct StarTotalInputTests {
 
     private func makeStore() -> (JSONProgressStore, URL) {
         let url = FileManager.default.temporaryDirectory

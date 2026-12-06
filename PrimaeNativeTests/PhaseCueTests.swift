@@ -31,7 +31,7 @@ import CoreGraphics
 @testable import PrimaeNative
 
 @MainActor
-@Suite struct PhaseCueTests {
+@Suite(.isolatedDefaults) struct PhaseCueTests {
 
     private let canvas = CGSize(width: 400, height: 400)
 

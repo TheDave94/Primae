@@ -20,7 +20,7 @@ private func date(_ year: Int, _ month: Int, _ day: Int) -> Date {
     return utcCalendar().date(from: c)!
 }
 
-@Suite @MainActor struct StreakStoreTests {
+@Suite(.isolatedDefaults) @MainActor struct StreakStoreTests {
 
     @Test func initialState_allZero() {
         let store = makeStore()

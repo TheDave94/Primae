@@ -27,7 +27,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite @MainActor struct TestFixtureContractTests {
+@Suite(.isolatedDefaults) @MainActor struct TestFixtureContractTests {
 
     /// The fixture must not inherit `studyMode` from the build it was
     /// compiled into.

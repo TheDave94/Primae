@@ -2,6 +2,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
+@Suite(.isolatedDefaults)
 @MainActor
 struct ParentDashboardExporterTests {
 

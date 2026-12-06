@@ -13,7 +13,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite @MainActor struct RecognizerWarmUpTests {
+@Suite(.isolatedDefaults) @MainActor struct RecognizerWarmUpTests {
 
     @Test("R-034: the load policy attempts once, retries once after a failure, then stops")
     func loadPolicyRetriesOnce() {

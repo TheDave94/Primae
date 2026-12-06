@@ -11,7 +11,7 @@ import Foundation
 import CoreML
 @testable import PrimaeNative
 
-@Suite @MainActor struct RecognizerIdentityStampTests {
+@Suite(.isolatedDefaults) @MainActor struct RecognizerIdentityStampTests {
 
     private static let identity = RecognizerIdentity(model: "sha256:0123456789abcdef", computeUnits: "cpuOnly")
     private static let reading = RecognitionResult(predictedLetter: "A", confidence: 0.9,

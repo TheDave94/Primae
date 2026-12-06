@@ -63,7 +63,7 @@ final class HostSpy: LiveSonificationHost {
     var debugAudioStateSummary: String { "" }
 }
 
-@Suite("r17 live voice: r16 semantics re-derived")
+@Suite("r17 live voice: r16 semantics re-derived", .isolatedDefaults)
 @MainActor struct LiveSonificationAudioTests {
 
     static let sr = LiveSonificationKernel.referenceSampleRate
@@ -617,6 +617,22 @@ final class HostSpy: LiveSonificationHost {
         #expect(r.sound() > 0.01)
     }
 
+    // P-08 (audit 2026-12-06): `ArmGatedAudio` (every production view model's engine) did not forward the state
+    // summary, so the protocol extension's "" answered through it. Read through the existential, as the view model
+    // reads it. Mutation check: delete the gate's `debugAudioStateSummary` -> RED.
+    @Test("P-08: the arm gate forwards the live engine's state summary; the silent arm's is the silent engine's")
+    func gateForwardsStateSummary() {
+        let r = Rig()
+        let gate = ArmGatedAudio(engine: r.voice, arm: .phoneme)
+        let audio: AudioControlling = gate
+        gate.loadAudioFile(named: "a", autoplay: true)
+        #expect(audio.debugAudioStateSummary == r.voice.debugAudioStateSummary)
+        #expect(audio.debugAudioStateSummary.hasSuffix("voice=true loaded=true"),
+                "the gate did not forward the voice's state: \"\(audio.debugAudioStateSummary)\"")
+        gate.enter(.silent)
+        #expect(audio.debugAudioStateSummary == SilentAudio().debugAudioStateSummary)
+    }
+
     @Test("rate, pan and pitch reach the kernel, clamped as AudioEngine clamps")
     func coupling() {
         let r = Rig()
@@ -635,7 +651,7 @@ final class HostSpy: LiveSonificationHost {
 
 // POPCAP (2026-11-04): a load must use a renderer pair the launch prewarm
 // already built instead of building its own on the main actor.
-@Suite("POPCAP: prewarmed renderers are used, not rebuilt on the main actor")
+@Suite("POPCAP: prewarmed renderers are used, not rebuilt on the main actor", .isolatedDefaults)
 @MainActor struct PrewarmedRendererTests {
 
     @Test func loadTakesThePrewarmedPairAndBuildsNothingOnMain() {

@@ -13,7 +13,7 @@ import Testing
 import SwiftUI
 @testable import PrimaeNative
 
-@Suite @MainActor struct ScenePhaseInterruptionTests {
+@Suite(.isolatedDefaults) @MainActor struct ScenePhaseInterruptionTests {
 
     private func freeWriteRig() -> LifecycleRig {
         let rig = LifecycleRig()

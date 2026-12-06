@@ -22,7 +22,7 @@ import Foundation
 @testable import PrimaeNative
 
 @MainActor
-@Suite struct RecognitionTokenTrackerTests {
+@Suite(.isolatedDefaults) struct RecognitionTokenTrackerTests {
 
     @Test("a fresh tracker has nothing in flight")
     func freshTrackerIsIdle() {

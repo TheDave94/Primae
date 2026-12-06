@@ -37,7 +37,7 @@ private func lineReference(checkpointRadius: CGFloat = 0.2) -> LetterStrokes {
     )
 }
 
-@Suite @MainActor struct MeasurementLayerTests {
+@Suite(.isolatedDefaults) @MainActor struct MeasurementLayerTests {
 
     // MARK: - 2a. spatialDeviation is captured, not just displayed
 

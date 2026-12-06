@@ -14,7 +14,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite @MainActor struct AudioPreflightTests {
+@Suite(.isolatedDefaults) @MainActor struct AudioPreflightTests {
 
     private func vm(arm: PilotAudioCondition, env: FixedDeliveryEnvironment) -> TracingViewModel {
         var deps = TracingDependencies.stub

@@ -13,7 +13,7 @@ import Testing
 import UIKit
 @testable import PrimaeNative
 
-@Suite struct PencilReplayGateTests {
+@Suite(.isolatedDefaults) struct PencilReplayGateTests {
 
     private static let squeezePhases: [UIPencilInteraction.Phase] =
         [.began, .changed, .ended, .cancelled]

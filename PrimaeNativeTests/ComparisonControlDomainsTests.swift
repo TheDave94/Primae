@@ -21,7 +21,7 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
-@Suite @MainActor struct ComparisonControlDomainsTests {
+@Suite(.isolatedDefaults) @MainActor struct ComparisonControlDomainsTests {
 
     private typealias S = StudyComparisonSettings
     private typealias C = StudyComparisonConfiguration

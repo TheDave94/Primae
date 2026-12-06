@@ -9,7 +9,7 @@ import Testing
 @testable import PrimaeNative
 
 @MainActor
-@Suite struct CalibrationStoreTests {
+@Suite(.isolatedDefaults) struct CalibrationStoreTests {
 
     // Helper: absolute URL for a given (schriftArt, letter) pair. Matches the
     // store's internal layout so tests can clean up after themselves without

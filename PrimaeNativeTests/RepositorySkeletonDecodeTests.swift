@@ -71,7 +71,7 @@ private final class SkeletonFixtureProvider: LetterResourceProviding {
     }
 }
 
-@Suite struct RepositorySkeletonDecodeTests {
+@Suite(.isolatedDefaults) struct RepositorySkeletonDecodeTests {
 
     /// THE CLAIM: a default load (study build) does not materialise the
     /// calibrator payload, and loses nothing the app reads.

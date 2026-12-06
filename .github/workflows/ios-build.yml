@@ -55,7 +55,12 @@ env:
   # A FLOOR below the current count (measured at R-109, see the commit message), not an expectation: raise
   # it when the suite grows for good; an honest removal does not need a CI edit.
   # Raised 1350 -> 1600 on 2026-11-10: the suite ran 1694 tests at r21 (run 42504923240).
-  PRIMAE_MIN_SWIFT_TESTING_TESTS: "1600"
+  # Raised 1600 -> 2000 on 2026-12-06 (audit P-15): the suite ran 2128 tests
+  # in 296 suites at r36 in all three PrimaeNativeTests jobs of run
+  # 46532352986 (73f1ac86). At 1600, 528 tests (25%) could vanish unnoticed;
+  # 2000 leaves ~6% headroom for honest deletions (P-14 removed dead code
+  # and its tests the same day).
+  PRIMAE_MIN_SWIFT_TESTING_TESTS: "2000"
 
 # R-110: least privilege. Every job only checks out the repo and uploads
 # artefacts (upload-artifact uses the runtime token, not GITHUB_TOKEN), so
@@ -123,17 +128,8 @@ jobs:
           if [ "$rc" -ne 0 ]; then
             echo "::warning title=Skeleton audit::skeleton_audit.py exited $rc — advisory, job stays green; read the step log"
           fi
-      # scripts/tests/ (80 pytest-style functions, incl. the design-token
-      # drift gate) were executed by no workflow until 2026-09-04. Advisory
-      # on first wiring — pytest could not be installed from the audit seat
-      # to prove them green — and surfaced as a warning annotation, not
-      # masked; promote to a hard step once one run has been read.
-      - name: Script tests (advisory until first green run is read)
-        run: |
-          pip install --quiet pytest
-          if ! python3 -m pytest scripts/tests -q; then
-            echo "::warning title=scripts/tests::pytest reported failures — advisory; read the step log"
-          fi
+      # scripts/tests/ moved to the unwired_guards job (macOS) on 2026-12-06
+      # and made blocking there; see the comment on its "Script tests" step.
       - name: Stroke artifact scan
         run: |
           python3 - <<'PY'
@@ -261,9 +257,15 @@ jobs:
   unwired_guards:
     name: "Unwired-guard gate (xcode-27)"
     runs-on: xcode-27
-    timeout-minutes: 10
+    # 10 -> 20 on 2026-12-06: the job now also installs the pytest
+    # dependencies and runs scripts/tests (63 s locally).
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          # Full history: test_gate_g7's allow-list tests read the blobs of
+          # the commits the allow-list names, and skip without them.
+          fetch-depth: 0
 
       # macos, not ubuntu, and that is load-bearing. The gate PROBES each
       # --self-test by running it, so every probed script must be able to
@@ -299,6 +301,24 @@ jobs:
         run: |
           sh scripts/test_deploy_verified_pilot_build.sh
           sh scripts/test_check_test_count.sh
+
+      # scripts/tests/ (pytest; incl. the design-token drift gate, the bake
+      # gates and the forge-bridge safety tests). Executed by no workflow
+      # until 2026-09-04, then ADVISORY on ubuntu in stroke_audit — and there
+      # 23 of its 231 tests SKIPPED (run 46532352986: "208 passed, 23
+      # skipped"): the forge-bridge tests are macOS-only, the case-insensitive
+      # path test needs APFS, and two G7 allow-list tests need the history a
+      # shallow clone does not have. BLOCKING here since 2026-12-06 (audit
+      # P-15): macOS + case-insensitive APFS, and this job checks out with
+      # fetch-depth 0, so every test RUNS. MEASURED locally the same day
+      # (Python 3.12, these dependencies): "231 passed, 2 subtests passed".
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: "Script tests (pytest scripts/tests, blocking)"
+        run: |
+          python3 -m pip install --quiet pytest pillow numpy "scikit-image>=0.21" fonttools
+          python3 -m pytest scripts/tests -q -rs
 
   xcode_test:
     name: "Build & Test — ${{ matrix.simulator }} (xcode-27)"
@@ -557,13 +577,58 @@ jobs:
             -project Primae/Primae.xcodeproj \
             -scheme Primae
 
+      # Same pre-boot as xcode_test (copied from its "Boot simulator" step,
+      # keep the two in step): `name=…,OS=latest` hung 3/3 times on the
+      # dual-runtime xcode-27 image there, and this job used the same
+      # destination until 2026-12-06 (audit P-15).
+      - name: Boot simulator — iPad (A16)
+        id: sim
+        env:
+          SIM_NAME: iPad (A16)
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, os, re, sys
+          name = os.environ["SIM_NAME"]
+          best = None
+          for rt, devs in json.load(sys.stdin)["devices"].items():
+              m = re.search(r"SimRuntime\.iOS-(\d+(?:-\d+)*)$", rt)
+              if not m:
+                  continue
+              ver = tuple(int(p) for p in m.group(1).split("-"))
+              for d in devs:
+                  if d["name"] == name and (best is None or ver > best[0]):
+                      best = (ver, d["udid"], rt)
+          if best is None:
+              sys.exit(f"no available simulator named {name!r}")
+          print(f"picked {best[1]} on {best[2]}", file=sys.stderr)
+          print(best[1])
+          ')
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          start=$(date +%s)
+          xcrun simctl boot "$UDID" || true   # "already booted" is fine
+          xcrun simctl bootstatus "$UDID" -b &
+          pid=$!
+          for _ in $(seq 1 600); do
+            if ! kill -0 "$pid" 2>/dev/null; then
+              wait "$pid"
+              echo "booted $UDID in $(( $(date +%s) - start ))s"
+              exit 0
+            fi
+            sleep 1
+          done
+          kill "$pid" 2>/dev/null || true
+          echo "::error title=Simulator boot::$SIM_NAME ($UDID) did not finish booting within 600s"
+          xcrun simctl list devices | grep "$UDID" || true
+          exit 1
+
       - name: Unit tests — Release-Study
         run: |
           set -o pipefail
           xcodebuild test \
             -project Primae/Primae.xcodeproj \
             -scheme Primae \
-            -destination 'platform=iOS Simulator,name=iPad (A16),OS=latest' \
+            -destination 'platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}' \
             -configuration Release-Study \
             -enableCodeCoverage NO \
             -only-testing:PrimaeNativeTests \
@@ -589,6 +654,18 @@ jobs:
           fi
           printf '%s' "$ERRORS" > /tmp/ci_errors.txt
           cat /tmp/ci_errors.txt
+
+      # Without this the log and the .xcresult of a failing Release-Study
+      # run were discarded with the runner (audit P-15, 2026-12-06).
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: release-study-test-results
+          if-no-files-found: warn
+          path: |
+            /tmp/release-study-test.log
+            /tmp/ReleaseStudyResults.xcresult
 
   study_build:
     name: "Study build — identity + compile-out verification (xcode-27)"

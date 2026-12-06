@@ -2,8 +2,6 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(TracingViewModel.self) private var vm
-    @State private var selectedSchriftArt: SchriftArt = .druckschrift
-    @State private var selectedOrdering: LetterOrderingStrategy = .motorSimilarity
     @State private var thesisEnrolled: Bool = ParticipantStore.isEnrolled
     @State private var conditionOverride: ThesisCondition? = ParticipantStore.conditionOverride
     @State private var audioConditionOverride: PilotAudioCondition? = ParticipantStore.audioConditionOverride
@@ -42,12 +40,6 @@ struct SettingsView: View {
     // `SpeechRate.effective()` decides, not a read of the stored key: in a
     // study build it ignores the stored value (fixed at 0.42).
     @State private var speechRate: Float = SpeechRate.effective()
-    @State private var useShortOnboarding: Bool = UserDefaults.standard.bool(
-        forKey: "de.flamingistan.primae.useShortOnboarding"
-    )
-    /// "system" / "light" / "dark". Applied at the app root via
-    /// `.preferredColorScheme`. Persisted under `primaeAppearance`.
-    @AppStorage("primaeAppearance") private var appearance: String = "system"
 
     /// The parent switches' positions, for the sub-settings that only matter
     /// while their switch is on (`ComparisonSubSetting`).
@@ -65,9 +57,6 @@ struct SettingsView: View {
     /// would leave that test green — the suite's own comment one line down
     /// already states the rule this violated.
     static let defaultsKey = "de.flamingistan.primae.selectedSchriftArt"
-    private static let orderingDefaultsKey = "de.flamingistan.primae.letterOrdering"
-    fileprivate static let speechRateKey = SpeechRate.defaultsKey
-    fileprivate static let shortOnboardingKey = "de.flamingistan.primae.useShortOnboarding"
 
     /// Ruling Q1's reasoning applies to enrolment as much as to studyMode:
     /// a study binary must not be switchable into an un-randomised state
@@ -105,8 +94,9 @@ struct SettingsView: View {
             // `!studyMode`. A proctor reading "Lautwert wiedergeben: aus" as
             // "the phoneme arm hears letter names" was the risk.
             // Hidden on the study build (2026-09-17). The toggle is INERT
-            // here: `vm.enableFreeformMode` is written by this row and read
-            // by nothing else — `grep` finds only this line and the
+            // here: `vm.enableFreeformMode` was written by this row and read
+            // by nothing else (the setting itself was deleted as dead code,
+            // audit P-14, 2026-12-06) — `grep` finds only this line and the
             // assignment in `TracingViewModel`'s init. Its feature lives in
             // `WerkstattWorldView` / `FreeformWritingView`, both
             // deleted with the casual code (R-120, 2026-11-30; last at
@@ -626,55 +616,12 @@ struct SettingsView: View {
         .navigationTitle("Einstellungen")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            selectedSchriftArt = vm.schriftArt
-            selectedOrdering = vm.letterOrdering
             thesisEnrolled = ParticipantStore.isEnrolled
             conditionOverride = ParticipantStore.conditionOverride
             audioConditionOverride = ParticipantStore.audioConditionOverride
             trainedSubsetOverride = ParticipantStore.trainedSubsetOverride
             speechRate = SpeechRate.effective()
             vm.speech.setRate(speechRate)
-        }
-    }
-
-    @ViewBuilder
-    private func orderingRow(_ strategy: LetterOrderingStrategy) -> some View {
-        Button {
-            // Read back what the VM accepted: studyMode snaps the value,
-            // and the tick / stored value must not disagree with the
-            // stimulus (audit 2026-09-04).
-            vm.letterOrdering = strategy
-            selectedOrdering = vm.letterOrdering
-            UserDefaults.standard.set(vm.letterOrdering.rawValue, forKey: Self.orderingDefaultsKey)
-        } label: {
-            HStack {
-                Text(strategy.displayName)
-                    .foregroundStyle(Color.ink)
-                Spacer()
-                if selectedOrdering == strategy {
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(.tint)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func schriftArtRow(_ art: SchriftArt) -> some View {
-        Button {
-            vm.schriftArt = art
-            selectedSchriftArt = vm.schriftArt
-            UserDefaults.standard.set(vm.schriftArt.rawValue, forKey: Self.defaultsKey)
-        } label: {
-            HStack {
-                Text(art.displayName)
-                    .foregroundStyle(Color.ink)
-                Spacer()
-                if selectedSchriftArt == art {
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(.tint)
-                }
-            }
         }
     }
 }

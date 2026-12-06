@@ -57,7 +57,7 @@ The UI is **German throughout**, including all child-facing strings,
 parent dashboard labels, settings, accessibility labels, and spoken
 utterances (TTS, and from protocol r9 recorded study phrases: five through r26, seven from r27, `Resources/Prompts/MANIFEST.json`). The only English strings in the entire codebase are inside
 `#if DEBUG` blocks of the calibration tooling (and even those were
-translated in the latest pass — see `StrokeCalibrationOverlay.swift`).
+translated in the latest pass; that tooling, `StrokeCalibrationOverlay.swift`, was deleted with the casual code, R-120, 2026-11-30, last at `28748c51`).
 
 ### 1.5 Thesis context
 
@@ -100,21 +100,15 @@ SwiftUI port of the Primae design tokens (see [`design-system/`](../design-syste
 | `FontRegistration.swift` | `await PrimaeFonts.registerAll()` — registers every bundled OTF/TTF with CoreText at app launch via `CTFontManagerRegisterFontURLs` and returns only when CoreText reports done (R-099); `PrimaeApp` mounts the root view after it returns. The load-bearing path because the fonts ship in `Bundle.module`, not the main bundle (where `INFOPLIST_KEY_UIAppFonts` would search). |
 | `Appearance.swift` | Resolver mapping the `@AppStorage("primaeAppearance")` string ("system" / "light" / "dark") to SwiftUI's `ColorScheme?` so the host app applies it via `.preferredColorScheme(...)` at the WindowGroup root. The parent-area "Erscheinungsbild" picker writes to this key; flipping it re-renders against the asset-catalog colorsets. |
 
-#### `Components/`
-| File | Role |
-|------|------|
-| `StickerButton.swift` | `StickerButtonStyle` ButtonStyle — pill capsule, 14×24 pt padding, white label, tint-coloured halo + ink drop shadow, scale + offset on press. Idiomatic SwiftUI port of `.btn-sticker*` from `design-system/ui_kits/ipad-app/styles.css`. Per-world variants via the `tint:` parameter (`.brand` / `.schule` / `.werkstatt` / `.fortschritte`). |
-
 #### `Core/` (data + algorithms; no SwiftUI)
 | File | Role |
 |------|------|
 | `Models.swift` | `LetterAsset`, `LetterStrokes`, `StrokeDefinition`, `Checkpoint`. |
-| `AppWorld.swift` | Three-world enum (`schule`, `werkstatt`, `fortschritte`). |
+| `AppWorld.swift` | World enum; one case, `schule` (`AppWorld.swift:13`). `werkstatt` and `fortschritte` were deleted with the casual code (R-120, 2026-11-30). |
 | `LearningPhase.swift` | Four cases, three run: `observe`, `direct` (kept for Codable, never active), `guided`, `freeWrite`. German display names. |
 | `LearningPhaseController.swift` | Pure-value-type FSM. Star thresholds per phase; ThesisCondition-aware `activePhases`. |
 | `LetterOrderingStrategy.swift` | `motorSimilarity`, `wordBuilding`, `alphabetical` — explicit ordering tables. |
 | `SchriftArt.swift` | Five script enum cases. Currently bundled: Druckschrift (Primae) + Schreibschrift (Playwrite AT). |
-| `WritingMode.swift` | `guided` vs `freeform`. |
 | `ThesisCondition.swift` | A/B condition + ParticipantStore with stable UUID assignment. |
 | `OverlayQueueManager.swift` | Serialised FIFO of `CanvasOverlay` cases. Modal overlays carry nil duration (wait for explicit dismiss). `enqueueBeforeCelebration` interrupts an already-active celebration or paperTransfer to slot a late-arriving recognition badge ahead of it (C-4 + W-25). |
 | `AudioControlling.swift` | Protocol seam for the audio engine. |
@@ -126,17 +120,14 @@ SwiftUI port of the Primae design tokens (see [`design-system/`](../design-syste
 | `DifficultyAdaptation.swift` | `MovingAverageAdaptationPolicy` with hysteresis + `FixedAdaptationPolicy` for control arm. |
 | `ProgressStore.swift` | Per-letter progress JSON store. Carries phaseScores, speedTrend (cap 50, D-4), recognitionAccuracy + recognitionSamples (cap 10), paperTransferScore, lastVariantUsed, freeformCompletionCount. Schema-versioned (W-17). |
 | `ParentDashboardStore.swift` | Session + phase-record JSON store. `PhaseSessionRecord` carries Schreibmotorik dimensions, session-aligned recognition (D-2), `recordedAt` timestamp (D-3), `inputDevice` (D-6). `SessionDurationRecord` also carries `recordedAt` (D-9). accuracySamples cap 200. Schema-versioned (W-17). |
-| `ParentDashboardExporter.swift` | CSV / TSV / JSON exporter. 79-column per-phase rows at r27 (§6.4); per-letter aggregates with `speedTrend` + `freeformCompletionCount`; per-arm aggregates (`averageFreeWriteScore_<arm>`, `schedulerEffectivenessProxy_<arm>`, `averageFreeWriteScore_audio_<arm>`); `letterByArm` / `letterByAudioArm` blocks (D-5). Filters legacy rows when `enrolledAt` is set (D-7/D-8). |
-| `StreakStore.swift` | Daily-streak JSON store + `RewardEvent` enum. `earnedRewards: Set<RewardEvent>` exposed on the protocol so the Fortschritte gallery can render achievement badges. Schema-versioned (W-17). |
-| `LocalNotificationScheduler.swift` | Daily reminder with quiet hours + streak-aware copy. Compiled out of the study build (`#if !STUDY_BUILD`, R-065, #49). |
-| `OnboardingCoordinator.swift` | 7-step state machine. U4 adds an `OnboardingVariant` enum (`.full` 7-step, `.short` 3-step) so the cohort can A/B compare onboarding length. The variant the child actually completed is locked into `OnboardingState.variantUsedRaw` on first complete (re-runs don't overwrite) so post-hoc analysis can correlate engagement metrics with the original variant. |
+| `ParentDashboardExporter.swift` | CSV / TSV / JSON exporter. 81-column per-phase rows since audit R-041 (79 at r27; §6.4; 30 base columns at `ParentDashboardExporter.swift:427` + `phaseRowAppendedColumns`, `:104-110`); per-letter aggregates with `speedTrend` + `freeformCompletionCount`; per-arm aggregates (`averageFreeWriteScore_<arm>`, `schedulerEffectivenessProxy_<arm>`, `averageFreeWriteScore_audio_<arm>`); `letterByArm` / `letterByAudioArm` blocks (D-5). Filters legacy rows when `enrolledAt` is set (D-7/D-8). |
+| `StreakStore.swift` | Daily-streak JSON store + `RewardEvent` enum. `earnedRewards: Set<RewardEvent>` exposed on the protocol for the Fortschritte gallery's achievement badges (that gallery was deleted with the casual code, R-120; nothing in the study build reads it). Schema-versioned (W-17). |
 | `LetterScheduler.swift` | Spaced-repetition prioritiser. Ebbinghaus-style decay. |
 | `RetrievalScheduler.swift` | P1 — every-Nth-letter cadence for retrieval-practice prompts (Roediger & Karpicke 2006). Persisted counter survives relaunch; minimum-prior-completions guard skips testing on never-seen letters. Drives `RetrievalPromptView` via `OverlayQueueManager.retrievalPrompt`. |
 | `LetterStars.swift` | phaseScores → 0…4 star count. |
 | `LetterRecognizer.swift` | `CoreMLLetterRecognizer` + `StubLetterRecognizer`. nonisolated, runs on `Task.detached`. D3 added a closure-injected classifier seam and the `LetterClassification` framework-agnostic intermediate type so tests can swap a deterministic stub without bundling a `.mlpackage`. |
 | `ConfidenceCalibrator.swift` | Confusable-pair penalty + history boost shim. |
 | `FreeWriteScorer.swift` | Discrete Fréchet, four-dimension `WritingAssessment`, Hausdorff form-accuracy. |
-| `FreeformWordList.swift` | Demo word library for freeform-word mode. |
 | `PrimaeLetterRenderer.swift` | OTF-based glyph render → UIImage. SchriftArt-aware. |
 | `LetterAnimationGuide.swift` | Per-stroke animation timing model. |
 | `CalibrationStore.swift` | Per-letter user-calibrated stroke persistence. |
@@ -146,21 +137,14 @@ SwiftUI port of the Primae design tokens (see [`design-system/`](../design-syste
 #### `Features/Tracing/`
 | File | Role |
 |------|------|
-| `TracingViewModel.swift` | `@MainActor @Observable` central coordinator. Recognition orchestration + per-letter loading. Forwards `beginTouch`/`updateTouch`/`endTouch` to `TouchDispatcher` (D1b) and `advanceLearningPhase()` to `PhaseTransitionCoordinator` (D1c). External readers go through `allProgress` / `progress(for:)` (W-5); collaborators have internal access. `playback`, `touchDispatcher`, and `phaseTransitions` are non-optional `let`s wired through the W-16 two-phase init pattern. Tracks active practice time across background/foreground (D-1). Owns toggles for retrieval prompts (P1), backward chaining (P5), onboarding variant (U4), phoneme mode (P6). |
+| `TracingViewModel.swift` | `@MainActor @Observable` central coordinator. Recognition orchestration + per-letter loading. Forwards `beginTouch`/`updateTouch`/`endTouch` to `TouchDispatcher` (D1b) and `advanceLearningPhase()` to `PhaseTransitionCoordinator` (D1c). External readers go through `allProgress` / `progress(for:)` (W-5); collaborators have internal access. `playback`, `touchDispatcher`, and `phaseTransitions` are non-optional `let`s wired through the W-16 two-phase init pattern. Tracks active practice time across background/foreground (D-1). Owns toggles for retrieval prompts (P1), backward chaining (P5), phoneme mode (P6). (The onboarding variant (U4) and the freeform writing mode went with their dead code, audit P-14, 2026-12-06.) |
 | `TouchDispatcher.swift` | `@MainActor` reference type that owns the touch-session state (`isSingleTouchInteractionActive`, last point/timestamp, smoothed velocity, the three tunable knobs) and the `beginTouch`/`updateTouch`/`endTouch` flow plus 5 helpers (resyncCanvasSizeIfNeeded, updateGuidedAndFreeWriteSpeed, fireMovementHaptics, updateAdaptivePlayback, handleStrokeCompletionIfReached) and the static `mapVelocityToSpeed`. Communicates back to the VM via `weak var vm`. D1b — second VM-decomposition slice. |
 | `PhaseTransitionCoordinator.swift` | `@MainActor` reference type that owns the post-phase pipeline: `advance()` (score the active phase, queue post-freeWrite kpOverlay + paperTransfer, advance the phase controller, route to toast+speech or the completion pipeline), `recordSessionCompletion()` (private celebration + per-phase dashboard rows), and `commitCompletion(...)` (durable progress + streak + dashboard, cloud-sync push, difficulty-tier adaptation, completion HUD). Communicates back to the VM via `weak var vm`. D1c — third VM-decomposition slice. |
 | `RecognitionTokenTracker.swift` | Tiny `@MainActor` reference type that owns the UUID token marking the currently-authoritative recognition request. Replaces the duplicated issueToken/stillActive guards previously hand-rolled at three async dispatch sites (D1a, first VM-decomposition slice). |
 | `TracingDependencies.swift` | DI bundle. `.live` defaults; `.stub` swaps for tests. |
 | `TracingCanvasView.swift` | SwiftUI Canvas: glyph + ghost + ink + KP overlay. Pencil + finger UIKit overlays. |
-| `FreeformController.swift` | Owns freeform state (mode, sub-mode, target word, drawing buffers, recognition state, debounce task). |
 | `FreeWritePhaseRecorder.swift` | Owns the four freeWrite buffers + session timing + Schreibmotorik scoring. Two `assess` overloads: single-cell (with optional `cellFrame` for pencil layouts, C-5) and multi-cell `assess(cellReferences:)` that partitions points by frame and averages per-letter scores for word mode (W-26). |
-| `FreeformWritingView.swift` | Blank-canvas writing UI. Verbal-only result popup (no metrics shown to children). |
-| `RecognitionFeedbackView.swift` | German verbal-only badge for freeWrite recognition. |
-| `CompletionCelebrationOverlay.swift` | Stars + "Weiter" button. |
-| `PaperTransferView.swift` | 3 s reference → 10 s write-on-paper → 3-emoji self-assessment. Speaks each prompt. |
 | `PhaseDotIndicator.swift` | Phase progress visuals. |
-| `LetterPickerBar.swift` / `LetterWheelPicker.swift` | Letter / word selection chrome. |
-| `StrokeCalibrationOverlay.swift` | DEBUG calibration UI with per-script persistence. |
 | `PlaybackController.swift` / `AnimationGuideController.swift` / `TransientMessagePresenter.swift` | Per-VM controllers built via factories. |
 | `InputModeDetector.swift` / `InputPreset.swift` | Finger / pencil hysteresis. |
 | `LetterCell.swift` / `SequenceGridController.swift` / `GridLayoutCalculator.swift` / `TracingSequence.swift` | Word-mode grid. |
@@ -182,26 +166,17 @@ SwiftUI port of the Primae design tokens (see [`design-system/`](../design-syste
 | File | Role |
 |------|------|
 | `SchuleWorldView.swift` | World 1. Hosts `TracingCanvasView` + queue-driven overlays. |
-| `WerkstattWorldView.swift` | World 2. Mode-card panel + `FreeformWritingView`. |
-| `FortschritteWorldView.swift` | World 3. Star + streak header, "Auszeichnungen" badge row (every `RewardEvent` rendered earned/unearned), letter gallery, fluency footer. |
-
-#### `Features/Onboarding/`
-| File | Role |
-|------|------|
-| `OnboardingView.swift` | First-run flow with one animated demo per phase. |
 
 #### `Features/Parent/`
 | File | Role |
 |------|------|
-| `ParentAreaView.swift` | Parental-gate host. NavigationSplitView with overview / research / settings / export. |
+| `ParentAreaView.swift` | Parental-gate host. NavigationSplitView with research / settings / export (`ParentAreaView.swift:16`; the overview went with `ParentDashboardView`, R-120). |
 | `ResearchDashboardView.swift` | Research-only metrics view. Schreibmotorik, KI predictions vs expected, condition arms, scheduler r, raw phase records. |
 
 #### `Features/Dashboard/`
 | File | Role |
 |------|------|
-| `ParentDashboardView.swift` | Adult-grade overview. |
-| `PhaseRatesView.swift` / `PracticeTrendChart.swift` | Charts. |
-| `SettingsView.swift` | Schriftart / ordering / freeform / paper-transfer / Anzeige (Geisterbuchstabe) / study-enrolment / restart-onboarding. |
+| `SettingsView.swift` | Proctor settings: Forschung (study enrolment), Vergleichsmodus (the comparison switches), Abschlusstest (`Section("…")` in `SettingsView.swift`). The Schriftart / ordering rows and the onboarding controls are gone (R-120; dead helpers deleted by audit P-14, 2026-12-06). |
 
 #### `Resources/`
 * `Letters/<X>/strokes.json` — 26 uppercase + 26 lowercase + Ä Ö Ü ß = 59 letter folders. Every letter has a real baked `strokes.json` produced by `scripts/generate_strokes_auto.py` (see §13). Audio is still demo-scoped (see below).
@@ -229,28 +204,28 @@ Notable: `WritingAssessmentTests`, `LetterSchedulerTests`,
 ### 2.2 Dependency graph
 
 ```
-PrimaeNativeApp
-  └── @State vm = TracingViewModel()       ← single shared instance
+PrimaeApp                                  (Primae/Primae/PrimaeApp.swift:24)
+  └── @State vm = TracingViewModel()       ← single shared instance (:26)
        └── TracingDependencies.live (injected)
-            ├── AudioEngine          (AudioControlling)
+            ├── LiveSonificationAudio (AudioControlling; SoundEnvelope.makeAudioEngine,
+            │     SoundEnvelope.swift:48-49), hosted by AudioEngine (LiveSonificationHost,
+            │     AudioEngine.swift:27; no longer AudioControlling since AUDIOPATH)
             ├── JSONProgressStore    (ProgressStoring)
-            ├── CoreHapticsEngine    (HapticEngineProviding)
+            ├── CoreHapticsEngine    (HapticEngineProviding; replaced by NullHapticEngine
+            │     in a study session, TracingViewModel.swift:1318)
             ├── MovingAverageAdaptationPolicy / FixedAdaptationPolicy
             ├── LetterRepository → JSONLetterCache
             ├── JSONStreakStore
             ├── JSONParentDashboardStore
-            ├── JSONOnboardingStore
-            ├── LocalNotificationScheduler
             ├── ThesisCondition.defaultForInstall
             ├── SchriftArt        (UserDefaults-persisted)
             ├── LetterOrderingStrategy   (UserDefaults-persisted)
-            ├── enablePaperTransfer / enableFreeformMode (UserDefaults)
+            ├── enablePaperTransfer (UserDefaults)
             ├── CoreMLLetterRecognizer  (LetterRecognizerProtocol)
             └── AVSpeechSpeechSynthesizer (SpeechSynthesizing)
 
 TracingViewModel
   ├── private freeWriteRecorder = FreeWritePhaseRecorder()
-  ├── private freeform = FreeformController()
   ├── private grid = SequenceGridController(...)
   ├── private detector = InputModeDetector()
   ├── private phaseController: LearningPhaseController(condition:)
@@ -263,7 +238,7 @@ TracingViewModel
 `TracingViewModel` is `@MainActor @Observable`. SwiftUI views read its
 properties via `@Environment(TracingViewModel.self)`. The VM forwards
 ~65 observable properties (some via direct storage, some via computed
-forwarders to the FreeWritePhaseRecorder / FreeformController /
+forwarders to the FreeWritePhaseRecorder /
 phaseController / animation / messages collaborators).
 
 There are **no circular dependencies**. The Core layer never imports
@@ -277,8 +252,8 @@ from Features. The dependency graph is acyclic (verified by
   they always go through the VM.
 * **Protocol-oriented + dependency injection**: every external
   collaborator (audio, progress store, haptic engine, letter
-  recognizer, speech synth, dashboard store, onboarding store, streak
-  store, sync service, notification center, adaptation policy) is
+  recognizer, speech synth, dashboard store, streak
+  store, sync service, adaptation policy) is
   protocol-typed in `TracingDependencies`. Production uses live
   implementations; tests inject `Stub*` types from
   `TestFixtures.swift`.
@@ -287,7 +262,8 @@ from Features. The dependency graph is acyclic (verified by
   and are exhaustively unit-tested without mocks.
 * **Composition over inheritance**: the W8 God-object refactor pulled
   `FreeWritePhaseRecorder` and `FreeformController` out of the VM and
-  composed them in. The VM forwards observable properties so views
+  composed them in (`FreeformController` was deleted as dead code, audit
+  P-14, 2026-12-06). The VM forwards observable properties so views
   notice nothing.
 * **Factories for per-VM controllers**: `TracingDependencies` holds
   factory closures (`makePlaybackController`,
@@ -471,7 +447,9 @@ ProgressStore.recordRecognitionSample
   is on-path: rate from writing velocity (map M3, r17: 0.8 slow → 1.25
   fast; F's phoneme unstretched), pan from x, pitch from the pen's
   height in both sound arms from r26 (§7.2).
-- Haptic ticks on every checkpoint hit.
+- No haptics in a study session: `TracingViewModel.init` swaps in
+  `NullHapticEngine` when `studyMode` (`TracingViewModel.swift:1318`).
+  (Outside a study session: a haptic tick on every checkpoint hit.)
 
 **What the code does**
 - `phaseController.useCheckpointGating == true`: `StrokeTracker`
@@ -493,7 +471,7 @@ ProgressStore.recordRecognitionSample
 **Recorded data**
 - `phaseScores[.guided] = strokeTracker.overallProgress` (0–1) at the
   moment the phase advances.
-- `lastGuidedScore` is captured (FreeformController) so the SchuleWorld
+- `lastGuidedScore` is captured (`FreeWritePhaseRecorder`, `TracingViewModel.swift:635`) so the SchuleWorld
   can show a verbal "Nachspuren fertig" feedback band during the
   freeWrite transition.
 - A `PhaseSessionRecord` row.
@@ -680,7 +658,8 @@ learning: A behavioral emphasis* (4th ed.). Human Kinetics.
 **How the implementation differs.** The paper describes a continuous
 fade; this implementation uses discrete phase-pinned haptic intensity
 levels (three in a session since the `direct` cut; the gate is `> 0`, so
-in effect haptics are on in observe/guided and off in freeWrite) so the gating thresholds are auditable and can be
+in effect haptics are on in observe/guided and off in freeWrite outside a study session; a study session has no
+haptics at all, `NullHapticEngine`, `TracingViewModel.swift:1318`) so the gating thresholds are auditable and can be
 tested. Audio no longer shares that fade (see above) — it fades with
 proximity/velocity (§7.3) instead.
 
@@ -899,8 +878,9 @@ in der Grundschule*. Beschluss der Kultusministerkonferenz (revised).
 * `TracingViewModel.writingSpeedTrend` aggregates across all
   letters: `improving` / `stable` / `declining` based on relative gain
   thresholds (±10 %).
-* `FortschritteWorldView` shows this as a verbal trend pill ("aufwärts /
-  stabil / abwärts") with no numbers.
+* `FortschritteWorldView` showed this as a verbal trend pill ("aufwärts /
+  stabil / abwärts") with no numbers; that view was deleted with the
+  casual code (R-120, 2026-11-30), so nothing child-facing shows it now.
 
 **How the implementation differs.** KMK names the goal but not the
 metric. `strokesPerSecond` (checkpoints completed per second) is the
@@ -908,6 +888,8 @@ app's choice; it normalises across letters of different stroke-count
 because it's a rate.
 
 ### 4.8 Paper Transfer Self-Assessment
+
+> **`PaperTransferView` deleted** with the casual code (R-120, 2026-11-30); last present at `28748c51`. What follows describes that last version, not the current app.
 
 **Description.** Alamargot & Morin show that tablet writing has lower
 friction than paper, which can disrupt motor-control strategies. A
@@ -1509,7 +1491,8 @@ so every store agrees that `ß` stays `ß` instead of collapsing to
 * `recordSession(date:lettersCompleted:accuracy:)` returns any newly
   earned `RewardEvent`s.
 * `earnedRewards` is now exposed on the `StreakStoring` protocol so
-  the `FortschritteWorldView` "Auszeichnungen" row can render achievement
+  the `FortschritteWorldView` "Auszeichnungen" row (deleted with the
+  casual code, R-120) could render achievement
   badges (earned in colour, unearned desaturated) — closes the
   HIDDEN_FEATURES_AUDIT C.6 gap.
 
@@ -1689,7 +1672,10 @@ Additional sections in the export:
   recognitionSamples,recognitionAvg,speedTrend,freeformCompletionCount,
   retrievalAccuracy`)
   — `speedTrend` is a semicolon-joined trajectory; `freeformCompletionCount`
-  surfaces blank-canvas usage that was previously collected but never exported.
+  is legacy, always blank in study builds: only the casual Werkstatt freeform
+  mode wrote it (`WerkstattWorldView`, compiled out of every study build), and
+  since the 2026-12-06 hygiene pass (P-14) nothing writes it at all. The
+  column is kept so the export schema does not change.
   **`averageAccuracy` REMOVED 2026-09-16 (supervisor ruling).** It mixed
   thesis arms (`LetterAccuracyStat.accuracySamples` carries no condition
   tag) and mixed phase types (fed by `LearningPhaseController
@@ -2004,21 +1990,18 @@ tests.
 ### 9.1 Navigation
 
 ```
-MainAppView (root, requires onboarding complete)
+MainAppView (root; no onboarding branch in a study build)
   ├── WorldSwitcherRail (64 pt left rail; @AppStorage active world)
-  │     ├── World 1: Schule                    (book.fill icon)
-  │     ├── World 2: Werkstatt                 (pencil.tip)   [casual only]
-  │     ├── World 3: Fortschritte / Sterne     (star.fill)    [casual only]
+  │     ├── World 1: Schule                    (book.fill icon; the only AppWorld case)
   │     └── Gear (2 s long-press → Parent area)
   └── World content
-        ├── SchuleWorldView (guided 3-phase tracing; in a study session
-        │                    also the r27 pause + final test, §3.5)
-        ├── WerkstattWorldView (freeform writing)      [not in the study build]
-        └── FortschritteWorldView (star/streak/letter gallery) [not in the study build]
+        └── SchuleWorldView (guided 3-phase tracing; in a study session
+                             also the r27 pause + final test, §3.5)
+  (Werkstatt, Fortschritte and the parent Übersicht were deleted with the
+   casual code, R-120, 2026-11-30; last at 28748c51.)
 
 Parent gate (fullScreenCover, 2 s long-press on gear):
-ParentAreaView (NavigationSplitView)
-  ├── Übersicht           → ParentDashboardView   [not in the study build]
+ParentAreaView (NavigationSplitView; ParentAreaView.swift:16)
   ├── Forschungs-Daten    → ResearchDashboardView
   ├── Einstellungen       → SettingsView
   └── Datenexport         → ExportCenterView (CSV / TSV / JSON share)
@@ -2070,7 +2053,9 @@ build since 2026-09-14) only **Forschung** (enrolment), **Vergleichsmodus
 (Studienleitung)** (the researcher comparison switches, e.g. "Höhe
 steuert Tonhöhe" / "Tonumfang der Höhe") and, from r27,
 **Abschlusstest** (pause 30-60 s, default 45; glimpse 1-3 s, default 3)
-are compiled in; the casual sections below are `#if !STUDY_BUILD`.
+are present. The casual sections listed below were `#if !STUDY_BUILD` and
+were deleted with the casual code (R-120, 2026-11-30; last at `28748c51`); the
+list is that last version.
 * **Schriftart**: Druckschrift / Schreibschrift (only the two
   bundled cases shown).
 * **Buchstabenreihenfolge**: motorSimilarity / wordBuilding /
@@ -2087,6 +2072,8 @@ are compiled in; the casual sections below are `#if !STUDY_BUILD`.
 * **Hilfe**: "Einführung wiederholen" — resets onboarding state.
 
 ### 9.5 Parent dashboard
+
+> **Deleted** with the casual code (R-120, 2026-11-30); last present at `28748c51`. What follows describes that last version, not the current app.
 
 `Features/Dashboard/ParentDashboardView.swift`:
 * Übersicht: letters practised, current streak, longest streak,
@@ -2119,6 +2106,8 @@ are compiled in; the casual sections below are `#if !STUDY_BUILD`.
 * **Buchstaben-Aggregate** — per-letter stats with trend slope.
 
 ### 9.7 Onboarding
+
+> **Deleted** with the casual code (R-120, 2026-11-30); last present at `28748c51`. What follows describes that last version, not the current app. The onboarding state left in `TracingViewModel` and `OnboardingCoordinator.swift` was deleted as dead code too (audit P-14, 2026-12-06).
 
 `Features/Onboarding/OnboardingView.swift` (569 lines). Seven steps:
 welcome → traceDemo (observe phase animation of letter A) → directDemo
@@ -2247,7 +2236,7 @@ Round-4 added contract tests for the recent fixes:
   end-to-end via integration tests but the renderToImage / loadModel
   internals are unverified.
 * **AudioEngine**: only sanity-skipped tests on simulator (lacks AVAudioSession route in CI).
-* **PaperTransferView 3 s + 10 s timing**: the visual phase rotation
+* **PaperTransferView 3 s + 10 s timing** (view deleted, R-120; historical): the visual phase rotation
   uses real `Task.sleep` so it isn't deterministically tested. The
   state-mapping (.showLetter / .writePaper / .assess) is verified by
   inspection rather than assertion.
@@ -2635,22 +2624,18 @@ in `scripts/` and documented in `scripts/README.md`.
 _Compact one-page architecture map. Drilldown lives in §2 above._
 
 ```
-PrimaeNativeApp
+PrimaeApp                           ← Primae/Primae/PrimaeApp.swift
 └── MainAppView                     ← root, hosts WorldSwitcherRail + worlds
     ├── WorldSwitcherRail           ← persistent left rail; gear long-press → Parent Area
     ├── SchuleWorldView             ← guided 3-phase letter learning (observe → guided → freeWrite); study: + r27 pause and final test
     │   └── TracingCanvasView       ← Canvas: glyph + ghost + active path + KP overlay
-    ├── WerkstattWorldView          ← freeform letter / word writing (casual only, not in the study build)
-    │   └── FreeformWritingView     ← blank canvas + result popup (verbal only)
-    ├── FortschritteWorldView       ← child-facing star/streak/letter gallery (casual only)
     └── ParentAreaView (parental gate)
-        ├── ParentDashboardView     ← practice-time, per-letter accuracy, phase rates
         ├── ResearchDashboardView   ← Schreibmotorik dimensions, KI predictions, condition arms
-        ├── SettingsView            ← schriftArt / ordering / paper-transfer / freeform / phoneme toggles
+        ├── SettingsView            ← enrolment, comparison switches, final-test timing
         └── ExportCenterView        ← CSV / TSV / JSON share-sheet export
 ```
 
-`TracingViewModel` is a single shared `@Observable` instance created in `PrimaeNativeApp` and injected via `.environment(vm)`. All worlds read from it; only the calibrator and parent area mutate it directly.
+`TracingViewModel` is a single shared `@Observable` instance created in `PrimaeApp` and injected via `.environment(vm)`. All worlds read from it; only the calibrator and parent area mutate it directly.
 
 ## Key data flow on freeWrite end
 
@@ -2679,8 +2664,6 @@ Children can't read fluently yet, so every numeric metric the data model capture
 | `advanceLearningPhase` transition | `ChildSpeechLibrary.phaseEntry(newPhase)` |
 | `recordPhaseSessionCompletion` | `ChildSpeechLibrary.praise(starsEarned:)` |
 | Recognition result lands (freeWrite) | `ChildSpeechLibrary.recognition(result, expected)` |
-| Freeform recognition lands | `ChildSpeechLibrary.recognition(result, expected: predicted)` |
-| `PaperTransferView` phase rotation | `paperTransferShow / Write / Assess` |
 | `appDidEnterBackground` | `speech.stop()` |
 
 > **Study build (protocol r9, 2026-10-14; r27):** only the phase-entry phrases (observe "Schau genau hin.", guided "Jetzt du.", free-writing "Und jetzt ganz allein."), "Probier's nochmal." and the end-of-session "Super gemacht!" are heard, plus from r27 the final test's "Jetzt schreibst du sie alle noch einmal." (`final_intro`) and "Merk ihn dir gut." (`final_glimpse`), identically in every arm. They are the bundled recorded takes — five through r26, seven from r27 (`Resources/Prompts/MANIFEST.json`, `PromptPlayer`, `StudyVoiceoverPromptPlayer.studySpokenKeys`) — not `SpeechSynthesizer` output. From r27 "Super gemacht!" plays after the last final-test letter, no longer after the last training letter. `praise(starsEarned:)`, the recognition lines, the paper-transfer phrases and the retrieval question are not reachable in a study session. A missing take is a logged fault and silence, never a system-voice fallback, and a study session refuses to start when one of the set is missing (`RecordedPromptSet.refusal`).
@@ -2749,7 +2732,7 @@ above §"Additional sections in the export" for why.
 | `recognitionSamples` | int | `LetterProgress.recognitionAccuracy.count` | 0–10 | CoreML readings retained. |
 | `recognitionAvg` | float | mean of `recognitionAccuracy` | 0–1 | Mean **calibrated** confidence. |
 | `speedTrend` | float-list (`;` joined) | `LetterProgress.speedTrend` | up to 50 | D-4 raised cap from 5 → 50. |
-| `freeformCompletionCount` | int / blank | `LetterProgress.freeformCompletionCount` | ≥ 0 | Werkstatt-mode completions. |
+| `freeformCompletionCount` | int / blank | `LetterProgress.freeformCompletionCount` | ≥ 0 | Legacy, always blank in study builds: only the casual Werkstatt mode (never compiled into a study build) wrote it, and nothing writes it since P-14 (2026-12-06). Column kept, no schema change. |
 | `retrievalAccuracy` | float / blank | mean of `LetterProgress.retrievalAttempts` (cap 10) | 0–1 | P1 — fraction of retrieval-prompt answers that were correct. Empty for letters never tested or when the parent's "Erinnerungstest" toggle was off. |
 
 ## Section 2 — Per-day session durations

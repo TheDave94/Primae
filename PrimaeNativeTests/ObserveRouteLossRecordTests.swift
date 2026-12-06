@@ -30,7 +30,7 @@ final class SteppedMediaClock {
     var now: TimeInterval = 100
 }
 
-@Suite @MainActor struct ObserveRouteLossRecordTests {
+@Suite(.isolatedDefaults) @MainActor struct ObserveRouteLossRecordTests {
 
     private typealias Reason = AVAudioSession.RouteChangeReason
     private var cue: String { ChildSpeechLibrary.phaseEntry(.observe) }

@@ -22,7 +22,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite(.serialized) @MainActor struct SlowStrokeSamplingTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct SlowStrokeSamplingTests {
 
     private static let canvas = CGSize(width: 1000, height: 750)
 

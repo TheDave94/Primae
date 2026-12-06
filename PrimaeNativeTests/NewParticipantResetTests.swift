@@ -12,7 +12,7 @@ import Foundation
 import CoreGraphics
 @testable import PrimaeNative
 
-@Suite(.serialized) @MainActor struct NewParticipantResetTests {
+@Suite(.serialized, .isolatedDefaults) @MainActor struct NewParticipantResetTests {
 
     private let studyModeKey   = StudyBuild.studyModeDefaultsKey
     private let schriftArtKey  = SettingsView.defaultsKey   // from the owner, not re-declared
@@ -770,6 +770,222 @@ import CoreGraphics
                     "expected exactly one completed:false row for A after seal failure + retry + load, got \(guidedARows.count)")
             #expect(guidedARows.first?.completed == false)
         }
+    }
+
+    // MARK: - P-04 an abandoned letter keeps its finished phases
+    //
+    // Audit 2026-12-06, P-04: an abandoned letter wrote ONE `completed:
+    // false` row for the phase on screen, and the phases it had already
+    // finished (observe, guided) — with observe's r11 sound delivery — were
+    // dropped. The tests above start at `.guided` via `resume(at:)`, so no
+    // phase was ever finished there.
+
+    /// Mutation: delete the finished-phase loop in
+    /// `recordUnloadOfCurrentLetter` → only the guided row → RED.
+    @Test("P-04: 'Nächstes Kind' after a finished observe seals observe completed:true, then guided completed:false")
+    func abandonedLetterKeepsFinishedObserve() async {
+        await withRestoredStateAsync {
+            let (dashboard, archiveDir) = makeRealStores()
+            defer { try? FileManager.default.removeItem(at: archiveDir) }
+            let archive = JSONParticipantArchiveStore(directoryURL: archiveDir)
+            let vm = inFlightVM(dashboard, archive)
+            let outgoing = ParticipantStore.participantId
+            let letter = vm.currentLetterName
+            #expect(vm.phaseController.currentPhase == .observe, "precondition: the letter starts in observe")
+            _ = vm.phaseController.advance(score: 1.0)          // observe finished
+            let progress = traceGuidedPartly(vm)
+            #expect(progress > 0 && progress < 1, "precondition: partly traced, got \(progress)")
+
+            _ = vm.resetForNewParticipant()
+            await archive.flush()
+
+            let rows = JSONParticipantArchiveStore(directoryURL: archiveDir).archivedParticipants
+                .filter { $0.participantId == outgoing }
+                .flatMap(\.snapshot.phaseSessionRecords)
+            #expect(rows.map(\.phase) == [LearningPhase.observe.rawName, LearningPhase.guided.rawName],
+                    "\(rows.map(\.phase))")
+            #expect(rows.map(\.completed) == [true, false])
+            #expect(rows.allSatisfy { $0.letter == letter })
+            let observe = rows.first
+            #expect(observe?.score == 1.0)
+            #expect(observe?.finalizedBy == RowFinalization.navigation.rawValue,
+                    "every row of the letter shares what closed it")
+            #expect(observe?.rawTraceID == nil && observe?.formAccuracy == nil,
+                    "observe carries no free-writing measures")
+        }
+    }
+
+    /// The export's phase rows of `letter` as (phase, completed) pairs, read
+    /// from the CSV itself (INTEG-R37, P-04).
+    private func exportedPhaseRows(_ dashboard: JSONParentDashboardStore, letter: String) throws -> [String] {
+        let csv = String(decoding: ParentDashboardExporter.csvData(
+            from: dashboard.snapshot, participantId: ParticipantStore.participantId,
+            progress: [:], enrolledAt: nil), as: UTF8.self)
+        let lines = csv.components(separatedBy: "\n")
+        let h = try #require(lines.firstIndex { $0.hasPrefix("letter,phase,completed,score") },
+                             "no phase-row block in the export")
+        return lines[(h + 1)...].prefix { !$0.isEmpty }
+            .map { $0.components(separatedBy: ",") }
+            .filter { $0.first == letter }
+            .map { "\($0[1]):\($0[2])" }
+    }
+
+    /// Mutation (INTEG-R37): disable the finished-phase loop in
+    /// `recordUnloadOfCurrentLetter` → only `guided:false` is exported → RED.
+    @Test("P-04 export: a letter left in guided exports its finished observe row before the guided row")
+    func abandonedLetterExportsFinishedObserve() async throws {
+        try await withRestoredStateAsyncThrowing {
+            let (dashboard, archiveDir) = makeRealStores()
+            defer { try? FileManager.default.removeItem(at: archiveDir) }
+            let vm = inFlightVM(dashboard, JSONParticipantArchiveStore(directoryURL: archiveDir))
+            let letter = vm.currentLetterName
+            _ = vm.phaseController.advance(score: 1.0)          // observe finished
+            _ = traceGuidedPartly(vm)
+            vm.phaseTransitions.recordUnloadOfCurrentLetter(touchStillActive: false)
+            let rows = try exportedPhaseRows(dashboard, letter: letter)
+            print("INTEG37-EXCERPT P-04 phase rows (letter:phase:completed): \(rows.map { letter + ":" + $0 })")
+            #expect(rows == ["observe:true", "guided:false"], "\(rows)")
+        }
+    }
+
+    /// Mutation: delete `!abandonmentRecordedFinishedPhases.contains(finished)`
+    /// (and its insert) → observe written twice → RED.
+    @Test("P-04: a finished phase is written once per letter, however often the letter is closed")
+    func finishedPhaseIsWrittenOnce() async {
+        await withRestoredStateAsync {
+            let (dashboard, archiveDir) = makeRealStores()
+            defer { try? FileManager.default.removeItem(at: archiveDir) }
+            let vm = inFlightVM(dashboard, JSONParticipantArchiveStore(directoryURL: archiveDir))
+            let letter = vm.currentLetterName
+            _ = vm.phaseController.advance(score: 1.0)          // observe finished
+            _ = traceGuidedPartly(vm)
+            vm.phaseTransitions.recordUnloadOfCurrentLetter(touchStillActive: false)
+            // A failed seal leaves the child writing on (r15): guided is
+            // finished, free writing is left with no ink, closed again.
+            _ = vm.phaseController.advance(score: 1.0)          // guided finished
+            vm.phaseTransitions.recordUnloadOfCurrentLetter(touchStillActive: false)
+            vm.phaseTransitions.recordUnloadOfCurrentLetter(touchStillActive: false)
+
+            let rows = dashboard.snapshot.phaseSessionRecords.filter { $0.letter == letter }
+            let summary = rows.map { "\($0.phase):\($0.completed)" }
+            #expect(summary == ["observe:true", "guided:false", "guided:true", "freeWrite:false"], "\(summary)")
+        }
+    }
+
+    /// Control: the letter's own completion after an abandonment write does
+    /// not write the finished phases a second time.
+    /// Mutation: delete the `abandonmentRecordedFinishedPhases` guard in
+    /// `recordSessionCompletion` → observe twice → RED.
+    @Test("P-04: completing a letter after an abandonment write does not duplicate its finished phases")
+    func completionAfterAbandonmentDoesNotDuplicate() async {
+        await withRestoredStateAsync {
+            let (dashboard, archiveDir) = makeRealStores()
+            defer { try? FileManager.default.removeItem(at: archiveDir) }
+            let vm = inFlightVM(dashboard, JSONParticipantArchiveStore(directoryURL: archiveDir))
+            let letter = vm.currentLetterName
+            _ = vm.phaseController.advance(score: 1.0)          // observe finished
+            _ = traceGuidedPartly(vm)
+            vm.phaseTransitions.recordUnloadOfCurrentLetter(touchStillActive: false)
+            _ = vm.phaseController.advance(score: 1.0)          // guided finished
+            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.5, result: nil,
+                                                                 finalizedBy: .navigation)
+            let observeRows = dashboard.snapshot.phaseSessionRecords
+                .filter { $0.letter == letter && $0.phase == LearningPhase.observe.rawName }
+            #expect(observeRows.count == 1, "observe written \(observeRows.count) times")
+        }
+    }
+
+    // MARK: - P-03 a wipe that did not reach disk switches no identity
+    //
+    // Audit 2026-12-06, P-03: `wipeLiveParticipantState` ignored a refused
+    // or failed wipe write, so "Nächstes Kind" enrolled the next child (and
+    // a withdrawal un-enrolled the live one) while the outgoing child's
+    // files stayed on disk and reloaded under the new id. A dashboard file
+    // from a future schema makes the store refuse every write.
+
+    private func refusingDashboard() throws -> (JSONParentDashboardStore, URL) {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("refusing-\(UUID().uuidString).json")
+        try Data(#"{"letterStats":{},"sessionDurations":[],"phaseSessionRecords":[],"schemaVersion":99}"#.utf8)
+            .write(to: url)
+        // Its own center: a refusal on `.shared` would block other suites.
+        let store = JSONParentDashboardStore(fileURL: url, failureCenter: PersistenceFailureCenter())
+        return (store, url)
+    }
+
+    /// Mutation: in `resetForNewParticipant`, call `wipeLiveParticipantState()`
+    /// and ignore its result → a new id is enrolled → RED.
+    @Test("P-03: 'Nächstes Kind' whose wipe did not reach disk enrols nobody new and tells the proctor")
+    func refusedWipeEnrolsNoNewChild() async throws {
+        try await withRestoredStateAsyncThrowing {
+            let (dashboard, dashboardURL) = try refusingDashboard()
+            let archiveDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("archive-\(UUID().uuidString)", isDirectory: true)
+            defer {
+                try? FileManager.default.removeItem(at: dashboardURL)
+                try? FileManager.default.removeItem(at: archiveDir)
+            }
+            #expect(dashboard.writeRefusal != nil, "precondition: the dashboard refuses writes")
+            let archive = JSONParticipantArchiveStore(directoryURL: archiveDir)
+            dashboard.recordPhaseSession(letter: "F", phase: "freeWrite", completed: true,
+                                         score: 0.7, schedulerPriority: 0, condition: .threePhase)
+            let vm = inFlightVM(dashboard, archive)
+            let outgoing = ParticipantStore.participantId
+            let onDisk = try Data(contentsOf: dashboardURL)
+
+            #expect(vm.resetForNewParticipant() == outgoing, "a wipe that did not land must not switch the child")
+            #expect(ParticipantStore.participantId == outgoing)
+            let failure = try #require(vm.participantSealFailure, "the proctor must be told")
+            #expect(failure.contains("ParentDashboardStore"), "\(failure)")
+            #expect(failure.contains("kein neues Kind"), "\(failure)")
+            #expect(try Data(contentsOf: dashboardURL) == onDisk)
+            #expect(archive.archivedParticipants.filter { $0.participantId == outgoing }.count == 1,
+                    "the outgoing child was sealed before the wipe")
+
+            // Retrying while the store still refuses changes nothing and
+            // seals nothing twice.
+            #expect(vm.resetForNewParticipant() == outgoing)
+            #expect(vm.participantSealFailure != nil)
+            #expect(archive.archivedParticipants.filter { $0.participantId == outgoing }.count == 1,
+                    "a retry must not seal the child again")
+        }
+    }
+
+    /// Mutation: in `liveParticipantForErasure`, ignore the wipe's result
+    /// and return nil → the child is un-enrolled → RED.
+    @Test("P-03: withdrawing the live child whose wipe did not reach disk leaves them enrolled and fails")
+    func refusedWipeDoesNotWithdrawLiveChild() async throws {
+        try await withRestoredStateAsyncThrowing {
+            let (dashboard, dashboardURL) = try refusingDashboard()
+            defer { try? FileManager.default.removeItem(at: dashboardURL) }
+            ParticipantStore.isEnrolled = true
+            let vm = TracingViewModel(.stub.with(dashboardStore: dashboard).with(studyMode: true)
+                .with(participantEnrolled: true))
+            #expect(vm.participantEnrolled, "precondition: a child is enrolled")
+            let live = try #require(vm.liveParticipantForErasure)
+            let failure = live.wipe()
+            #expect(failure?.contains("ParentDashboardStore") == true, "\(failure ?? "nil")")
+            #expect(ParticipantStore.isEnrolled, "the child must stay enrolled")
+            #expect(vm.participantEnrolled)
+            #expect(ParticipantStore.participantId == live.id)
+        }
+    }
+
+    /// Async throwing counterpart of `withRestoredState`.
+    private func withRestoredStateAsyncThrowing(_ body: () async throws -> Void) async throws {
+        let pedOverride   = ParticipantStore.conditionOverride
+        let audioOverride = ParticipantStore.audioConditionOverride
+        let enrolled      = ParticipantStore.isEnrolled
+        let studyMode     = UserDefaults.standard.object(forKey: studyModeKey)
+        let schriftArt    = UserDefaults.standard.object(forKey: schriftArtKey)
+        defer {
+            ParticipantStore.conditionOverride = pedOverride
+            ParticipantStore.audioConditionOverride = audioOverride
+            ParticipantStore.isEnrolled = enrolled
+            UserDefaults.standard.set(studyMode, forKey: studyModeKey)
+            UserDefaults.standard.set(schriftArt, forKey: schriftArtKey)
+        }
+        try await body()
     }
 
     /// Async counterpart of `withRestoredState` for tests that need to
