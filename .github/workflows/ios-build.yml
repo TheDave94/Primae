@@ -556,7 +556,17 @@ jobs:
     #     in 239 suites passed after 335.022 seconds".
     # The 335s suite against a 25-35 minute job is the point: the spread
     # is build time, not test time, so the cap must be sized on the job.
-    timeout-minutes: 50
+    #
+    # 50 -> 75 on 2026-12-07, same reason again: the build grew. MEASURED:
+    #   runs 47778738246 (9489d61b) and 47788122452 (79c2d64e) killed at
+    #     the 50m cap mid-build: Release-Study lacked ONLY_ACTIVE_ARCH and
+    #     compiled x86_64 + arm64 (build 09:20-09:58 alone).
+    #   run 47799982441 (9931c781, ONLY_ACTIVE_ARCH=YES) green in 41m:
+    #     build ~29m (11:02:46 -> ~11:31), "Test run with 2109 tests in
+    #     294 suites passed after 265.944 seconds" + 71 XCTest. 9 minutes
+    #     of headroom on a whole-module -O build is a cap one slow runner
+    #     away from cancelling a green suite again.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
