@@ -77,6 +77,10 @@ final class TDPSOLA2RealtimeTests: XCTestCase {
 
     /// Per-buffer CPU (µs per 256 frames): r27 (the shipped renderer through the candidate's `.r27`), default,
     /// gamma 0.3; a +-600 c triangle at 0.75 s per leg, at rate 1 and 2. Printed as `C1CPU ...` lines.
+    /// The bound is on THREAD CPU time (`CLOCK_THREAD_CPUTIME_ID`), not wall clock: on a shared hosted runner a
+    /// wall-clock sample includes every preemption of the test thread, so one descheduled buffer read as a renderer
+    /// cost (5cca0c8f run 47812925301: p99 1302 us, max 10.4 ms, with the medians unchanged). Wall clock is still
+    /// printed beside it.
     func testCPUPerBuffer() throws {
         let block = 256
         let blocks = Int(6 * Self.sr) / block
@@ -89,24 +93,27 @@ final class TDPSOLA2RealtimeTests: XCTestCase {
                 let r = C1Make.make(s, o)
                 for rate: Float in [1, 2] {
                     r.reset(); r.setRate(rate); r.setGate(true)
-                    var t = [Double](); t.reserveCapacity(blocks)
+                    var t = [Double](), w = [Double](); t.reserveCapacity(blocks); w.reserveCapacity(blocks)
                     for k in 0..<blocks {
                         let ts = Double(k * block) / Self.sr
                         let ph = ts.truncatingRemainder(dividingBy: 3.0)
                         r.setPitchCents(Float(ph < 0.75 ? 800 * ph : ph < 2.25 ? 600 - 800 * (ph - 0.75) : -600 + 800 * (ph - 2.25)))
-                        let t0 = DispatchTime.now().uptimeNanoseconds
+                        let w0 = DispatchTime.now().uptimeNanoseconds
+                        let c0 = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
                         r.render(into: out, frames: block)
-                        t.append(Double(DispatchTime.now().uptimeNanoseconds - t0) / 1000)
+                        let c1 = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+                        w.append(Double(DispatchTime.now().uptimeNanoseconds - w0) / 1000)
+                        t.append(Double(c1 - c0) / 1000)
                     }
-                    t.sort()
+                    t.sort(); w.sort()
                     let med = t[t.count / 2], p99 = t[t.count * 99 / 100], mx = t.last!
                     worstP99 = max(worstP99, p99)
-                    print(String(format: "C1CPU %@ %@ rate %.0f: median %.1f us, p99 %.1f us, max %.1f us per 256 frames",
-                                 name, v, rate, med, p99, mx))
+                    print(String(format: "C1CPU %@ %@ rate %.0f: thread CPU median %.1f us, p99 %.1f us, max %.1f us; wall p99 %.1f us, max %.1f us per 256 frames",
+                                 name, v, rate, med, p99, mx, w[w.count * 99 / 100], w.last!))
                 }
             }
         }
         // 256 frames = 5805 us of audio; a renderer must not come near it.
-        XCTAssertLessThan(worstP99, 1000, "p99 render time \(worstP99) us per 256 frames")
+        XCTAssertLessThan(worstP99, 1000, "p99 thread-CPU render time \(worstP99) us per 256 frames")
     }
 }
