@@ -622,6 +622,17 @@ jobs:
           xcrun simctl list devices | grep "$UDID" || true
           exit 1
 
+      # ONLY_ACTIVE_ARCH=YES (2026-12-07): Release-Study sets no
+      # ONLY_ACTIVE_ARCH in project.pbxproj (only Debug-Study does), so
+      # this job compiled every target for BOTH simulator slices, x86_64
+      # and arm64. MEASURED, run 47788122452 (79c2d64e): 8 x86_64 and 8
+      # arm64 SwiftCompile batches, build 09:20 -> 09:58, first test at
+      # 09:58:49, killed at the 50-minute cap at 10:06 mid-suite; run
+      # 47778738246 (9489d61b) died at the cap too, and 47716913068
+      # passed in 46m40s. The booted simulator runs arm64 only and the
+      # pilot iPad is arm64, so the x86_64 slice was never tested or
+      # shipped. The -O, DEBUG-compiled-out arm64 build this job exists
+      # to check is unchanged.
       - name: Unit tests — Release-Study
         run: |
           set -o pipefail
@@ -633,6 +644,7 @@ jobs:
             -enableCodeCoverage NO \
             -only-testing:PrimaeNativeTests \
             ENABLE_TESTABILITY=YES \
+            ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO \
             ENABLE_DEBUG_DYLIB=NO \
             -resultBundlePath /tmp/ReleaseStudyResults.xcresult \

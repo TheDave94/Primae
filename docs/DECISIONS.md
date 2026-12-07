@@ -2349,6 +2349,14 @@ Six papers read in full (both sides):
 
 ---
 
+## R-134 — an enrolment with no activity stays unrecorded; allocation rests on the procedure (ruled 2026-12-07 by David, audit T-29 option A; no app change, no protocol revision)
+
+- **Ruling, in David's words.** Asked whether the export should keep a record of enrolments discarded with no activity (option B: a separate audit block with id, time, arm and subset; option C: only a count, like withdrawals) or stay as it is (option A: procedural rule plus a disclosed limitation), David answered on 2026-12-07: "I think A should be fine, I don't know what an empty enrollment would even say since I do the enrollement".
+- **What it means.** The r16 B2 rule stands: an outgoing child with no activity at all is dropped from the enrolment log at the next "Nächstes Kind" (`TracingViewModel.dropOutgoingEnrolmentIfInactive`), so re-enrolling to obtain a different derived arm leaves no trace in the export. That bypass of the fixed override rule (thesis ch. 6, "Allocation, blinding and preconditions") is closed by procedure, not by the app: the researcher enrols only with the child present and never enrols again to change an arm. The thesis states the rule and reports it as a limitation.
+- **Not changed.** No code, export field or protocol revision; the override rule, the dashboard tally and the r16 B2 drop are as at `067f6a89`.
+
+---
+
 ## Export failure policy (D11 item 3, recorded 2026-11-16; describes code already on main at `154c895a`, no behaviour change)
 
 ROADMAP D11 #3 asked for the policy to be written down. As built:
