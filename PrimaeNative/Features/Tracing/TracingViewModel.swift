@@ -874,7 +874,7 @@ public final class TracingViewModel {
     /// Which participants finished their set — the end-of-set hold's
     /// durable half (R-033). See `SetCompletionLedger.swift`.
     private let setCompletion: SetCompletionRecording
-    /// Count-only record of withdrawals (R-060); read by the export.
+    /// Count-only record of withdrawals, per arm (R-060, R-133); read by the export.
     let withdrawalTally: WithdrawalCounting
     /// Was `let` until 2026-09-14: a researcher override (pedagogical arm,
     /// audio arm, trained subset) is read ONCE at init in a non-study
@@ -5470,7 +5470,11 @@ public final class TracingViewModel {
     /// a new child from there.
     var liveParticipantForErasure: ParticipantErasure.LiveParticipant? {
         guard participantEnrolled else { return nil }
-        return ParticipantErasure.LiveParticipant(id: ParticipantStore.participantId) { [weak self] in
+        // The arm is the assignment the live child is running under; the
+        // withdrawal count uses it only when no enrolment record names the
+        // child (R-133).
+        return ParticipantErasure.LiveParticipant(id: ParticipantStore.participantId,
+                                                  arm: PilotAudioCondition.defaultForInstall) { [weak self] in
             guard let self else { return nil }
             self.silenceOutgoingChildsVoice()
             // P-03: a wipe that did not reach disk leaves the child

@@ -316,8 +316,8 @@ final class StubSetCompletionLedger: SetCompletionRecording {
 }
 
 final class StubWithdrawalTally: WithdrawalCounting {
-    private(set) var withdrawalCount = 0
-    func recordWithdrawal() { withdrawalCount += 1 }
+    private(set) var withdrawalCounts = WithdrawalCounts.none
+    func recordWithdrawal(arm: PilotAudioCondition?) { withdrawalCounts.add(arm) }
 }
 
 // MARK: - No-op notification center (avoids UNUserNotificationCenter.current() in CI)

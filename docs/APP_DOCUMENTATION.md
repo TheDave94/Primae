@@ -1740,11 +1740,14 @@ of participant objects; from r27 it carries the same information as ONE
 extra LAST element of that array (so a consumer that reads participants by
 `participantId` is unchanged: the extra element has none), written only when
 there is an enrolment, a set-aside file or a withdrawal: `{"enrolments": [...], "setAside":
-[...], "withdrawals": N}`, each enrolment with `participantId`, `enrolledAt`, `audioCondition`,
+[...], "withdrawals": N, "withdrawalsByArm": {...}}`, each enrolment with `participantId`, `enrolledAt`, `audioCondition`,
 `trainedSubset`, `protocolRevision`, `comparisonConfiguration`, `voiceId` and
 `environment` / `build` objects keyed by the CSV block's own column names,
 `setAside` (omitted when empty) with `fileName` and `participantId`,
-`withdrawals` (omitted when zero; R-060, §6.5) a count only. The
+`withdrawals` (omitted when zero; R-060, §6.5) the total count and
+`withdrawalsByArm` (omitted when the total is zero; R-133, r38) the count
+per arm: `phoneme`, `spatial`, `silent`, plus `unattributed` only when
+non-zero. Counts only. The
 JSON is the only format with raw traces, so a zero-row child's arm and subset
 were lost from the one file an analyst re-derives from.
 
@@ -1778,8 +1781,10 @@ were lost from the one file an analyst re-derives from.
   entry, every export copy in `Exports/` and tmp/ that names it (a
   combined export goes whole; the next export writes the other children
   again), and, for the child on the device, the live stores, after which
-  nobody is enrolled. Only a count stays (`UserDefaultsWithdrawalTally`),
-  written into the export as `# withdrawals=<N>` (§6.4). Copies that have
+  nobody is enrolled. Only counts stay, one per arm
+  (`UserDefaultsWithdrawalTally`; per arm from r38, R-133), written into
+  the export as `# withdrawals=<N>` and `# withdrawals.<arm>=<n>` (§6.4):
+  no id, no time, no subset. Copies that have
   left the device are out of the app's reach
   (`ParticipantErasure.swift`; `docs/DECISIONS.md`, "Withdrawal and
   erasure (R-060)").
@@ -2708,7 +2713,7 @@ Then a blank line, followed by five data sections. (In the combined export these
 
 **Archive files that could not be loaded (r16).** The combined CSV / TSV starts, before the first participant block, with one line per participant-archive file the app could not load (set aside as undecodable now or on an earlier launch, or unreadable): `# setAside=<file name> participantId=<UUID>`, then a blank line. The id is read from the file name (empty if the name does not start with one), since the file's content is lost. Such a child appears in the enrolment block but has no participant block; this line says the data was lost, so the child must not be counted as a dropout. No line is written when every archive file loaded. From r27 the combined JSON carries the same files as `setAside` in its last element (§6.4).
 
-**Withdrawals (R-060, 2026-11-29).** When children were withdrawn and their data erased on the device (§6.5), the combined CSV / TSV starts with `# withdrawals=<N>` (after any `# setAside=` lines), then a blank line: a count, with no id, time or arm, so a gap between children enrolled and children exported reads as withdrawal, not as dropout or lost data. No line is written when there was none. The combined JSON carries the same count as `withdrawals` in its last element, which is then written even when it holds nothing else.
+**Withdrawals (R-060, 2026-11-29; per arm from r38, R-133).** When children were withdrawn and their data erased on the device (§6.5), the combined CSV / TSV starts (after any `# setAside=` lines) with `# withdrawals=<N>`, the total, then `# withdrawals.phoneme=<n>`, `# withdrawals.spatial=<n>` and `# withdrawals.silent=<n>` (each written, 0 included), then `# withdrawals.unattributed=<n>` only when it is non-zero, then a blank line. Counts per arm, with no id, time or subset, so a gap between children enrolled and children exported reads as withdrawal, not as dropout or lost data, and attrition can be reported by arm. A withdrawal is counted in the arm of the child's enrolment record, else the live child's assigned arm, else the arm all its sealed phase rows name; `unattributed` holds withdrawals whose arm the device could not read and every withdrawal counted under r34-r37, when the count was pooled (carried over unchanged). No line is written when there was none. The combined JSON carries the total as `withdrawals` and the per-arm counts as `withdrawalsByArm` (`phoneme`, `spatial`, `silent`, `unattributed` only when non-zero) in its last element, which is then written even when it holds nothing else.
 
 ## Format conventions (all CSV / TSV / JSON exports)
 

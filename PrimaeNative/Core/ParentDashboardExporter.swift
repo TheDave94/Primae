@@ -657,7 +657,7 @@ struct ParentDashboardExporter {
         participants: [ParticipantExportSource],
         enrolments: [EnrolmentRecord] = [],
         setAside: [ArchiveSetAside] = [],
-        withdrawals: Int = 0,
+        withdrawals: WithdrawalCounts = .none,
         separator sep: String,
         timeZone: TimeZone = .current
     ) -> Data {
@@ -673,11 +673,13 @@ struct ParentDashboardExporter {
         // — reads as lost data, not as a dropout. Nothing is written when
         // every archive file loaded, so such an export is unchanged.
         var out = setAside.map { setAsideLine($0) + "\n" }.joined()
-        // R-060: children withdrawn and erased on this device, as a count
+        // R-060: children withdrawn and erased on this device, as counts
         // and nothing else, so they read as withdrawals, not as dropouts or
-        // lost data. Nothing is written when there were none.
-        if withdrawals > 0 { out += withdrawalsLine(withdrawals) + "\n" }
-        if !setAside.isEmpty || withdrawals > 0 { out += "\n" }
+        // lost data; per arm from r38 (R-133). Nothing is written when there
+        // were none.
+        let withdrawalLines = withdrawalsLines(withdrawals)
+        out += withdrawalLines.map { $0 + "\n" }.joined()
+        if !setAside.isEmpty || !withdrawalLines.isEmpty { out += "\n" }
         out += blocks.joined(separator: Self.participantBlockSeparator)
         if !enrolments.isEmpty {
             out += Self.enrolmentBlockSeparator + enrolmentBlock(enrolments, separator: sep)
@@ -688,15 +690,25 @@ struct ParentDashboardExporter {
         return out.data(using: .utf8) ?? Data()
     }
 
-    /// `# setAside=<file> participantId=<id>` (B4, r16); the id is empty
-    /// when the file name does not start with one.
-    /// `# withdrawals=<N>` (R-060): how many children were withdrawn and
-    /// their data erased on this device. A count only — no id, no time, no
-    /// arm.
-    static func withdrawalsLine(_ count: Int) -> String {
-        "# withdrawals=\(count)"
+    /// The withdrawal lines (R-060; per arm from r38, R-133): how many
+    /// children were withdrawn and their data erased on this device.
+    /// `# withdrawals=<N>` is the total (kept from r34-r37, so a reader of
+    /// that line still reads the same number), then
+    /// `# withdrawals.phoneme=<n>`, `# withdrawals.spatial=<n>` and
+    /// `# withdrawals.silent=<n>`, each written even when 0, and
+    /// `# withdrawals.unattributed=<n>` only when non-zero (withdrawals
+    /// counted before r38, or whose arm the device could not read). Counts
+    /// only — no id, no time, no subset. Empty when there were none.
+    static func withdrawalsLines(_ counts: WithdrawalCounts) -> [String] {
+        guard counts.total > 0 else { return [] }
+        var lines = ["# withdrawals=\(counts.total)"]
+        lines += PilotAudioCondition.allCases.map { "# withdrawals.\($0.rawValue)=\(counts.count(for: $0))" }
+        if counts.unattributed > 0 { lines.append("# withdrawals.unattributed=\(counts.unattributed)") }
+        return lines
     }
 
+    /// `# setAside=<file> participantId=<id>` (B4, r16); the id is empty
+    /// when the file name does not start with one.
     static func setAsideLine(_ file: ArchiveSetAside) -> String {
         "# setAside=\(file.fileName) participantId=\(file.participantId?.uuidString ?? "")"
     }
@@ -769,7 +781,7 @@ struct ParentDashboardExporter {
     static func combinedJSONData(participants: [ParticipantExportSource],
                                  enrolments: [EnrolmentRecord] = [],
                                  setAside: [ArchiveSetAside] = [],
-                                 withdrawals: Int = 0) throws(ExportError) -> Data {
+                                 withdrawals: WithdrawalCounts = .none) throws(ExportError) -> Data {
         try encodedJSON(combinedJSONExports(participants, enrolments: enrolments, setAside: setAside,
                                             withdrawals: withdrawals))
     }
@@ -780,13 +792,13 @@ struct ParentDashboardExporter {
     fileprivate static func combinedJSONExports(_ participants: [ParticipantExportSource],
                                                 enrolments: [EnrolmentRecord],
                                                 setAside: [ArchiveSetAside],
-                                                withdrawals: Int) -> [CombinedJSONElement] {
+                                                withdrawals: WithdrawalCounts) -> [CombinedJSONElement] {
         var elements: [CombinedJSONElement] = participants.map {
             .participant(snapshotWithMetrics(from: $0.snapshot, participantId: $0.participantId,
                                              progress: $0.progress, rawTraces: $0.rawTraces,
                                              enrolledAt: $0.enrolledAt))
         }
-        if !enrolments.isEmpty || !setAside.isEmpty || withdrawals > 0 {
+        if !enrolments.isEmpty || !setAside.isEmpty || withdrawals.total > 0 {
             elements.append(.enrolmentBlock(EnrolmentBlockJSON(enrolments: enrolments, setAside: setAside,
                                                                withdrawals: withdrawals)))
         }
@@ -916,14 +928,34 @@ struct ParentDashboardExporter {
         let enrolments: [EnrolmentJSON]
         /// Omitted when nothing was set aside, like the CSV lines.
         let setAside: [SetAsideJSON]?
-        /// The `# withdrawals=` count (R-060); omitted when zero, like the
-        /// CSV line.
+        /// The `# withdrawals=` total (R-060); omitted when zero, like the
+        /// CSV lines.
         let withdrawals: Int?
+        /// The per-arm `# withdrawals.<arm>=` counts (R-133, r38); omitted
+        /// when the total is zero.
+        let withdrawalsByArm: WithdrawalsByArmJSON?
 
-        init(enrolments: [EnrolmentRecord], setAside: [ArchiveSetAside], withdrawals: Int) {
+        init(enrolments: [EnrolmentRecord], setAside: [ArchiveSetAside], withdrawals: WithdrawalCounts) {
             self.enrolments = enrolments.map(EnrolmentJSON.init)
             self.setAside = setAside.isEmpty ? nil : setAside.map(SetAsideJSON.init)
-            self.withdrawals = withdrawals > 0 ? withdrawals : nil
+            self.withdrawals = withdrawals.total > 0 ? withdrawals.total : nil
+            self.withdrawalsByArm = withdrawals.total > 0 ? WithdrawalsByArmJSON(withdrawals) : nil
+        }
+    }
+
+    /// `{"phoneme": n, "spatial": n, "silent": n}`, plus `unattributed`
+    /// only when non-zero — the CSV's `# withdrawals.<arm>=` lines.
+    fileprivate struct WithdrawalsByArmJSON: nonisolated Encodable {
+        let phoneme: Int
+        let spatial: Int
+        let silent: Int
+        let unattributed: Int?
+
+        init(_ c: WithdrawalCounts) {
+            phoneme = c.phoneme
+            spatial = c.spatial
+            silent = c.silent
+            unattributed = c.unattributed > 0 ? c.unattributed : nil
         }
     }
 
@@ -1095,7 +1127,7 @@ struct ParentDashboardExporter {
         participants: [ParticipantExportSource],
         enrolments: [EnrolmentRecord] = [],
         setAside: [ArchiveSetAside] = [],
-        withdrawals: Int = 0,
+        withdrawals: WithdrawalCounts = .none,
         format: DashboardExportFormat,
         tempDirectory: URL = FileManager.default.temporaryDirectory
     ) throws(ExportError) -> URL {
@@ -1115,7 +1147,7 @@ struct ParentDashboardExporter {
         participants: [ParticipantExportSource],
         enrolments: [EnrolmentRecord] = [],
         setAside: [ArchiveSetAside] = [],
-        withdrawals: Int = 0,
+        withdrawals: WithdrawalCounts = .none,
         format: DashboardExportFormat,
         locations: ExportFileRetention.Locations = .live
     ) throws(ExportError) -> URL {
@@ -1138,7 +1170,7 @@ struct ParentDashboardExporter {
         participants: [ParticipantExportSource],
         enrolments: [EnrolmentRecord] = [],
         setAside: [ArchiveSetAside] = [],
-        withdrawals: Int = 0,
+        withdrawals: WithdrawalCounts = .none,
         format: DashboardExportFormat,
         locations: ExportFileRetention.Locations = .live
     ) async throws(ExportError) -> URL {
@@ -1179,7 +1211,7 @@ struct ParentDashboardExporter {
         participants: [ParticipantExportSource],
         enrolments: [EnrolmentRecord] = [],
         setAside: [ArchiveSetAside] = [],
-        withdrawals: Int = 0,
+        withdrawals: WithdrawalCounts = .none,
         format: DashboardExportFormat
     ) -> PreparedCombinedExport {
         // Distinct participants, never the enrolments: N is the children

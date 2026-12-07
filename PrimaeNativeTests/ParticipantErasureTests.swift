@@ -20,18 +20,21 @@ import Foundation
         return dir
     }
 
-    private func record(_ id: UUID, enrolledAt: Date, archivedAt: Date) -> ArchivedParticipant {
+    private func record(_ id: UUID, enrolledAt: Date, archivedAt: Date,
+                        arms: [PilotAudioCondition] = [.phoneme]) -> ArchivedParticipant {
         var snapshot = DashboardSnapshot()
-        snapshot.phaseSessionRecords.append(PhaseSessionRecord(
-            letter: "F", phase: "guided", completed: true, score: 0.5,
-            schedulerPriority: 0, recordedAt: enrolledAt.addingTimeInterval(30)))
+        for arm in arms {
+            snapshot.phaseSessionRecords.append(PhaseSessionRecord(
+                letter: "F", phase: "guided", completed: true, score: 0.5,
+                schedulerPriority: 0, audioCondition: arm, recordedAt: enrolledAt.addingTimeInterval(30)))
+        }
         var progress = LetterProgress(); progress.completionCount = 1
         return ArchivedParticipant(participantId: id, enrolledAt: enrolledAt, archivedAt: archivedAt,
                                    snapshot: snapshot, progress: ["F": progress], rawTraces: [])
     }
 
-    private func enrolment(_ id: UUID, at date: Date) -> EnrolmentRecord {
-        EnrolmentRecord(participantId: id, enrolledAt: date, audioCondition: .phoneme,
+    private func enrolment(_ id: UUID, at date: Date, arm: PilotAudioCondition = .phoneme) -> EnrolmentRecord {
+        EnrolmentRecord(participantId: id, enrolledAt: date, audioCondition: arm,
                         trainedSubset: TrainedLetterSubset.allSubsets[0].rawValue, protocolRevision: 1)
     }
 
@@ -82,7 +85,10 @@ import Foundation
         try Data("x".utf8).write(to: archiveDir.appendingPathComponent(
             "\(gone.uuidString)_3.json.sealing"))
         let seedLog = JSONEnrolmentLog(directoryURL: enrolDir, failureCenter: center)
-        seedLog.append(enrolment(gone, at: t0))
+        // The withdrawn child's enrolment names the SPATIAL arm; its sealed
+        // rows say phoneme (the fixture's default), so a count that reads
+        // the rows instead of the enrolment record shows.
+        seedLog.append(enrolment(gone, at: t0, arm: .spatial))
         seedLog.append(enrolment(kept, at: t0.addingTimeInterval(1_000)))
         await seedLog.flush()
         // Exports: two that name the withdrawn child (one id upper-, one
@@ -150,13 +156,15 @@ import Foundation
         #expect(rig.archive.archivedParticipants.map(\.participantId) == [rig.kept])
         #expect(rig.log.enrolments.map(\.participantId) == [rig.kept])
         #expect(rig.ledger.isSetComplete(for: rig.kept))
-        // The count, and only the count.
-        #expect(rig.tally.withdrawalCount == 1)
+        // The count in the child's arm, and only that (R-133).
+        #expect(rig.tally.withdrawalCounts == WithdrawalCounts(spatial: 1))
     }
 
     @Test("the combined export written after a withdrawal does not contain the child and states the count")
     func exportAfterWithdrawalOmitsChild() async throws {
         let rig = try await makeRig("export"); defer { tearDown(rig) }
+        let before = String(decoding: ParentDashboardExporter.combinedDelimitedData(
+            participants: [], withdrawals: rig.tally.withdrawalCounts, separator: ","), as: UTF8.self)
         _ = await rig.erasure.erase(rig.gone, live: nil)
         let sources = rig.archive.archivedParticipants.map {
             ParticipantExportSource(snapshot: $0.snapshot, participantId: $0.participantId,
@@ -164,16 +172,21 @@ import Foundation
         }
         let csv = String(decoding: ParentDashboardExporter.combinedDelimitedData(
             participants: sources, enrolments: rig.log.enrolments,
-            setAside: rig.archive.setAsideArchiveFiles, withdrawals: rig.tally.withdrawalCount,
+            setAside: rig.archive.setAsideArchiveFiles, withdrawals: rig.tally.withdrawalCounts,
             separator: ","), as: UTF8.self)
         #expect(!csv.uppercased().contains(rig.gone.uuidString))
         #expect(csv.contains(rig.kept.uuidString))
-        #expect(csv.hasPrefix("# withdrawals=1\n\n"))
+        #expect(csv.hasPrefix("# withdrawals=1\n# withdrawals.phoneme=0\n# withdrawals.spatial=1\n# withdrawals.silent=0\n\n"),
+                "total, then one line per arm, no unattributed line when it is 0: \(csv.prefix(120))")
+        print("INTEG38-EXCERPT before withdrawal: \(before.split(separator: "\n").filter { $0.hasPrefix("#") })")
+        print("INTEG38-EXCERPT after one withdrawal: \(csv.split(separator: "\n").filter { $0.hasPrefix("# withdrawals") })")
         let json = String(decoding: try ParentDashboardExporter.combinedJSONData(
             participants: sources, enrolments: rig.log.enrolments,
-            setAside: rig.archive.setAsideArchiveFiles, withdrawals: rig.tally.withdrawalCount), as: UTF8.self)
+            setAside: rig.archive.setAsideArchiveFiles, withdrawals: rig.tally.withdrawalCounts), as: UTF8.self)
         #expect(!json.uppercased().contains(rig.gone.uuidString))
         #expect(json.contains("\"withdrawals\" : 1"))
+        #expect(json.contains("\"withdrawalsByArm\" : {\n      \"phoneme\" : 0,\n      \"silent\" : 0,\n      \"spatial\" : 1\n    }"),
+                "per-arm object, no unattributed key when it is 0: \(json.suffix(300))")
     }
 
     @Test("withdrawing the child on the device wipes the live child through the slot")
@@ -193,7 +206,7 @@ import Foundation
         let before = names(in: rig.archiveDir) + names(in: rig.enrolDir) + names(in: rig.exportsDir)
         #expect(await rig.erasure.erase(UUID(), live: nil) == .unknownID)
         #expect(names(in: rig.archiveDir) + names(in: rig.enrolDir) + names(in: rig.exportsDir) == before)
-        #expect(rig.tally.withdrawalCount == 0)
+        #expect(rig.tally.withdrawalCounts.total == 0)
     }
 
     @Test("a failed archive delete keeps the child listed and uncounted, so it can be run again")
@@ -206,10 +219,14 @@ import Foundation
             Issue.record("expected .failed"); return
         }
         #expect(erasure.knownIDs(live: nil).contains(rig.gone), "still listed: the archive is still there")
-        #expect(rig.tally.withdrawalCount == 0, "counted only once the erasure is complete")
-        // Run again with the real store: it completes, counted once.
+        #expect(rig.tally.withdrawalCounts.total == 0, "counted only once the erasure is complete")
+        // Run again with the real store: it completes, counted once. The
+        // first run already removed the enrolment record (it goes before
+        // the archive), so the re-run reads the arm from the sealed rows the
+        // failed step left (R-133). In the app those name the record's arm
+        // (one arm per child); this fixture's rows say phoneme on purpose.
         #expect(await rig.erasure.erase(rig.gone, live: nil) == .erased(exportsRemoved: 0, wasLive: false))
-        #expect(rig.tally.withdrawalCount == 1)
+        #expect(rig.tally.withdrawalCounts == WithdrawalCounts(phoneme: 1))
     }
 
     /// P-03 (audit 2026-12-06): a live wipe whose empty state did not
@@ -233,11 +250,11 @@ import Foundation
         #expect(rig.log.enrolments.contains { $0.participantId == rig.gone }, "the enrolment record stays")
         #expect(rig.archive.archivedParticipants.contains { $0.participantId == rig.gone }, "the archive stays")
         #expect(rig.ledger.isSetComplete(for: rig.gone), "nothing after the wipe ran")
-        #expect(rig.tally.withdrawalCount == 0, "not counted")
+        #expect(rig.tally.withdrawalCounts.total == 0, "not counted")
         // Run again once the wipe lands: it completes, counted once.
         let landing = ParticipantErasure.LiveParticipant(id: rig.gone) { nil }
         #expect(await rig.erasure.erase(rig.gone, live: landing) == .erased(exportsRemoved: 0, wasLive: true))
-        #expect(rig.tally.withdrawalCount == 1)
+        #expect(rig.tally.withdrawalCounts == WithdrawalCounts(spatial: 1))
     }
 
     // MARK: The pieces
@@ -252,8 +269,96 @@ import Foundation
         #expect(!json.contains("withdrawals"))
         // A withdrawal alone still writes the JSON's last element.
         let only = String(decoding: try ParentDashboardExporter.combinedJSONData(
-            participants: [], withdrawals: 2), as: UTF8.self)
+            participants: [], withdrawals: WithdrawalCounts(unattributed: 2)), as: UTF8.self)
         #expect(only.contains("\"withdrawals\" : 2"))
+    }
+
+    // MARK: Per-arm counts (R-133, protocol r38)
+
+    /// Mutation: in `ParticipantErasure.arm(of:live:)`, skip the enrolment
+    /// record → the rows' phoneme wins over the record's spatial → RED in
+    /// `erasesArchivedChildCompletely` and here.
+    @Test("R-133: a withdrawal is counted in the arm the child's enrolment record names")
+    func countsTheEnrolledArm() async throws {
+        let rig = try await makeRig("arm"); defer { tearDown(rig) }
+        #expect(rig.erasure.arm(of: rig.gone, live: nil) == .spatial)
+        #expect(await rig.erasure.erase(rig.gone, live: nil) == .erased(exportsRemoved: 2, wasLive: false))
+        #expect(await rig.erasure.erase(rig.kept, live: nil) == .erased(exportsRemoved: 1, wasLive: false))
+        #expect(rig.tally.withdrawalCounts == WithdrawalCounts(phoneme: 1, spatial: 1))
+        // Persisted under the per-arm keys, read back by a fresh tally.
+        #expect(UserDefaultsWithdrawalTally(defaults: rig.defaults).withdrawalCounts
+                    == WithdrawalCounts(phoneme: 1, spatial: 1))
+        #expect(rig.defaults.integer(forKey: UserDefaultsWithdrawalTally.key(for: .spatial)) == 1)
+        #expect(rig.defaults.object(forKey: UserDefaultsWithdrawalTally.legacyKey) == nil,
+                "a withdrawal with a known arm never writes the unattributed (legacy) key")
+    }
+
+    /// Mutation: drop the `live.arm` step from `arm(of:live:)` → the live
+    /// child without an enrolment record counts as unattributed → RED.
+    @Test("R-133: without an enrolment record the live child's assigned arm is used, then unanimous sealed rows, else unattributed")
+    func armFallbacks() async throws {
+        let rig = try await makeRig("fallback"); defer { tearDown(rig) }
+        // Live child, no record anywhere but the live slot.
+        let live = UUID()
+        let slot = ParticipantErasure.LiveParticipant(id: live, arm: .silent) { nil }
+        #expect(await rig.erasure.erase(live, live: slot) == .erased(exportsRemoved: 0, wasLive: true))
+        #expect(rig.tally.withdrawalCounts == WithdrawalCounts(silent: 1))
+        // Sealed rows only, all in one arm.
+        let t0 = Date(timeIntervalSince1970: 1_900_000_000)
+        let rowsOnly = UUID(), mixed = UUID()
+        try rig.archive.archive(record(rowsOnly, enrolledAt: t0, archivedAt: t0, arms: [.silent, .silent]))
+        try rig.archive.archive(record(mixed, enrolledAt: t0, archivedAt: t0, arms: [.silent, .spatial]))
+        #expect(rig.erasure.arm(of: rowsOnly, live: nil) == .silent)
+        // Rows that disagree say nothing about the arm.
+        #expect(rig.erasure.arm(of: mixed, live: nil) == nil)
+        _ = await rig.erasure.erase(rowsOnly, live: nil)
+        _ = await rig.erasure.erase(mixed, live: nil)
+        #expect(rig.tally.withdrawalCounts == WithdrawalCounts(silent: 2, unattributed: 1))
+    }
+
+    /// Mutation: read the legacy key as 0 in `withdrawalCounts` (or write
+    /// the per-arm keys over it at init) → the pooled r34-r37 count is lost
+    /// → RED.
+    @Test("R-133: the pooled r34-r37 count is carried over as the unattributed bucket, never lost or attributed")
+    func pooledCountMigratesAsUnattributed() throws {
+        let suite = "withdrawal-migration-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        // What an r34-r37 build left on the device: one pooled integer.
+        defaults.set(3, forKey: "de.flamingistan.primae.withdrawalCount")
+        let tally = UserDefaultsWithdrawalTally(defaults: defaults)
+        #expect(tally.withdrawalCounts == WithdrawalCounts(unattributed: 3))
+        tally.recordWithdrawal(arm: .phoneme)
+        tally.recordWithdrawal(arm: nil)
+        let reread = UserDefaultsWithdrawalTally(defaults: defaults).withdrawalCounts
+        #expect(reread == WithdrawalCounts(phoneme: 1, unattributed: 4))
+        #expect(reread.total == 5)
+        let lines = ParentDashboardExporter.withdrawalsLines(reread)
+        #expect(lines == ["# withdrawals=5", "# withdrawals.phoneme=1", "# withdrawals.spatial=0",
+                          "# withdrawals.silent=0", "# withdrawals.unattributed=4"])
+    }
+
+    /// Mutation: write the unattributed line when it is 0, or leave a zero
+    /// arm out → RED.
+    @Test("R-133: the export writes the total, every arm (0 included) and unattributed only when non-zero; nothing when none")
+    func exportLinesPerArm() throws {
+        #expect(ParentDashboardExporter.withdrawalsLines(.none).isEmpty)
+        #expect(ParentDashboardExporter.withdrawalsLines(WithdrawalCounts(phoneme: 2, silent: 1))
+                    == ["# withdrawals=3", "# withdrawals.phoneme=2", "# withdrawals.spatial=0",
+                        "# withdrawals.silent=1"])
+        let csv = String(decoding: ParentDashboardExporter.combinedDelimitedData(
+            participants: [], withdrawals: WithdrawalCounts(spatial: 1, unattributed: 2),
+            separator: "\t"), as: UTF8.self)
+        #expect(csv.hasPrefix("# withdrawals=3\n# withdrawals.phoneme=0\n# withdrawals.spatial=1\n"
+                              + "# withdrawals.silent=0\n# withdrawals.unattributed=2\n\n"))
+        let json = String(decoding: try ParentDashboardExporter.combinedJSONData(
+            participants: [], withdrawals: WithdrawalCounts(spatial: 1, unattributed: 2)), as: UTF8.self)
+        #expect(json.contains("\"unattributed\" : 2"))
+        #expect(json.contains("\"withdrawals\" : 3"))
+        let noUnattributed = String(decoding: try ParentDashboardExporter.combinedJSONData(
+            participants: [], withdrawals: WithdrawalCounts(silent: 1)), as: UTF8.self)
+        #expect(noUnattributed.contains("\"withdrawalsByArm\""))
+        #expect(!noUnattributed.contains("unattributed"))
     }
 
     @Test("withdrawing the device's participant removes its identity keys and nothing else")

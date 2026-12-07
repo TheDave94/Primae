@@ -24,7 +24,7 @@ extension TracingViewModel {
     /// The combined research export the parent area shares: the held
     /// trial is recorded first (B22), then every participant, every
     /// enrolment, a `# setAside=` line for each archive file that could
-    /// not be loaded (B4), and the `# withdrawals=` count (R-060). The held trial and the export's content
+    /// not be loaded (B4), and the `# withdrawals=` counts (R-060; per arm from r38, R-133). The held trial and the export's content
     /// are fixed on the main actor before the first suspension; the JSON
     /// encode and the file writes run off it (R-086).
     func makeResearchExport(format: DashboardExportFormat,
@@ -34,8 +34,8 @@ extension TracingViewModel {
             participants: allParticipantExportSources,
             enrolments: enrolmentRecords,
             setAside: participantArchive.setAsideArchiveFiles,
-            // R-060: how many children were withdrawn and erased (a count).
-            withdrawals: withdrawalTally.withdrawalCount,
+            // R-060/R-133: how many children were withdrawn and erased, per arm.
+            withdrawals: withdrawalTally.withdrawalCounts,
             format: format,
             locations: locations)
     }

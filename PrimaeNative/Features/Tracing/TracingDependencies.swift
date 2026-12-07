@@ -34,7 +34,7 @@ struct TracingDependencies {
     /// end-of-set hold survives a relaunch. See `SetCompletionLedger.swift`.
     var setCompletion: SetCompletionRecording
     /// How many children were withdrawn and erased on this device — a
-    /// count only (R-060). See `ParticipantErasure.swift`.
+    /// count per arm only (R-060, R-133). See `ParticipantErasure.swift`.
     var withdrawalTally: WithdrawalCounting
     var thesisCondition: ThesisCondition
     /// Pilot audio arm (phoneme / spatial-sonification / silent). Orthogonal
