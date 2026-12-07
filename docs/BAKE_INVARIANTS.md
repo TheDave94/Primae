@@ -673,8 +673,9 @@ architecture (ROADMAP D9)", Q3).
   `soundGateRadiusFactor`. The free-writing primary outcome (D8,
   spatial deviation by stroke correspondence) is a distance from
   the trace and does not use the radius at all.
-- **Why no split.** The device is the child's choice, not
-  randomised or balanced across arms, so a device-dependent
+- **Why no split.** The protocol fixes one device for every
+  child, the finger (David, 2026-12-07, audit T-33); the app
+  records it and does not enforce it, so a device-dependent
   radius would make guided difficulty and sound delivery depend
   on the device within each arm. The earlier recipe here (Pencil
   tolerance ~50% of the display band's half-width) gives 1.5 pt
