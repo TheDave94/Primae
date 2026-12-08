@@ -7,11 +7,17 @@
 // arm the observe presentation (dot + sound) now STARTS only once the sound's renderer is built; the letter stays at
 // rest meanwhile and the main actor stays free. The silent arm does not wait.
 //
-// Instrument: the real live voice with the production off-main runner and a slow builder seam held by the test,
-// driven by a study view model. It says nothing about what left the speaker.
+// Instrument: the real live voice with a slow builder seam held by the test, driven by a study view model. It says
+// nothing about what left the speaker. The build runs on a dedicated thread (`dedicatedThreadBuild`), not on the
+// production runner's cooperative pool (HANG74, 2026-12-08): the hold lasts until the @MainActor test releases it,
+// minutes in the full suite, and on the 3-thread pool of the CI simulators a build held there wedged the whole
+// Swift Testing run until the job timeout (see `RendererBuildOffMainTests.SlowBuilder`). That the production
+// runner builds off the main thread is `RendererBuildOffMainTests`' job.
 //
 // Mutation check: in `startPendingObservePresentation` treat every call as `rendererReady` (no wait) — the
 // phoneme case goes RED ("the dot started before the renderer was built").
+// Mutation check (HANG74): build with `LiveSonificationAudio.offMainRendererBuild` again — both sound-arm cases
+// go RED ("a held build blocked a cooperative-pool thread"), and fail instead of holding the pool.
 
 import Testing
 import Foundation
@@ -28,7 +34,7 @@ struct ObserveWaitsForRendererTests {
                      SpatialSonification.carrierToneFile: LiveSonificationAudioTests.tone("carrier", hz: 120)]
         let voice = LiveSonificationAudio(host: HostSpy(), output: FakeLiveOutput(), kernel: LiveSonificationKernel(),
                                           fadeOutSeconds: 0.05, observeSession: false,
-                                          buildRenderers: LiveSonificationAudio.offMainRendererBuild,
+                                          buildRenderers: RendererBuildOffMainTests.dedicatedThreadBuild,
                                           makePair: { builder.make($0) },
                                           resolve: { name, _ in tones[name] })
         var deps = TracingDependencies.stub
@@ -84,6 +90,8 @@ struct ObserveWaitsForRendererTests {
                 "\(arm): the dot started before the renderer was built — \(vm.debugObservePresentationState)")
         #expect(!voice.isPlaying, "\(arm): sound before the renderer was built")
         #expect(builder.calls.allSatisfy { !$0.onMain }, "\(arm): a renderer was built on the main thread")
+        #expect(!builder.calls.isEmpty && builder.calls.allSatisfy { !$0.onPool },
+                "\(arm): a held build blocked a cooperative-pool thread (or none was requested): \(builder.calls)")
         builder.release(4)
         await Self.settle(seconds: 5) { vm.animation.armedStrokes != nil }
         #expect(vm.animation.armedStrokes != nil, "\(arm): the dot never started — \(vm.debugObservePresentationState)")
