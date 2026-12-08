@@ -13,24 +13,56 @@ import Testing
 import Foundation
 @testable import PrimaeNative
 
+/// HANG74: whether the calling thread is one of Swift concurrency's cooperative-pool threads. Their number is fixed
+/// at the CPU count (3 on the hosted CI runners), so a test's blocking wait there takes a thread from every other
+/// suite in the parallel run. A job running on the pool is on the cooperative root queue
+/// (`com.apple.root.<qos>-qos.cooperative`); the main thread and a plain `Thread` are not.
+nonisolated enum CooperativePool {
+    static var isCurrentThread: Bool {
+        String(cString: __dispatch_queue_get_label(nil)).hasSuffix(".cooperative")
+    }
+}
+
 @Suite("RENDERFREEZE: a load's renderer build never runs on the main thread", .isolatedDefaults)
 @MainActor struct RendererBuildOffMainTests {
 
     /// A builder that takes time: it waits for `release()` (bounded at 1 s, so a build that runs on the main
     /// thread stalls the test, it does not hang it) and records the thread it ran on.
+    ///
+    /// HANG74 (2026-12-08): a held build never waits on a cooperative-pool thread for longer than
+    /// `poolHoldLimit`. The test that releases it is @MainActor, and each `Task.sleep` it takes on the way there
+    /// resumes through the pool. The hosted CI runners have 3 CPUs (`-j3`), so the simulator's pool has 3 threads,
+    /// and a few waits like this one wedge the whole parallel Swift Testing run until the hold times out:
+    /// `ObserveWaitsForRendererTests` held a 900 s build on the pool, and jobs 147551575535 (M5, 2026-12-08) and
+    /// 146492244326, 146523320640, 146552688077 (Release-Study, 2026-12-07) went silent mid-run until the job
+    /// timeout. Past the limit a build on the pool does not wait at all: it is recorded (`onPool`) and the test
+    /// fails instead of hanging the run. These cases keep the production runner (the pool) at the 1 s default.
     nonisolated final class SlowBuilder: @unchecked Sendable {
+        static let poolHoldLimit: TimeInterval = 1
         private let lock = NSLock()
         private let gate = DispatchSemaphore(value: 0)
         private let timeout: TimeInterval
         init(timeout: TimeInterval = 1) { self.timeout = timeout }
-        private var records: [(key: String, onMain: Bool)] = []
-        var calls: [(key: String, onMain: Bool)] { lock.lock(); defer { lock.unlock() }; return records }
+        private var records: [(key: String, onMain: Bool, onPool: Bool)] = []
+        var calls: [(key: String, onMain: Bool, onPool: Bool)] { lock.lock(); defer { lock.unlock() }; return records }
         func release(_ n: Int = 1) { for _ in 0..<n { gate.signal() } }
         func make(_ s: SonificationSource) -> (TDPSOLA2, TDPSOLA2) {
-            lock.lock(); records.append((s.key, Thread.isMainThread)); lock.unlock()
-            _ = gate.wait(timeout: .now() + timeout)
+            let onPool = CooperativePool.isCurrentThread
+            lock.lock(); records.append((s.key, Thread.isMainThread, onPool)); lock.unlock()
+            if !onPool || timeout <= Self.poolHoldLimit {
+                _ = gate.wait(timeout: .now() + timeout)
+            }
             return LiveSonificationAudio.makeRendererPair(s)
         }
+    }
+
+    /// A build runner on a dedicated OS thread: off the main thread like the production runner
+    /// (`LiveSonificationAudio.offMainRendererBuild`), and off the cooperative pool, so a build a test holds for
+    /// long takes no pool thread from the rest of the parallel run (HANG74).
+    nonisolated static let dedicatedThreadBuild: LiveSonificationAudio.RendererBuildRunner = { work in
+        let thread = Thread { work() }
+        thread.qualityOfService = .userInitiated
+        thread.start()
     }
 
     static func voice(_ b: SlowBuilder) -> LiveSonificationAudio {
@@ -60,6 +92,17 @@ import Foundation
         #expect(b.calls.first?.onMain == false, "the renderer was built on the main thread")
         #expect(v.mainActorBuilds == 0)
         #expect(v.isPlaying && v.kernel.gateRequested, "the observe sound did not start once the renderer was ready")
+    }
+
+    @Test("HANG74: the pool check tells a cooperative-pool thread from the main thread and from a dedicated thread")
+    func cooperativePoolCheck() async {
+        #expect(!CooperativePool.isCurrentThread, "the main thread read as a cooperative-pool thread")
+        let detached = await Task.detached(priority: .userInitiated) { CooperativePool.isCurrentThread }.value
+        #expect(detached, "a detached task's thread did not read as a cooperative-pool thread")
+        let dedicated = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+            Thread { c.resume(returning: CooperativePool.isCurrentThread) }.start()
+        }
+        #expect(!dedicated, "a dedicated thread read as a cooperative-pool thread")
     }
 
     @Test("a stop before the renderer is ready: nothing sounds when it arrives")
