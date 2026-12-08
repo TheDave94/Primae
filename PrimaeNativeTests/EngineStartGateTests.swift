@@ -55,6 +55,19 @@ final class FakeStartOps {
     /// Lets the gate's task reach its `await` (or finish after a release).
     private func yieldMain(_ n: Int = 5) async { for _ in 0..<n { await Task.yield() } }
 
+    /// ENGINEGATE (2026-12-08): session work on a dedicated OS thread. Off the
+    /// main thread like the production runner (`detachedSessionWork`), and off
+    /// the cooperative pool, so work a test holds on purpose takes no pool
+    /// thread from the rest of the parallel run (HANG74: 3 threads on the
+    /// hosted CI runners). The awaiting gate task suspends; it holds nothing.
+    static let dedicatedThreadSessionWork: EngineStartGate.SessionWorkRunner = { work in
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            let thread = Thread { work(); c.resume() }
+            thread.qualityOfService = .userInitiated
+            thread.start()
+        }
+    }
+
     @Test("the start waits for the activation to COMPLETE, then the request runs")
     func startFollowsCompletedActivation() async {
         let ops = FakeStartOps()
@@ -200,13 +213,27 @@ final class FakeStartOps {
         #expect(ops.log == ["prepare", "activate.begin", "activate.end", "start"])
     }
 
+    /// The work is held until main has looked, so it runs through
+    /// `dedicatedThreadSessionWork`, never the production runner: held on a
+    /// detached task it would sit on a cooperative-pool thread for as long as
+    /// main takes to get there, and main's own resumptions go through that
+    /// pool (ENGINEGATE, after HANG74). Work that does land on the pool is
+    /// recorded and not held, so that fails the test instead of wedging the
+    /// run. That the PRODUCTION runner is off main stays pinned by
+    /// `sessionWorkRunsOffMain`.
+    ///
+    /// Mutation check: build this gate without `sessionWorkRunner:` (the
+    /// production detached runner). The test goes RED on "held session work
+    /// ran on a cooperative-pool thread" and on the activation check, with no
+    /// hang.
     @Test("an activation begun after session work waits for it")
     func laterActivationWaitsForSessionWork() async {
         let ops = FakeStartOps()
-        let gate = EngineStartGate(operations: ops.operations)
+        let gate = EngineStartGate(operations: ops.operations, sessionWorkRunner: Self.dedicatedThreadSessionWork)
         let release = Mutex<Bool>(false)
         let order = Mutex<[String]>([])
         let ranOnMain = Mutex<Bool>(false)
+        let ranOnPool = Mutex<Bool>(false)
         let timedOut = Mutex<Bool>(false)
         let mainBlocked = Mutex<Bool>(false)
         // Set on main the moment both gate calls below have RETURNED. Until
@@ -218,6 +245,9 @@ final class FakeStartOps {
             // main, so a spin there would deadlock the run instead of
             // reporting RED. It is detected directly and recorded below.
             if Thread.isMainThread { ranOnMain.withLock { $0 = true }; return }
+            // Held on a pool thread it would take that thread from every
+            // other suite until main gets round to the release: not held.
+            if CooperativePool.isCurrentThread { ranOnPool.withLock { $0 = true }; return }
             // Off main, the spin ends when the test sets `release`, which it
             // always does. The bound is a backstop only, NOT a timing
             // assertion: a 2 s bound here failed the full device suite
@@ -255,6 +285,9 @@ final class FakeStartOps {
         release.withLock { $0 = true }
         if ranOnMain.withLock({ $0 }) {
             Issue.record("session work ran on the main thread")
+        }
+        if ranOnPool.withLock({ $0 }) {
+            Issue.record("held session work ran on a cooperative-pool thread")
         }
         if mainBlocked.withLock({ $0 }) {
             Issue.record("the gate blocked the main thread on the session work (its calls had not returned after 5 s)")
