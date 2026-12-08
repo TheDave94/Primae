@@ -7,7 +7,8 @@
 //   - a soak: 60 s per source, finite, no subnormals, |y| <= 2, on the renderer production builds (r31: the
 //     production options for the phonemes, `.r27` for the carrier);
 //   - CPU: per-256-frame render time, voiced phonemes, a pitch trajectory at rate 1 and 2 (printed; the meaningful
-//     numbers come from the Release-Study device run; a loose bound keeps the measurement non-vacuous).
+//     numbers come from the Release-Study device run; bounds on each config's cost floor, the per-block minimum over
+//     5 interleaved passes, keep the measurement non-vacuous without failing on runner noise).
 // XCTest (the malloc hook is process-global and counts on one thread).
 
 import XCTest
@@ -76,44 +77,95 @@ final class TDPSOLA2RealtimeTests: XCTestCase {
     }
 
     /// Per-buffer CPU (µs per 256 frames): r27 (the shipped renderer through the candidate's `.r27`), default,
-    /// gamma 0.3; a +-600 c triangle at 0.75 s per leg, at rate 1 and 2. Printed as `C1CPU ...` lines.
-    /// The bound is on THREAD CPU time (`CLOCK_THREAD_CPUTIME_ID`), not wall clock: on a shared hosted runner a
-    /// wall-clock sample includes every preemption of the test thread, so one descheduled buffer read as a renderer
-    /// cost (5cca0c8f run 47812925301: p99 1302 us, max 10.4 ms, with the medians unchanged). Wall clock is still
-    /// printed beside it.
+    /// gamma 0.3, r32, production; a +-600 c triangle at 0.75 s per leg, at rate 1 and 2. Printed as `C1CPU ...` lines.
+    ///
+    /// What is bounded is each config's COST FLOOR: block k's thread CPU time (`CLOCK_THREAD_CPUTIME_ID`) is the
+    /// minimum over `passes` renders of the same block, and the floor's p99 and max are asserted.
+    ///
+    /// Why noise cannot fail it. Thread CPU still inflates on a hosted runner: the simulator runs in a VM, and time
+    /// the hypervisor takes the vCPU away while the test thread is "running" is charged to that thread (main
+    /// 48047339682: M_phoneme1 gamma0.3 rate 1, median 24.5 us, p99 1024 us, max 5426 us, wall p99 1033 us, while
+    /// the same tree passed an hour earlier with its outliers on F, M and L instead). Such a spike lands on whatever
+    /// block happens to be rendering, so it has to strike the SAME block in every pass to reach the floor. The passes
+    /// are interleaved (pass 1 of every config, then pass 2, ...), so one config's passes are seconds apart and a
+    /// contention episode covers at most one of them. With a per-pass outlier rate f per block, a block survives into
+    /// the floor with probability about f^5; even at f = 2 % that is 3e-9 per block, against ~1000 blocks x 50 configs.
+    ///
+    /// Why a slow renderer still fails it. `reset()` restores the renderer's whole state (noise draws included) and
+    /// the drive is the same every pass, so each pass does the same work block for block. Work that is slow is slow
+    /// in every pass and the minimum keeps it: a renderer that got slower overall moves the floor's p99; one block
+    /// that is expensive every time (a pitch-mark boundary, a loop wrap) moves the floor's max, which p99 alone would
+    /// hide. Mutation-checked on the iPad (2026-12-08): a 1.1 ms busy-spin in every gamma-0.3 block fails the p99
+    /// bound in all 10 gamma-0.3 configs; a 3.5 ms spin in every 150th r32 block (6 blocks, raw p99 <= 32 us) fails
+    /// only the max bound, in all 10 r32 configs; a 1.5 ms spin in a random 3 % of `.default` blocks (injected
+    /// noise, raw single-pass p99 ~1.5 ms, which the single-pass bound failed) leaves the floor at <= 40.5 us.
+    ///
+    /// Each line also prints the worst single pass (what a single-pass p99 sees) and the spikes: blocks some pass paid
+    /// more than 4x their floor and 100 us over it, and how many of those recur in 2+ passes. Noise rarely recurs
+    /// (3 % injected noise: ~1 % of blocks in 2+ passes, none in all 5); a deterministic cost never shows as a spike,
+    /// because it is in the floor itself.
     func testCPUPerBuffer() throws {
         let block = 256
         let blocks = Int(6 * Self.sr) / block
+        let passes = 5
+        // 256 frames = 5805 us of audio; a renderer must stay far from it.
+        let floorP99Bound = 1000.0, floorMaxBound = 2000.0
         let out = UnsafeMutablePointer<Float>.allocate(capacity: block)
         defer { out.deallocate() }
-        var worstP99 = 0.0
+        var configs: [(label: String, r: TDPSOLA2, rate: Float)] = []
         for name in StudySources.voicedNames + ["F_phoneme1"] {
             let s = try StudySources.load(name)
             for (v, o) in [("r27", TDPSOLA2Options.r27)] + Self.variants {
                 let r = C1Make.make(s, o)
-                for rate: Float in [1, 2] {
-                    r.reset(); r.setRate(rate); r.setGate(true)
-                    var t = [Double](), w = [Double](); t.reserveCapacity(blocks); w.reserveCapacity(blocks)
-                    for k in 0..<blocks {
-                        let ts = Double(k * block) / Self.sr
-                        let ph = ts.truncatingRemainder(dividingBy: 3.0)
-                        r.setPitchCents(Float(ph < 0.75 ? 800 * ph : ph < 2.25 ? 600 - 800 * (ph - 0.75) : -600 + 800 * (ph - 2.25)))
-                        let w0 = DispatchTime.now().uptimeNanoseconds
-                        let c0 = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-                        r.render(into: out, frames: block)
-                        let c1 = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-                        w.append(Double(DispatchTime.now().uptimeNanoseconds - w0) / 1000)
-                        t.append(Double(c1 - c0) / 1000)
-                    }
-                    t.sort(); w.sort()
-                    let med = t[t.count / 2], p99 = t[t.count * 99 / 100], mx = t.last!
-                    worstP99 = max(worstP99, p99)
-                    print(String(format: "C1CPU %@ %@ rate %.0f: thread CPU median %.1f us, p99 %.1f us, max %.1f us; wall p99 %.1f us, max %.1f us per 256 frames",
-                                 name, v, rate, med, p99, mx, w[w.count * 99 / 100], w.last!))
-                }
+                for rate: Float in [1, 2] { configs.append(("\(name) \(v) rate \(Int(rate))", r, rate)) }
             }
         }
-        // 256 frames = 5805 us of audio; a renderer must not come near it.
-        XCTAssertLessThan(worstP99, 1000, "p99 thread-CPU render time \(worstP99) us per 256 frames")
+        // cpu[c][p][k]: thread CPU (us) of block k of config c in pass p; wallFloor[c][k]: wall clock, min over passes.
+        var cpu = [[[Double]]](repeating: [], count: configs.count)
+        var wallFloor = [[Double]](repeating: [Double](repeating: .infinity, count: blocks), count: configs.count)
+        var t = [Double](repeating: 0, count: blocks), w = [Double](repeating: 0, count: blocks)
+        for _ in 0..<passes {
+            for (c, cfg) in configs.enumerated() {
+                let r = cfg.r
+                r.reset(); r.setRate(cfg.rate); r.setGate(true)
+                for k in 0..<blocks {
+                    let ts = Double(k * block) / Self.sr
+                    let ph = ts.truncatingRemainder(dividingBy: 3.0)
+                    r.setPitchCents(Float(ph < 0.75 ? 800 * ph : ph < 2.25 ? 600 - 800 * (ph - 0.75) : -600 + 800 * (ph - 2.25)))
+                    let w0 = DispatchTime.now().uptimeNanoseconds
+                    let c0 = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+                    r.render(into: out, frames: block)
+                    let c1 = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+                    w[k] = Double(DispatchTime.now().uptimeNanoseconds - w0) / 1000
+                    t[k] = Double(c1 - c0) / 1000
+                }
+                cpu[c].append(t)
+                for k in 0..<blocks { wallFloor[c][k] = min(wallFloor[c][k], w[k]) }
+            }
+        }
+        var totalSpikes = 0, totalRecurring = 0
+        for (c, cfg) in configs.enumerated() {
+            let floor = (0..<blocks).map { k in cpu[c].map { $0[k] }.min()! }
+            let sorted = floor.sorted()
+            let med = sorted[blocks / 2], p99 = sorted[blocks * 99 / 100], mx = sorted[blocks - 1]
+            let kMax = floor.firstIndex(of: mx)!
+            var hits = [Int](repeating: 0, count: blocks)
+            var rawP99 = 0.0, rawMax = 0.0
+            for p in 0..<passes {
+                let raw = cpu[c][p]
+                for k in 0..<blocks where raw[k] > 4 * floor[k] && raw[k] - floor[k] > 100 { hits[k] += 1 }
+                let rs = raw.sorted()
+                rawP99 = max(rawP99, rs[blocks * 99 / 100]); rawMax = max(rawMax, rs[blocks - 1])
+            }
+            let spikes = hits.filter { $0 > 0 }.count, recurring = hits.filter { $0 > 1 }.count
+            totalSpikes += spikes; totalRecurring += recurring
+            let wallP99 = wallFloor[c].sorted()[blocks * 99 / 100]
+            print(String(format: "C1CPU %@: thread CPU floor (min of %d passes) median %.1f us, p99 %.1f us, max %.1f us at block %d (%.2f s into the 3 s cycle); wall floor p99 %.1f us; worst single pass p99 %.1f us, max %.1f us; spikes %d blocks, %d recurring",
+                         cfg.label, passes, med, p99, mx, kMax, (Double(kMax * block) / Self.sr).truncatingRemainder(dividingBy: 3.0),
+                         wallP99, rawP99, rawMax, spikes, recurring))
+            XCTAssertLessThan(p99, floorP99Bound, "\(cfg.label): thread-CPU floor p99 \(p99) us per 256 frames")
+            XCTAssertLessThan(mx, floorMaxBound, "\(cfg.label): thread-CPU floor max \(mx) us per 256 frames at block \(kMax)")
+        }
+        print("C1CPU spikes: \(totalSpikes) blocks over \(configs.count) configs x \(passes) passes, \(totalRecurring) recurring in 2+ passes")
     }
 }
