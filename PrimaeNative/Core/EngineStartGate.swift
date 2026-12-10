@@ -47,7 +47,16 @@ final class EngineStartGate {
         var start: @MainActor () throws -> Void
     }
 
+    /// Runs one piece of session work off the main thread and returns once it
+    /// has finished. Production: `detachedSessionWork` (a detached task, i.e. a
+    /// cooperative-pool thread). ENGINEGATE (2026-12-08): a test whose work
+    /// blocks on purpose runs it on a dedicated OS thread instead, so a held
+    /// wait takes no thread from the fixed-size pool the parallel Swift Testing
+    /// run shares (3 threads on the hosted CI runners; HANG74).
+    typealias SessionWorkRunner = @MainActor (@escaping @Sendable () -> Void) async -> Void
+
     private let ops: Operations
+    private let runSessionWork: SessionWorkRunner
     private var activation: Task<Void, Never>?
     /// Session work outside an activation (the route-change IO buffer),
     /// chained: each runs after the work and the activation before it, and an
@@ -70,7 +79,16 @@ final class EngineStartGate {
     /// Activations begun (one per not-running period, however many requests).
     private(set) var activationCount = 0
 
-    init(operations: Operations) { self.ops = operations }
+    init(operations: Operations,
+         sessionWorkRunner: @escaping SessionWorkRunner = EngineStartGate.detachedSessionWork) {
+        self.ops = operations
+        self.runSessionWork = sessionWorkRunner
+    }
+
+    /// The production runner: the work on a detached task, never the main thread.
+    static func detachedSessionWork(_ work: @escaping @Sendable () -> Void) async {
+        await Task.detached(priority: .userInitiated) { work() }.value
+    }
 
     /// True while an activation is in flight and the start has not happened.
     var isStarting: Bool { activation != nil }
@@ -99,10 +117,11 @@ final class EngineStartGate {
     /// route-change IO buffer, `SoundEnvelope.applyPreferredIOBuffer`).
     func performSessionWork(_ work: @escaping @Sendable () -> Void) {
         let prior = sessionWork, pendingActivation = activation
+        let run = runSessionWork
         sessionWork = Task {
             await prior?.value
             await pendingActivation?.value
-            await Task.detached(priority: .userInitiated) { work() }.value
+            await run(work)
         }
     }
 
