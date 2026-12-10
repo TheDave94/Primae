@@ -13,7 +13,8 @@ import UIKit
 /// This renders the REAL function into a fixed-size `Canvas` with no
 /// `GeometryReader` (CLAUDE.md, Test Infrastructure 4: the GeometryReader is
 /// what kept `ImageRenderer` from drawing the whole canvas) and samples
-/// pixels, with two controls so a blank or an all-dark raster cannot pass.
+/// pixels. A rendered-raster check comes first, then two controls, so a
+/// blank or an all-dark raster cannot pass.
 @MainActor
 @Suite("ink layers: a casing never covers ink", .isolatedDefaults)
 struct InkLayerOrderTests {
@@ -32,38 +33,67 @@ struct InkLayerOrderTests {
                 .init(path: done, color: .black, width: width)]
     }
 
+    /// A pixel as (r, g, b, a), premultiplied, top row first.
+    typealias Pixel = (Int, Int, Int, Int)
+
+    /// Draws the view straight into a bitmap context this test owns.
+    ///
+    /// NOT `ImageRenderer.cgImage`. That image is backed by a lazy image
+    /// provider whose pixels come from an asynchronous render; reading them
+    /// waits for the render with a timeout, and on a timeout the read comes
+    /// back as zeros. MEASURED on CI, run 48489706045 (iPad Pro 13-inch
+    /// (M5), the test took 239 s under load): the log shows
+    /// `image provider … timed out while waiting for phase 6` three times on
+    /// the main thread, the PNG dump failed with "No IDATs written", and the
+    /// control at (107, 140) read (0, 0, 0): a transparent raster, not a
+    /// drawn one. `render(rasterizationScale:renderer:)` draws the display
+    /// list synchronously into the context handed to it, so there is no
+    /// provider to wait on.
     private func render(_ layers: [TracingCanvasView.InkLayer],
-                        dumpAs name: String) -> (Int, Int) -> (Int, Int, Int) {
+                        dumpAs name: String) -> (Int, Int) -> Pixel {
         let view = Canvas { context, _ in
             TracingCanvasView.drawInk(layers, in: &context)
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .background(Color.white)
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = 1
-        let cg = renderer.cgImage!
-        // Kept for a human look: copy off the device from the app's tmp/.
-        if let data = UIImage(cgImage: cg).pngData() {
-            try? data.write(to: FileManager.default.temporaryDirectory.appendingPathComponent(name))
-        }
-        let w = cg.width, h = cg.height
+        let w = Int(Self.size.width), h = Int(Self.size.height)
         var buffer = [UInt8](repeating: 0, count: w * h * 4)
-        let ctx = CGContext(data: &buffer, width: w, height: h, bitsPerComponent: 8,
-                            bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
-                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        buffer.withUnsafeMutableBytes { raw in
+            let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8,
+                                bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ImageRenderer(content: view).render(rasterizationScale: 1) { _, draw in
+                draw(ctx)
+            }
+            // Kept for a human look: copy off the device from the app's tmp/.
+            if let cg = ctx.makeImage(), let data = UIImage(cgImage: cg).pngData() {
+                try? data.write(to: FileManager.default.temporaryDirectory.appendingPathComponent(name))
+            }
+        }
         return { x, y in
             // A bitmap context's first row in memory is the image's top row.
             let i = (y * w + x) * 4
-            return (Int(buffer[i]), Int(buffer[i + 1]), Int(buffer[i + 2]))
+            return (Int(buffer[i]), Int(buffer[i + 1]), Int(buffer[i + 2]), Int(buffer[i + 3]))
         }
     }
 
-    private static func isInk(_ p: (Int, Int, Int)) -> Bool { p.0 < 80 && p.1 < 80 && p.2 < 80 }
+    /// The raster was drawn at all: a pixel no stroke reaches is the white
+    /// background, opaque. A blank raster reads (0, 0, 0, 0) everywhere,
+    /// which every `isInk` check would accept as ink.
+    private static func isPaper(_ p: Pixel) -> Bool { p.0 > 240 && p.1 > 240 && p.2 > 240 && p.3 == 255 }
+
+    private static func isInk(_ p: Pixel) -> Bool { p.0 < 80 && p.1 < 80 && p.2 < 80 && p.3 == 255 }
 
     @Test("the earlier stroke keeps its ink inside the later stroke's casing band")
-    func earlierInkSurvivesLaterCasing() {
+    func earlierInkSurvivesLaterCasing() throws {
         let pixel = render(Self.crossingLayers(), dumpAs: "ink-layer-order.png")
+        // The raster rendered: corners are background. Checked first and
+        // required, so a blank raster fails here with its own message and
+        // no ink check runs on it.
+        for (x, y) in [(5, 5), (194, 5), (5, 194), (194, 194)] {
+            try #require(Self.isPaper(pixel(x, y)),
+                         "raster did not render: background at (\(x), \(y)) is \(pixel(x, y)), not opaque white")
+        }
         // Controls: the earlier stroke's ink away from the crossing, and the
         // later stroke's casing band where no ink is (casing is drawn and
         // is not dark). Without both, a dark or a blank raster would pass.
