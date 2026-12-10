@@ -39,6 +39,12 @@ import XCTest
 
 @testable import PrimaeNative
 
+/// A value handed whole to one other thread, which is its only user from then on.
+nonisolated private struct UncheckedSendableBox<T>: @unchecked Sendable {
+    let value: T
+    init(_ value: T) { self.value = value }
+}
+
 @Suite("Audio signal probe", .isolatedDefaults)
 struct AudioSignalProbeTests {
 
@@ -65,7 +71,7 @@ struct AudioSignalProbeTests {
     /// The regression this file exists for: call the tap handler from a
     /// thread that is NOT the main actor, which is what AVFAudio does.
     @Test("tap handler survives being called off the main actor")
-    func handlerIsCallableFromTheRealtimeThread() {
+    func handlerIsCallableFromTheRealtimeThread() async {
         let counters = AudioSignalCounters()
         let handler = AudioSignalProbe.makeTapHandler(counters: counters, threshold: 0.001)
         let buffer = makeBuffer(sampleCount: 256, value: 0.5)
@@ -76,17 +82,26 @@ struct AudioSignalProbeTests {
         // that the call RETURNS, and a crash inside the handler takes the
         // whole process down before any expectation could be reported.
         let ran = DispatchSemaphore(value: 0)
+        // Handed to the worker whole: it is the only reader of the buffer once
+        // it starts, and this test touches it no more.
+        let view = UncheckedSendableBox(Self.readOnlyView(buffer))
         let worker = Thread {
             XCTAssertFalse(Thread.isMainThread)
-            handler(Self.readOnlyView(buffer), AVAudioTime())
+            handler(view.value, AVAudioTime())
             ran.signal()
         }
-        // The wait below blocks a user-interactive thread; a default-QoS
-        // worker made that a priority inversion, which the runtime reports
-        // as a warning in the result bundle (INTEG-R32, 2026-11-28).
+        // A default-QoS worker waited on by a higher-QoS thread is a priority
+        // inversion, which the runtime reports as a warning in the result
+        // bundle (INTEG-R32, 2026-11-28); the worker stays the highest QoS.
         worker.qualityOfService = .userInteractive
         worker.start()
-        #expect(ran.wait(timeout: .now() + 5) == .success)
+        // POOLHOLD (2026-12-10): waited for on a dedicated thread, not on this
+        // `@MainActor` test's main thread, so the test holds no thread while
+        // the handler runs.
+        let returned = await OffPoolWait.run { ran.wait(timeout: .now() + 5) == .success }
+        withExtendedLifetime(buffer) {}   // the view reads its memory: it outlives the handler call
+        #expect(returned.verdict)
+        #expect(!returned.blockedTestThread, "the wait blocked the main thread")
 
         // Not just "it did not crash": the samples it was handed were
         // actually read and recorded.

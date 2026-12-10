@@ -48,13 +48,18 @@ public final class AudioEngine: LiveSonificationHost, CustomStringConvertible {
     /// MEDIARESET: the gate reads `engine` at each call, so after a media
     /// reset it starts the rebuilt engine, not the dead one.
     private(set) lazy var startGate = EngineStartGate.production(engine: { [weak self] in self?.engine },
-                                                                 sessionPreparation: sessionPreparation)
+                                                                 sessionPreparation: sessionPreparation,
+                                                                 sessionWorkRunner: sessionWorkRunner)
     /// Media-services resets this engine was rebuilt after (`rebuildAfterMediaReset`).
     private(set) var mediaResetCount = 0
     /// Session settings applied in the gate's off-main prepare, before the
     /// configuration and every activation (`SoundEnvelope.makeHostEngine`: the
     /// r17 IO buffer). nil: none.
     private let sessionPreparation: (@Sendable () -> Void)?
+    /// Where the gate runs its off-main session work (the prepare above, the
+    /// route-change IO buffer). Production: `EngineStartGate.detachedSessionWork`.
+    /// POOLHOLD: a device test that holds the prepare passes a dedicated thread.
+    private let sessionWorkRunner: EngineStartGate.SessionWorkRunner
 
     private var appIsForeground = true
     private var pendingLifecyclePauseTask: Task<Void, Error>?
@@ -90,8 +95,12 @@ public final class AudioEngine: LiveSonificationHost, CustomStringConvertible {
 
     // MARK: - Init / deinit
 
-    public init(sessionPreparation: (@Sendable () -> Void)? = nil) {
+    // Internal, not public (POOLHOLD): `sessionWorkRunner` is an internal type,
+    // and nothing outside this module constructs an AudioEngine.
+    init(sessionPreparation: (@Sendable () -> Void)? = nil,
+         sessionWorkRunner: @escaping EngineStartGate.SessionWorkRunner = EngineStartGate.detachedSessionWork) {
         self.sessionPreparation = sessionPreparation
+        self.sessionWorkRunner = sessionWorkRunner
         connectMainMixer()
 
         // ARM THE MEASUREMENT TAP HERE, not in `startIfNeeded`.

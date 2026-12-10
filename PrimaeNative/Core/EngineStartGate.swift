@@ -192,24 +192,47 @@ extension EngineStartGate {
     /// MEDIARESET (2026-11-29): `engine` is read at every call, not captured
     /// once, so the gate starts the engine `AudioEngine.rebuildAfterMediaReset`
     /// built; nil (the owner is gone) is not running and starts nothing.
+    /// POOLHOLD (2026-12-10): `sessionWorkRunner` runs the prepare as well as
+    /// the route-change session work. Production: `detachedSessionWork`. A test
+    /// that holds the prepare on purpose (`AudioEngineRenderPinTests`) passes a
+    /// dedicated-thread runner, so the hold takes no cooperative-pool thread.
     static func production(engine: @escaping @MainActor () -> AVAudioEngine?,
-                           sessionPreparation: (@Sendable () -> Void)? = nil) -> EngineStartGate {
+                           sessionPreparation: (@Sendable () -> Void)? = nil,
+                           sessionWorkRunner: @escaping SessionWorkRunner = EngineStartGate.detachedSessionWork)
+        -> EngineStartGate {
         EngineStartGate(operations: Operations(
-            prepare: offMain {
+            prepare: offMain(on: sessionWorkRunner) {
                 sessionPreparation?()
                 try AudioEngine.configureSessionIfNeeded()
             },
             activate: { _ = try await AVAudioSession.sharedInstance().activate(options: []) },
             isRunning: { engine()?.isRunning ?? false },
             start: { try engine()?.start() }
-        ))
+        ), sessionWorkRunner: sessionWorkRunner)
     }
 
-    /// Runs `work` on a detached task, never the main thread: the session
-    /// configuration has no asynchronous form, and `setCategory` on the main
-    /// thread while the session is active is a runtime "Hang Risk".
-    nonisolated static func offMain(_ work: @escaping @Sendable () throws -> Void)
+    /// Runs `work` through `run` (production: `detachedSessionWork`, a detached
+    /// task), never the main thread: the session configuration has no
+    /// asynchronous form, and `setCategory` on the main thread while the
+    /// session is active is a runtime "Hang Risk". A throw inside `work` is
+    /// rethrown to the caller.
+    nonisolated static func offMain(on run: @escaping SessionWorkRunner,
+                                    _ work: @escaping @Sendable () throws -> Void)
         -> @MainActor () async throws -> Void {
-        { try await Task.detached(priority: .userInitiated) { try work() }.value }
+        {
+            let failure = FailureBox()
+            await run {
+                do { try work() } catch { failure.set(error) }
+            }
+            if let error = failure.get() { throw error }
+        }
+    }
+
+    /// The error `offMain`'s work threw, handed back from the runner's thread.
+    private nonisolated final class FailureBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var error: (any Error)?
+        func set(_ e: any Error) { lock.withLock { error = e } }
+        func get() -> (any Error)? { lock.withLock { error } }
     }
 }

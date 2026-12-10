@@ -179,9 +179,22 @@ final class FakeStartOps {
     @Test("the production configuration step runs OFF the main thread")
     func productionPrepareRunsOffMain() async throws {
         let onMain = Mutex<Bool?>(nil)
-        let prepare = EngineStartGate.offMain { onMain.withLock { $0 = Thread.isMainThread } }
+        let prepare = EngineStartGate.offMain(on: EngineStartGate.detachedSessionWork) { onMain.withLock { $0 = Thread.isMainThread } }
         try await prepare()
         #expect(onMain.withLock { $0 } == false, "setCategory on the main thread is a Hang Risk while the session is active")
+    }
+
+    /// POOLHOLD (2026-12-10): the prepare runs through a session-work runner, which returns nothing, so a throw in
+    /// the configuration is carried back and rethrown: the gate's `onPrepareFailure` (the "Audio nicht verfügbar"
+    /// toast) depends on it. Through the dedicated-thread runner, as `AudioEngineRenderPinTests` uses it.
+    @Test("a configuration that throws is rethrown by the off-main prepare, on either runner")
+    func offMainPrepareRethrows() async {
+        let runners: [EngineStartGate.SessionWorkRunner] = [EngineStartGate.detachedSessionWork,
+                                                            Self.dedicatedThreadSessionWork]
+        for run in runners {
+            let prepare = EngineStartGate.offMain(on: run) { throw CocoaError(.featureUnsupported) }
+            await #expect(throws: CocoaError.self) { try await prepare() }
+        }
     }
     // MARK: Session work outside an activation (the route-change IO buffer)
 
