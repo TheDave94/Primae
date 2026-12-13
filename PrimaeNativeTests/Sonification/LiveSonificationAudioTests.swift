@@ -666,14 +666,19 @@ final class HostSpy: LiveSonificationHost {
     }
 
     /// FOLLOWUP-r31: a voice whose resolve takes `decodeSeconds` (a decode and resample on the calling thread)
-    /// and counts its calls.
+    /// and counts its calls. POOLHOLD (2026-12-10): records how long it slept on the main thread, so a test can pin
+    /// that its own instrument did not hold main on a passing run.
     final class SlowResolve: @unchecked Sendable {
         var calls = 0
-        let decodeSeconds: Double
+        var decodeSeconds: Double
+        private(set) var mainThreadSleepSeconds: Double = 0
         init(decodeSeconds: Double) { self.decodeSeconds = decodeSeconds }
         func resolve(_ name: String) -> SonificationSource? {
             calls += 1
-            Thread.sleep(forTimeInterval: decodeSeconds)
+            if decodeSeconds > 0 {
+                if Thread.isMainThread { mainThreadSleepSeconds += decodeSeconds }
+                Thread.sleep(forTimeInterval: decodeSeconds)
+            }
             return LiveSonificationAudioTests.tone(name)
         }
     }
@@ -695,10 +700,14 @@ final class HostSpy: LiveSonificationHost {
         #expect(voice.loadedKey == "a")
         #expect(voice.mainActorBuilds == 0)
         #expect(ms < 100, "the load held the main actor \(ms) ms (the resolve alone takes 200 ms)")
-        // A source the prewarm did not decode still resolves.
+        // A source the prewarm did not decode still resolves. The slow decode exists only to make a re-decode of
+        // "a" visible above; this resolve runs on the main actor by design, so it is not slowed (POOLHOLD: a passing
+        // run of this test holds the main thread for no test-made sleep).
+        slow.decodeSeconds = 0
         voice.loadAudioFile(named: "m", autoplay: false)
         #expect(slow.calls == 1)
         #expect(voice.loadedKey == "m")
+        #expect(slow.mainThreadSleepSeconds == 0, "the test's own resolve slept \(slow.mainThreadSleepSeconds) s on main")
     }
 
     @Test("FOLLOWUP-r31: a source decoded at another rate (before a re-rate) is not taken")

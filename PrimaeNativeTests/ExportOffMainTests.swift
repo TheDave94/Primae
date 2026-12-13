@@ -84,6 +84,16 @@ struct ExportOffMainTests {
         // run until this loop ends, so the file can only appear if the
         // encode and the writes run elsewhere. The bound is a liveness
         // limit for the failing case, not a performance threshold.
+        //
+        // POOLHOLD review (2026-12-10): this block on the main thread is kept
+        // ON PURPOSE. It is the instrument: "needs no main actor" can only be
+        // observed by making the main actor unavailable while the work runs,
+        // and suspending here instead would let main run that work. It costs
+        // the parallel run nothing it does not already pay: on a pass main is
+        // held only as long as the off-main encode and two writes of the
+        // small fixture take, and it takes no cooperative-pool thread (the
+        // detached export needs one either way). Only the failing case holds
+        // main for the 30 s bound, and that case is the defect.
         let deadline = Date().addingTimeInterval(30)
         var retainedWhileBlocked = false
         while Date() < deadline {

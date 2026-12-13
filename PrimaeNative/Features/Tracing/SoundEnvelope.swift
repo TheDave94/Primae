@@ -56,9 +56,12 @@ enum SoundEnvelope {
 
     /// The host engine alone, with the r17 IO buffer: the host of the live
     /// voice (it has no player path of its own since AUDIOPATH).
-    /// `applyIOBuffer` is a seam for the device test that pins it off the main thread.
-    static func makeHostEngine(applyIOBuffer: @escaping @Sendable () -> Void = { applyPreferredIOBuffer() }) -> AudioEngine {
-        AudioEngine(sessionPreparation: applyIOBuffer)
+    /// `applyIOBuffer` is a seam for the device test that pins it off the main thread; `sessionWorkRunner` is where
+    /// the gate runs it (POOLHOLD: a test that holds it passes a dedicated thread, not the cooperative pool).
+    static func makeHostEngine(applyIOBuffer: @escaping @Sendable () -> Void = { applyPreferredIOBuffer() },
+                               sessionWorkRunner: @escaping EngineStartGate.SessionWorkRunner
+                                   = EngineStartGate.detachedSessionWork) -> AudioEngine {
+        AudioEngine(sessionPreparation: applyIOBuffer, sessionWorkRunner: sessionWorkRunner)
     }
 
     /// The buffer to ask for on a route (lane POP2, 2026-11-04): 5 ms on the built-in speaker and wired routes; nil

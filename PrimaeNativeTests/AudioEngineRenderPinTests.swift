@@ -111,15 +111,28 @@ nonisolated final class RenderPinRecorder: @unchecked Sendable {
 /// Holds the start-gate's off-main prepare (the `applyIOBuffer` seam runs there, before every activation) until
 /// released, so a test can put its tap on a rebuilt engine BEFORE that engine starts: a tap installed on a
 /// running engine is the hazard `AudioEngine.init` records, and one such run recorded nothing after 20 ms.
+///
+/// POOLHOLD (2026-12-10): the engine's gate runs the prepare on a dedicated thread
+/// (`EngineStartGateTests.dedicatedThreadSessionWork`, through `SoundEnvelope.makeHostEngine`), so the hold takes
+/// no cooperative-pool thread from the parallel run (HANG74, ENGINEGATE). A prepare that lands on the pool anyway is
+/// recorded and NOT held, so it fails the test instead of parking a pool thread for up to 10 s.
 nonisolated final class PrepareHold: @unchecked Sendable {
     private let lock = NSLock()
     private var armed = false
+    private var heldOnPool = false
+    private var reachedArmed = false
     private let release = DispatchSemaphore(value: 0)
     func arm() { lock.withLock { armed = true } }
-    /// Called in the prepare: blocks once while armed.
+    /// True if an armed prepare ran on a cooperative-pool thread (and so was not held).
+    var ranOnPool: Bool { lock.withLock { heldOnPool } }
+    /// True once a prepare has run while armed (held, or recorded on the pool).
+    var reachedArmedPrepare: Bool { lock.withLock { reachedArmed } }
+    /// Called in the prepare: blocks once while armed, off the cooperative pool only.
     func passIfReleased() {
-        let wait = lock.withLock { () -> Bool in let a = armed; armed = false; return a }
-        if wait { _ = release.wait(timeout: .now() + 10) }
+        let wait = lock.withLock { () -> Bool in let a = armed; armed = false; if a { reachedArmed = true }; return a }
+        guard wait else { return }
+        if CooperativePool.isCurrentThread { lock.withLock { heldOnPool = true }; return }
+        _ = release.wait(timeout: .now() + 10)
     }
     func open() { release.signal() }
 }
@@ -182,7 +195,7 @@ final class AudioEngineRenderPinTests: XCTestCase {
         let host = SoundEnvelope.makeHostEngine(applyIOBuffer: {
             SoundEnvelope.applyPreferredIOBuffer()
             hold.passIfReleased()
-        })
+        }, sessionWorkRunner: EngineStartGateTests.dedicatedThreadSessionWork)
         let voice = LiveSonificationAudio.production(host: host, fadeOutSeconds: SoundEnvelope.fadeOutSeconds,
                                                      notificationCenter: center)
         func av() throws -> AVAudioEngine {
@@ -222,6 +235,8 @@ final class AudioEngineRenderPinTests: XCTestCase {
         XCTAssertGreaterThan(level, -3, "the carrier came back \(level) dB quieter than before the reset")
         XCTAssertEqual(rec.count, oldCount, "the dead graph kept rendering")
         XCTAssertTrue(voice.isPlaying)
+        XCTAssertTrue(hold.reachedArmedPrepare, "the rebuilt engine's prepare never ran")
+        XCTAssertFalse(hold.ranOnPool, "the held prepare ran on a cooperative-pool thread")
     }
 
     /// KERNELFIX (2026-11-29): the letter-end fade, then a re-touch inside it, on the REAL graph (production voice,
