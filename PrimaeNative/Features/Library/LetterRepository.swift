@@ -270,6 +270,16 @@ final class LetterRepository {
         return .failure(.noAssetsFound)
     }
 
+    /// The bundle scan's verdict, every letter it loaded and every issue it
+    /// raised, without the logging, the cache or the bake-metadata check.
+    /// A TEST SEAM (COVGAP6, 2026-12-14): once one letter loads, the issues
+    /// are only logged, so without this a bad file in the shipped bundle
+    /// fails nothing (`ShippedLetterBundleValidationTests`).
+    func bundleValidation() -> (letters: [LetterAsset], issues: [ValidationIssue]) {
+        let scan = loadBundledStrokeLettersWithValidation()
+        return (scan.letters, scan.issues)
+    }
+
     /// Typed-error variant for callers that want to surface failures.
     func loadWithErrors() -> Result<[LetterAsset], LetterRepositoryError> {
         Self.verifyBakeMetadataOnce(resources: resources)
@@ -465,15 +475,21 @@ private extension LetterRepository {
             let imageBase = isLowercaseFolder ? "\(base)_l" : base
 
             let allAudio = findAudioAssets(for: base, in: allResources)
-            if allAudio.isEmpty {
-                // A valid strokes.json is enough to trace; letters
-                // without recordings stay silent on proximity events.
-                issues.append(.init(letter: base, message: "No audio files found in bundle for letter"))
-            }
             // Phoneme recordings: `<base>_phoneme<n>.<ext>`. The
             // parent's "Lautwert wiedergeben" toggle picks which
             // population plays.
             let (audio, phonemeAudio) = partitionPhonemeAudio(allAudio)
+            // The one recording the protocol requires: an uppercase STUDY
+            // letter's phoneme. Any enrolment can draw the phoneme arm, and
+            // `studyPreconditionFailure` refuses that session without it.
+            // (COVGAP6, 2026-12-14: this used to flag every letter with no
+            // recording of any kind, 37 of the 59 shipped letters, which no
+            // arm needs: a valid strokes.json is enough to trace, the
+            // spatial arm plays the shared carrier and the silent arm
+            // nothing. A real issue was not distinguishable from that.)
+            if !isLowercaseFolder, TrainedLetterSubset.studyLetters.contains(base), phonemeAudio.isEmpty {
+                issues.append(.init(letter: base, message: "Study letter has no phoneme recording"))
+            }
 
             // displayName preserves picker case (`A` vs `a`);
             // baseLetter keys progress/audio (uppercase or `ß`);
@@ -655,15 +671,15 @@ private extension LetterRepository {
     }
 
     func logValidationIssues(_ letters: [LetterAsset], issues: [ValidationIssue]) {
-        // Stroke JSONs ship for every letter; audio recordings exist
-        // only for the recorded subset. Summary at .info; per-letter
-        // detail at .debug.
+        // Every issue is a bundle defect now (COVGAP6): a rejected stroke
+        // file or a study letter without its phoneme. So each is logged at
+        // .error, no longer a summary over expected noise at .info with the
+        // detail at .debug. The shipped bundle is pinned clean by
+        // `ShippedLetterBundleValidationTests`.
         guard !issues.isEmpty else { return }
-        let missingAudio = issues.filter { $0.message.contains("No audio files") }.count
-        let otherCount   = issues.count - missingAudio
-        repoLogger.info("Asset validation: \(letters.count) letters loaded, \(missingAudio)/\(letters.count) without audio recordings, \(otherCount) other issue(s). Per-letter details at debug level.")
+        repoLogger.error("Asset validation: \(letters.count) letters loaded, \(issues.count) issue(s).")
         for issue in issues {
-            repoLogger.debug("Asset validation [\(issue.letter)]: \(issue.message)")
+            repoLogger.error("Asset validation [\(issue.letter, privacy: .public)]: \(issue.message, privacy: .public)")
         }
     }
 }

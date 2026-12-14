@@ -36,10 +36,19 @@ enum PencilReplayGate {
     }
 
     /// The preferred action the system reports for `gesture`.
-    static func preferredAction(for gesture: Gesture) -> UIPencilPreferredAction {
+    ///
+    /// `tapAction` / `squeezeAction` are a TEST SEAM (COVGAP6, 2026-12-14):
+    /// production passes nothing and reads the system's two settings; a test
+    /// injects two different actions, because on a device whose two settings
+    /// happen to agree a swapped mapping could not be seen.
+    static func preferredAction(
+        for gesture: Gesture,
+        tapAction: @autoclosure () -> UIPencilPreferredAction = UIPencilInteraction.preferredTapAction,
+        squeezeAction: @autoclosure () -> UIPencilPreferredAction = UIPencilInteraction.preferredSqueezeAction
+    ) -> UIPencilPreferredAction {
         switch gesture {
-        case .tap:     return UIPencilInteraction.preferredTapAction
-        case .squeeze: return UIPencilInteraction.preferredSqueezeAction
+        case .tap:     return tapAction()
+        case .squeeze: return squeezeAction()
         }
     }
 }

@@ -5098,8 +5098,13 @@ public final class TracingViewModel {
     /// "enrol, override, relaunch" procedure the derivation is exactly what
     /// the child did NOT train in, and the delayed test ran in a different
     /// arm. Comparison-run rows are not read (an arm cycle varies the arm
-    /// by design), nor are row subsets that name no assignment subset
-    /// (`AFILM` under `allFiveLetters`). When the pilot rows disagree with
+    /// by design; an `allFiveLetters` run is one, so its rows' "AFILM"
+    /// never reaches the subset set that way). A row's subset is read
+    /// through `TrainedLetterSubset(rawValue:)`: a missing or unknown value
+    /// names no subset, but "AFILM" parses as `.allFive` and DOES count, so
+    /// a pilot row stamped "AFILM" (a researcher "AFILM" subset override
+    /// with no comparison stamp) restores `.allFive`, and conflicts with a
+    /// three-letter subset on another row. When the pilot rows disagree with
     /// each other there is no single assignment to restore, and the restore
     /// is refused with a proctor message instead of guessing.
     func recordedAssignment(for id: UUID) -> Result<RecordedAssignment, AssignmentConflict> {
