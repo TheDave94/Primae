@@ -127,17 +127,6 @@ import Foundation
             readFromVM: \.enableRetrievalPrompts)
     }
 
-    @Test("enableBackwardChaining survives a rebuild")
-    func backwardChainingRoundTrips() {
-        assertRoundTrip(
-            name: "enableBackwardChaining",
-            key: "de.flamingistan.primae.enableBackwardChaining",
-            unsetDefault: false,
-            set: { $0.enableBackwardChaining = $1 },
-            readFromDeps: \.enableBackwardChaining,
-            readFromVM: \.enableBackwardChaining)
-    }
-
     // MARK: - studyMode, which .stub pins on purpose
 
     /// `.stub` hard-pins `studyMode: false` so that VM-building tests do

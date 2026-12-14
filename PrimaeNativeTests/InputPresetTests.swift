@@ -9,7 +9,6 @@ import CoreGraphics
     @Test func fingerPreset_defaultsToSingleCell() {
         #expect(InputPreset.finger.cellCount == 1)
         #expect(InputPreset.finger.kind == .finger)
-        #expect(InputPreset.finger.lineaturStyle == .none)
     }
 
     // MARK: - Pencil preset
@@ -17,7 +16,6 @@ import CoreGraphics
     @Test func pencilPreset_defaultsToFourCells() {
         #expect(InputPreset.pencil.cellCount == 4)
         #expect(InputPreset.pencil.kind == .pencil)
-        #expect(InputPreset.pencil.lineaturStyle == .fourLine)
     }
 
     // MARK: - Sequence-length resolution
@@ -32,7 +30,7 @@ import CoreGraphics
         #expect(r.cellCount == 4)
         #expect(r.kind == .finger)
         #expect(r.cellSpacing == InputPreset.finger.cellSpacing)
-        #expect(r.lineaturStyle == InputPreset.finger.lineaturStyle)
+        #expect(r.horizontalInset == InputPreset.finger.horizontalInset)
     }
 
     @Test func resolved_keepsPencilDefaultWhenSequenceShorter() {
@@ -59,7 +57,7 @@ import CoreGraphics
         // constructed value. (The previous form compared the static to
         // itself, which cannot fail — 2026-09-04.)
         let expected = InputPreset(kind: .finger, cellCount: 1, cellSpacing: 12,
-                                   lineaturStyle: .none, horizontalInset: 0)
+                                   horizontalInset: 0)
         #expect(InputPreset.finger == expected)
         #expect(InputPreset.finger.resolved(forSequenceLength: 1) == expected)
     }

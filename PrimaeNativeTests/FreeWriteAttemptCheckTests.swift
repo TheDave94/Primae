@@ -22,8 +22,6 @@ fileprivate final class AttemptPromptSpy: PromptPlaying {
     func count(_ key: PromptPlayer.PromptKey) -> Int { keys.filter { $0 == key }.count }
     func stop() {}
     func playSuccessChime() {}
-    func playTapChime() {}
-    func playWrongTapChime() {}
     func playStrokeTick() {}
 }
 

@@ -281,8 +281,8 @@ User finger / pencil
 TracingViewModel.beginTouch / updateTouch / endTouch
   ↓
 StrokeTracker.update(normalizedPoint:)        ← checkpoint hit detection
-  ↓ (callback)
-HapticEngine.fire(.checkpointHit)
+  ↓ (on a completed stroke)
+HapticEngine.fire(.strokeCompleted)
   ↓
 PlaybackController.request(.active)            ← gated on velocity, feedbackIntensity
   ↓
@@ -389,9 +389,13 @@ ProgressStore.recordRecognitionSample
 > from the session (DECISIONS.md D5): a session is
 > `observe → guided → freeWrite`, and the export writes no `direct` row
 > (three rows per letter, one per scored phase). The section below is
-> kept because the CODE is kept (`tapDirectDot`,
-> `DirectPhaseDotsOverlay`, the `.direct` branches) — it describes
-> dead-but-present paths, not the live pipeline.
+> history: it describes how the phase worked when it ran. The dot
+> overlay that drew the dots (`DirectPhaseDotsOverlay`, `PulsingDot`)
+> was deleted as unreachable (COVGAP11, 2026-12-14), and the view
+> model's tap handler and direct-phase state (`tapDirectDot`, the tapped
+> and pulsing dot state, the arrow) with it (COVGAP12, 2026-12-14); both
+> last present at `cabe0937`. What remains is the `.direct` case and the
+> `.direct` branches of the phase switches (Codable, exhaustiveness).
 
 **What the child sees and does**
 - The same letter glyph is shown.
@@ -408,14 +412,14 @@ ProgressStore.recordRecognitionSample
   and `guided` (2).
 - `DirectPhaseDotsOverlay` rendered only the **next-expected** dot so
   visually overlapping starts (A's two diagonals share the apex) don't
-  stack. (That view type no longer exists in the source; only comments
-  name it.)
-- `TracingViewModel.tapDirectDot(index:)`:
+  stack. (Deleted COVGAP11, 2026-12-14; last present at `cabe0937`.)
+- `TracingViewModel.tapDirectDot(index:)` (deleted COVGAP12,
+  2026-12-14; last present at `cabe0937`):
 
   ```swift
   if index == directNextExpectedDotIndex {
       directTappedDots.insert(index)
-      haptics.fire(.checkpointHit)
+      haptics.fire(.checkpointHit)   // case deleted COVGAP13
       // play letter audio on first tap; show directional arrow
       directArrowStrokeIndex = index
       // defer phase advance until arrow finishes (1.2 s)
@@ -716,11 +720,12 @@ elaboration of motor programs for the automation of letter production.
 * `Core/LearningPhaseController.swift` — `useCheckpointGating: false`
   and `showCheckpoints: false` for direct (the dot overlay handles its
   own rendering).
-* `DirectPhaseDotsOverlay` (no longer in the source; only comments name
-  it) rendered the next-expected stroke's start dot only.
+* `DirectPhaseDotsOverlay` (deleted COVGAP11, 2026-12-14; last present at
+  `cabe0937`) rendered the next-expected stroke's start dot only.
 * `Features/Tracing/TracingViewModel.swift` — `tapDirectDot(index:)`
-  drives the correct/wrong tap logic + 1.2-second arrow window before
-  phase advance.
+  drove the correct/wrong tap logic + 1.2-second arrow window before
+  phase advance (deleted COVGAP12, 2026-12-14; last present at
+  `cabe0937`).
 
 **How the implementation differs.** Paper observes the phenomenon;
 this app builds an explicit pedagogical phase around it. The 1.2-
@@ -1947,15 +1952,18 @@ AE-2b — §4.2, §7.3). Per phase:
 
 `HapticEngine.fire(_ event: HapticEvent)` is called from
 `TouchDispatcher` (the touch path) and from `TracingViewModel`
-(`tapDirectDot` and a few completion sites). Five events:
+(a few completion sites and the retrieval answer). Four events:
 
 | Event | Trigger |
 |-------|---------|
 | `.strokeBegan` | First touch frame after `beginTouch`. |
-| `.checkpointHit` | Tracker's `nextCheckpoint` increments, but the stroke isn't yet complete. |
 | `.strokeCompleted` | A stroke's last checkpoint was just hit. |
 | `.letterCompleted` | All strokes done. |
-| `.offPath` | Wrong-dot tap in direct phase. |
+| `.offPath` | Wrong retrieval-prompt answer (`submitRetrievalAnswer`); until COVGAP12 also the direct phase's wrong-dot tap. |
+
+`.checkpointHit`, the direct phase's correct-dot tap, had no call site
+after COVGAP12 and was deleted (COVGAP13, 2026-12-14; last present at
+`cabe0937`).
 
 ### 8.2 Phase-dependent intensity scaling
 
@@ -1973,7 +1981,6 @@ The touch-path haptic calls in `TouchDispatcher` are gated on
 | Event | Pattern (intensity / sharpness / time) |
 |-------|----------------------------------------|
 | `.strokeBegan` | one transient: 0.4 / 0.3 / 0 s |
-| `.checkpointHit` | one transient: 0.6 / 0.7 / 0 s |
 | `.strokeCompleted` | two transients: 0.8/0.5/0 s + 0.5/0.3/+0.1 s |
 | `.letterCompleted` | three transients: 1.0/0.8/0 s + 0.8/0.5/+0.12 s + 0.6/0.3/+0.24 s (decay tail) |
 | `.offPath` | one weak transient: 0.2 / 0.1 / 0 s |
@@ -2221,7 +2228,8 @@ Round-4 added contract tests for the recent fixes:
 * `progressForwarders_passThroughAndReadOnly` — W-5 forwarders never
   insert into the underlying store on a get.
 * `multiCellActiveFrame_isNilForSingleLetter` — pin the W-24
-  contract.
+  contract. (Deleted with `multiCellActiveFrame`, COVGAP12, 2026-12-14:
+  no app caller after COVGAP11 removed the direct-phase dot overlay.)
 * `assess_multiCell_emptyReferencesReturnsZero` and
   `assess_multiCell_filtersPointsByCellFrame` — W-26 multi-cell
   scorer.

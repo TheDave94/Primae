@@ -29,7 +29,7 @@ stamps on every row as `voiceId`. `scripts/check_study_prompts.py` (CI job
 byte differs. Replacing a take is a protocol change: new files, a
 hand-edited MANIFEST.json, a new `StudyProtocol` revision.
 
-Also here: the effect sounds `tap.wav`, `tap_wrong.wav`, `tick_stroke.wav`.
+Also here: the effect sound `tick_stroke.wav` (the stroke-complete tick).
 
 Generate candidate takes (not part of the build; needs an ElevenLabs key):
 

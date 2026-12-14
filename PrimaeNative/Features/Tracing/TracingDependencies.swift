@@ -233,8 +233,6 @@ struct TracingDependencies {
     var finalTestSleep: @MainActor (TimeInterval) async -> Void
     /// Opt-in spaced-retrieval prompts before every Nth letter.
     var enableRetrievalPrompts: Bool
-    /// Reverse direct-phase tap order (Spooner 2014).
-    var enableBackwardChaining: Bool
     /// CoreML letter recognizer; tests inject a stub.
     var letterRecognizer: LetterRecognizerProtocol
     /// German speech synthesiser; tests inject `NullSpeechSynthesizer`.
@@ -407,9 +405,6 @@ struct TracingDependencies {
         enableRetrievalPrompts: Bool = UserDefaults.standard.bool(
             forKey: "de.flamingistan.primae.enableRetrievalPrompts"
         ),
-        enableBackwardChaining: Bool = UserDefaults.standard.bool(
-            forKey: "de.flamingistan.primae.enableBackwardChaining"
-        ),
         letterRecognizer: LetterRecognizerProtocol = CoreMLLetterRecognizer(),
         speech: SpeechSynthesizing = AVSpeechSpeechSynthesizer(),
         deliveryEnvironment: DeliveryEnvironmentProviding = LiveDeliveryEnvironment(),
@@ -487,7 +482,6 @@ struct TracingDependencies {
         self.glimpseSeconds = glimpseSeconds ?? resolved().glimpseSeconds
         self.finalTestSleep = finalTestSleep
         self.enableRetrievalPrompts = enableRetrievalPrompts
-        self.enableBackwardChaining = enableBackwardChaining
         self.letterRecognizer = letterRecognizer
         self.speech = speech
         self.deliveryEnvironment = deliveryEnvironment

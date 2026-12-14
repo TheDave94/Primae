@@ -26,8 +26,6 @@ final class SpeakingPrompts: PromptPlaying {
     func play(_ key: PromptPlayer.PromptKey, fallbackText: String) { speech.stop(); speech.speak(fallbackText) }
     func stop() { speech.stop() }
     func playSuccessChime() {}
-    func playTapChime() {}
-    func playWrongTapChime() {}
     func playStrokeTick() {}
 }
 

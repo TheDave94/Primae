@@ -278,18 +278,6 @@ private func slowDrag(vm: TracingViewModel,
                 "progress(for:) must be read-only — getter on an unknown key must not mutate allProgress")
     }
 
-    // MARK: - Multi-cell active-frame forwarder
-
-    /// `vm.multiCellActiveFrame` returns nil for single-cell sessions
-    /// and the active cell's frame for multi-cell. DirectPhaseDotsOverlay
-    /// reads this to map glyph coordinates into the active cell instead
-    /// of the canvas origin.
-    @Test func multiCellActiveFrame_isNilForSingleLetter() {
-        // Default VM init loads a single-letter session — frame should
-        // be nil so the overlay falls back to full-canvas geometry.
-        #expect(vm.multiCellActiveFrame == nil)
-    }
-
     // MARK: - Active-time accumulator
 
     /// Backgrounding pauses the session-duration clock. The wall clock

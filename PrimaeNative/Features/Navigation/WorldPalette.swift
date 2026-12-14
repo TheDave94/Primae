@@ -19,14 +19,6 @@ enum WorldPalette {
         )
     }
 
-    /// Primary accent — rail icons, phase dots, sticker buttons,
-    /// any active-state chrome.
-    static func accent(for world: AppWorld) -> Color {
-        switch world {
-        case .schule:       return .schule
-        }
-    }
-
     /// Soft tint — start of the hero-band gradient and the inactive
     /// background of rail buttons.
     static func softTint(for world: AppWorld) -> Color {
@@ -45,17 +37,8 @@ enum AppSurface {
     static let card     = Color.paper
     /// Hairline border around `card`.
     static let cardEdge = Color.paperEdge
-    /// Subdued body label — replaces `.secondary` on pastel/paper
-    /// backgrounds where the system grey washes out.
-    static let prompt   = Color.ink
     /// Caption-weight label — slightly lighter than `prompt`.
     static let caption  = Color.inkSoft
-    /// Mastered-letter tile fill — `--success-soft`. Used in the
-    /// gallery and picker so mastered letters look identical
-    /// everywhere.
-    static let mastered = Color.successSoft
-    /// Glyph foreground paired with `mastered`.
-    static let masteredText = Color.success
     /// `WorldSwitcherRail` paper band — both stops on `paperDeep`-
     /// adjacent so the gradient reads as a flat paper band.
     static let railTop    = Color.paper

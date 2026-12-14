@@ -46,8 +46,8 @@ final class PhaseTransitionCoordinator {
             score = 1.0
         case .direct:
             // Genuinely unconditional — no fail path is implemented
-            // despite the "pass/fail" framing; wrong-order taps in
-            // tapDirectDot() never reach this score.
+            // despite the "pass/fail" framing. No session runs `.direct`
+            // (D5); its tap handler was deleted as unreachable (COVGAP12).
             score = 1.0
         case .guided:
             score = vm.progress
@@ -225,7 +225,6 @@ final class PhaseTransitionCoordinator {
         let hasInput = !vm.phaseController.phaseScores.isEmpty
             || vm.progress > 0
             || hasFreeWriteInk
-            || !vm.directTappedDots.isEmpty
         guard hasInput else { return }
 
         vm.abortInFlightRecognition()

@@ -195,13 +195,6 @@ public final class TracingViewModel {
     /// Active cell index. Canvas scopes active-only scaffolding to it.
     var gridActiveCellIndex: Int { grid.activeCellIndex }
 
-    /// Active-cell frame in canvas pixels for multi-cell layouts;
-    /// `nil` for single-cell. Overlays that map glyph coordinates
-    /// (DirectPhaseDotsOverlay) need this for word mode.
-    var multiCellActiveFrame: CGRect? {
-        grid.cells.count > 1 ? grid.activeCell.frame : nil
-    }
-
     /// Rendered word layout — non-nil for `.word` sequences after a
     /// successful CoreText layout; canvas blits this so Schreibschrift
     /// ligatures aren't cropped per glyph.
@@ -734,15 +727,6 @@ public final class TracingViewModel {
     }
     /// Built once in init; counter persists across runs via UserDefaults.
     let retrievalScheduler: RetrievalScheduler = RetrievalScheduler()
-    /// Reverse direct-phase tap order — last stroke first
-    /// (Spooner et al. 2014). Off by default; affects direct phase
-    /// only, guided + freeWrite always run canonical order.
-    var enableBackwardChaining: Bool = false {
-        didSet {
-            UserDefaults.standard.set(enableBackwardChaining,
-                forKey: "de.flamingistan.primae.enableBackwardChaining")
-        }
-    }
 
     // MARK: - Recognition state
 
@@ -764,33 +748,6 @@ public final class TracingViewModel {
     /// order: kpOverlay → recognitionBadge → paperTransfer →
     /// celebration.
     let overlayQueue = OverlayQueueManager()
-
-    // MARK: - Direct phase state
-
-    /// Stroke indices whose start dot has been tapped in direct phase.
-    private(set) var directTappedDots: Set<Int> = []
-    /// True while the correct (next-expected) dot should pulse harder.
-    var directPulsingDot: Bool = false
-    /// 700 ms timer for clearing `directPulsingDot`; stored so rapid
-    /// wrong taps don't accumulate orphaned Tasks.
-    private var directPulsingTask: Task<Void, Never>? = nil
-    /// Stroke whose direction arrow is briefly shown after a tap.
-    var directArrowStrokeIndex: Int? = nil
-
-    /// Next-expected dot index. With `enableBackwardChaining` the list
-    /// iterates in reverse (Spooner et al. 2014); default off. Forced
-    /// canonical (forward) under studyMode — same family as P1/P6
-    /// (`enableRetrievalPrompts`/`enablePhonemeMode`), a parent-facing
-    /// research toggle that must not vary the scored direct-phase task
-    /// between study children.
-    var directNextExpectedDotIndex: Int {
-        guard let rawStrokes = rawGlyphStrokes else { return 0 }
-        let indices: [Int] = (enableBackwardChaining && !studyMode)
-            ? Array(rawStrokes.strokes.indices).reversed()
-            : Array(rawStrokes.strokes.indices)
-        for i in indices where !directTappedDots.contains(i) { return i }
-        return rawStrokes.strokes.count
-    }
 
     // MARK: - Animation guide state
 
@@ -1395,7 +1352,6 @@ public final class TracingViewModel {
                                           frequencyHz: Float(deps.dysfluencyRoughnessRateHz))
         self.axisDemonstrationEnabled = deps.spatialAxisDemonstration
         self.enableRetrievalPrompts = deps.enableRetrievalPrompts
-        self.enableBackwardChaining = deps.enableBackwardChaining
         self.letterRecognizer       = deps.letterRecognizer
         // Same studyMode silencing rationale as `haptics` above — and the
         // silent arm hears no speech or prompt in ANY mode (C3-2; in a
@@ -3839,58 +3795,6 @@ public final class TracingViewModel {
         advanceLearningPhase()
     }
 
-    /// Direct-phase dot tap. Correct order: confirmation audio +
-    /// arrow, advances. Wrong order: gentle haptic, pulse the
-    /// correct dot.
-    func tapDirectDot(index: Int) {
-        guard phaseController.currentPhase == .direct else { return }
-        guard let rawStrokes = rawGlyphStrokes else { return }
-        let total = rawStrokes.strokes.count
-        guard index < total, !directTappedDots.contains(index) else { return }
-
-        if index == directNextExpectedDotIndex {
-            // The DirectPhaseDotsOverlay tap handler wraps this in
-            // `withAnimation`; the curve lives at the call site so
-            // the VM doesn't import SwiftUI.
-            directTappedDots.insert(index)
-            haptics.fire(.checkpointHit)
-            // Per-tap chime: distinct confirmation per dot. Letter
-            // audio plays only on first tap; replaying it per dot
-            // was perceived as noisy duplication of the observe demo.
-            prompts.playTapChime()
-            // Brief directional arrow along the stroke path.
-            directArrowStrokeIndex = index
-            // Defer the final-dot phase advance until the arrow has
-            // finished rendering so the last stroke gets its cue too.
-            let isLastTap = directTappedDots.count >= total
-            Task { [weak self] in
-                guard let self else { return }
-                try? await Task.sleep(for: .seconds(1.2))
-                if self.directArrowStrokeIndex == index {
-                    self.directArrowStrokeIndex = nil
-                }
-                if isLastTap, self.phaseController.currentPhase == .direct {
-                    self.haptics.fire(.letterCompleted)
-                    self.advanceLearningPhase()
-                }
-            }
-        } else {
-            // Wrong dot — gentle haptic + lower-pitched buzz that
-            // bypasses the mute switch (same path as the correct
-            // chime) so the child hears the contrast.
-            haptics.fire(.offPath)
-            prompts.playWrongTapChime()
-            directPulsingDot = true
-            directPulsingTask?.cancel()
-            directPulsingTask = Task { [weak self] in
-                guard let self else { return }
-                try? await Task.sleep(for: .milliseconds(700))
-                self.directPulsingDot = false
-                self.directPulsingTask = nil
-            }
-        }
-    }
-
     /// Apply calibrated bbox-relative checkpoints (the JSON shape).
     /// Maps through the live cell's glyph rect into cell-fraction
     /// before loading the tracker so proximity hit-tests share frame
@@ -4304,11 +4208,6 @@ public final class TracingViewModel {
             // are what guided is specified to show.
             stopGuideAnimation()
         }
-        directTappedDots.removeAll()
-        directPulsingTask?.cancel()
-        directPulsingTask = nil
-        directPulsingDot = false
-        directArrowStrokeIndex = nil
         // Phase transitions can fire mid-stroke from updateTouch; if
         // the gesture is then interrupted (incoming call, Control
         // Centre swipe), the active flag would strand true and reject
@@ -4614,9 +4513,6 @@ public final class TracingViewModel {
         lastRecognitionResult = nil
         recognitionTokens.cancel()
         overlayQueue.reset()
-        directTappedDots.removeAll()
-        directPulsingTask?.cancel()
-        directPulsingTask = nil
         // A pending whole-observe start belongs to the letter being
         // replaced — without this, a fast proctor arrow could fire the
         // outgoing letter's observe sound into the incoming letter's
@@ -4633,8 +4529,6 @@ public final class TracingViewModel {
         // through four switches and under the next letter's spoken cue.
         if observeSoundTracksDot { audio.stop() }
         cancelPendingObservePresentation()
-        directPulsingDot = false
-        directArrowStrokeIndex = nil
         showGhost                      = false
         currentLetterName              = letter.name
         // Only point at which the detector can downgrade from .pencil
@@ -5608,15 +5502,13 @@ public final class TracingViewModel {
         // now correctly unblocked — read that stale state as "an
         // abandoned trial" and wrote a phantom row for it, attributed to
         // nobody's real activity. Resetting here makes the phase state
-        // clean regardless of whether a letter load follows. `progress`
-        // and `directTappedDots` are cleared alongside it for the same
-        // reason — `load(letter:)` clears both too, but only on a
-        // successful load.
+        // clean regardless of whether a letter load follows. `progress` is
+        // cleared alongside it for the same reason — `load(letter:)`
+        // clears it too, but only on a successful load.
         phaseController.reset()
         phaseTransitions.abandonmentRecordedPhase = nil
         phaseTransitions.abandonmentRecordedFinishedPhases = []
         progress = 0
-        directTappedDots.removeAll()
         // A new child's session begins; the previous one's "finished,
         // hand the device over" hold is over.
         awaitingNextParticipant = false

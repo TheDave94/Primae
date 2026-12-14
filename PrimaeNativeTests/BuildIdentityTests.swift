@@ -222,3 +222,53 @@ import UIKit
         }
     }
 }
+
+/// COVGAP10 (2026-12-14): `LaunchSentinel.Marker`, the file the NEXT launch
+/// reads to tell an unclean exit (R-020). A previous marker still `running`
+/// is pinned by `BuildIdentityTests.currentStamp`; these pin the other
+/// answers: no marker or an unreadable one is not evidence of a crash, and
+/// the launch always leaves its own `running` marker behind.
+@Suite(.isolatedDefaults) @MainActor struct LaunchSentinelMarkerTests {
+
+    static func url() -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("LaunchSentinelMarker-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("launch_sentinel.json")
+    }
+
+    static func marker(at url: URL) throws -> LaunchSentinel.Marker {
+        try JSONDecoder().decode(LaunchSentinel.Marker.self, from: Data(contentsOf: url))
+    }
+
+    /// Mutation: the no-marker branch setting `previousRunAbnormal = true` → RED.
+    @Test("a first launch (no marker) and a launch after an unreadable marker are not abnormal")
+    func missingOrUnreadableMarker() throws {
+        let url = Self.url()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let first = LaunchSentinel(fileURL: url)
+        first.beginLaunch()
+        #expect(!first.previousRunAbnormal)
+
+        try Data("{ not a marker".utf8).write(to: url)
+        let afterJunk = LaunchSentinel(fileURL: url)
+        afterJunk.beginLaunch()
+        #expect(!afterJunk.previousRunAbnormal)
+    }
+
+    @Test("a launch writes its own running marker; a clean suspend rewrites it, and active again flips it back")
+    func launchWritesItsOwnMarker() throws {
+        let url = Self.url()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let id = UUID()
+        let sentinel = LaunchSentinel(fileURL: url, launchId: id)
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        sentinel.beginLaunch(now: t)
+        #expect(try Self.marker(at: url) == LaunchSentinel.Marker(launchId: id.uuidString,
+                                                                  state: LaunchSentinel.running, updatedAt: t))
+        sentinel.markCleanSuspend()
+        #expect(try Self.marker(at: url).state == LaunchSentinel.suspended)
+        sentinel.markActive()
+        #expect(try Self.marker(at: url).state == LaunchSentinel.running)
+        #expect(try Self.marker(at: url).launchId == id.uuidString)
+    }
+}

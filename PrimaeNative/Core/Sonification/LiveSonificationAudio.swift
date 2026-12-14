@@ -514,7 +514,9 @@ final class LiveSonificationAudio: AudioControlling {
         // RENDERFREEZE: a renderer not built yet is built off the main thread (`requestRenderer`, after the intent
         // below is recorded); the load binds it, and plays if it is meant to, when it is published.
         let state = slotState(for: src)
-        if case .unplayable = state { return }
+        // COVGAP11: a full renderer table refuses the load. The previous sound has ended above, so it is discarded
+        // too, as `finishStop` discards it: a later `play()` must not sound the PREVIOUS letter.
+        if case .unplayable = state { loadedKey = nil; loadedName = nil; loadedSlot = nil; return }
         loadedKey = src.key
         loadedName = fileName
         if case .ready(let slot) = state { loadedSlot = slot } else { loadedSlot = nil }

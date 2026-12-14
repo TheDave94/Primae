@@ -36,7 +36,7 @@ Implications:
   - **D12's mathematical floor of 0.5 is now 1/3** — with three phases only `observe` scores an unconditional 1.0.
   - **`ThesisCondition.threePhase.displayName` read "Vier Phasen"** while the flow ran three. Corrected.
   - **Ch.3 and Ch.6 still describe the four-phase flow.** NOT YET MOVED — this is the outstanding thesis work the cut implies, and the same class as the glissando: the code changed first, the prose must follow.
-  - Dead-but-kept, deliberately: `TracingViewModel.tapDirectDot`, `DirectPhaseDotsOverlay`, and the `.direct` branches of `isTouchEnabled` / `showCheckpoints` / `useCheckpointGating`.
+  - Dead-but-kept until 2026-12-14, then DELETED as unreachable (COVGAP11: `DirectPhaseDotsOverlay`, `PulsingDot`; COVGAP12: `tapDirectDot` and the view model's direct-phase state (`directTappedDots`, `directPulsingDot`, `directNextExpectedDotIndex`, `directArrowStrokeIndex`, `LetterCell.directTappedDots`, `multiCellActiveFrame`); last present at `cabe0937`). The `.direct` case and the `.direct` branches of `isTouchEnabled` / `showCheckpoints` / `useCheckpointGating` remain.
 
 - **D8 — Primary accuracy outcome: order-invariant spatial deviation
   via STROKE CORRESPONDENCE, not shape normalisation and not discrete

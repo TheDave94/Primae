@@ -14,8 +14,6 @@
     {"key": "final_glimpse",   "text": "Merk ihn dir gut.",      "sha256": "3e1b670ceacb9d9f60f64ef150c1d1bf4cd4b97975a89ba14b2171c4bfc9a843"}
   ],
   "effects": [
-    {"file": "tap.wav",         "sha256": "be9af71c96b65a525e802fcab557b5398acdc76d6f996a05f43f2d95bae694cd"},
-    {"file": "tap_wrong.wav",   "sha256": "0e85be854a39e3901420dbdb54a055028f660debf1609759265217e1427ad545"},
     {"file": "tick_stroke.wav", "sha256": "4c987ef6dd341206e1c09e036bbdb15c9f13162861081c70a55bd22543a1fc19"}
   ]
 }

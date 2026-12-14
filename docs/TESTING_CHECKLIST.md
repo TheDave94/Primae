@@ -222,24 +222,25 @@ line numbers — line numbers drift, names don't.
 
 ### 7.3 · Einstellungen
 
-- [ ] **Schriftart** picker: Druckschrift / Schreibschrift. Switching reloads the active glyph in Schule.
-- [ ] **Buchstabenreihenfolge** picker: Motorisch ähnlich / Wortbildend / Alphabetisch. Switching re-orders the demo set.
-- [ ] **Freies Schreiben erlauben** toggle.
-- [ ] **Letzten Strich zuerst** toggle (P5 backward chaining — direct phase only).
-- [ ] **Erinnerungstest aktivieren** toggle (P1 spaced retrieval).
-- [ ] **Lautwert wiedergeben** toggle (P6 phoneme audio).
-- [ ] **Sprechgeschwindigkeit** picker: Langsam / Normal / Schnell. Verify TTS rate changes immediately.
-- [ ] **Geisterbuchstabe anzeigen** toggle.
-- [ ] **Erscheinungsbild** picker: System / Hell / Dunkel.
-  - **Hell** → app stays in light mode regardless of iOS Settings.
-  - **Dunkel** → paper turns slate-950, ink turns near-white, canvas semantics flip (blue-400 ghost, emerald-400 ink, amber-400 guide dot). Star count, world tints, brand all flip too.
-  - **System** → follows iOS Settings → Display & Brightness.
-  - If broken: `PrimaeAppearance.swift:resolve` + `Primae/Primae/Assets.xcassets/Colors/<token>.colorset/Contents.json` for any non-flipping token.
-- [ ] **Schreiben auf Papier** toggle (paper-transfer self-assessment).
-- [ ] **Studienteilnahme (A/B-Arm)** toggle. When on, **Studienarm überschreiben** picker appears with Automatisch / threePhase / guidedOnly / control.
-- [ ] **Kurze Einführung** toggle.
-- [ ] **Einführung wiederholen** button.
-  - Correction 2026-10-14: both live in `Section("Hilfe")` inside `#if !STUDY_BUILD` (`SettingsView.swift:443-468`). `STUDY_BUILD` is unconditional, so neither is present in any build; skip these two items.
+Rewritten 2026-12-14 (INTEG-COVGAP10-13) to the rows `SettingsView` renders in the study
+build; the casual-era rows (Schriftart, Buchstabenreihenfolge, Erscheinungsbild, Lautwert,
+Sprechgeschwindigkeit, Einführung, …) are hidden or deleted there and are no longer checked.
+
+**Forschung**
+- [ ] Enrolment line (lock icon) reads whether a child is enrolled (`ResearchStatus.settingsEnrolmentLine`).
+- [ ] With a child enrolled: **Audio-Arm überschreiben** picker (Automatisch / Phonem / Raumklang / Ohne Ton) and **Trainierte Buchstaben überschreiben** picker (Automatisch + every subset). No "Studienarm überschreiben" picker (absent in the study build).
+- [ ] After the child's first letter both pickers are disabled and the lock note appears (`assignment-override-locked-note`).
+
+**Vergleichsmodus (Studienleitung)**
+- [ ] Pickers: **Vorzeigen**, **Wiederholungen je Buchstabe**, **Höhe steuert Tonhöhe**, **Tonumfang der Höhe**, **Ton-Trigger: Nähe zum Buchstaben**, **Ton-Trigger: Bewegung**; each default option labelled "(Vorgabe)" (`ComparisonControlDomains`).
+- [ ] Toggles: **Sprachausgabe im Studienmodus**, **Startpunkte anzeigen (Anschauen/Nachspuren)**, **Panning (Stereo-Ortung)**, **Tempo folgt dem Stift**, **Klang: Abstand vom Strich (dunkler, leiser)**, **Klang: Richtung am Strich (rückwärts stumm)**, **Stiftdruck steuert die Lautstärke (Apple Pencil)**, **Achsen-Vorführung (Raumklang, Glissando)**, **Klang: Stocken → Rauheit**, **Vorführung nur einmal je Kondition**, **Ton nur auf dem Buchstaben**.
+- [ ] Steppers: Abstand dB and Hz, Richtung threshold, Stiftdruck dB, Rauheit Tiefe and Rate, **Abstand zwischen Buchstaben**. Each sub-setting is disabled while its parent switch is off (Tonumfang while Höhe is "Aus").
+- [ ] **Vergleichsmodus zurücksetzen** puts every row back to its default; the footer text states that an off-default session is a comparison run.
+- [ ] After the child's first row the whole section is disabled with the lock note (`comparison-locked-note`).
+
+**Abschlusstest**
+- [ ] **Pause** stepper (30–60 s, default 45) and **Zeigedauer des Buchstabens** slider (1–3 s in 0.5 s steps, default 3), with the explanatory caption.
+- [ ] Locked with the same note (`final-test-locked-note`) after the child's first row.
 
 ### 7.4 · Datenexport
 

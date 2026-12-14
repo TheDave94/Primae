@@ -133,7 +133,8 @@ struct LearningPhaseController: Equatable {
     }
 
     /// Whether checkpoints should be visually rendered on the canvas.
-    /// Direct phase manages its own dot overlay (DirectPhaseDotsOverlay).
+    /// Direct phase drew its own dot overlay (deleted COVGAP11, 2026-12-14;
+    /// no session runs `.direct`, D5).
     var showCheckpoints: Bool {
         switch currentPhase {
         case .observe:   return true   // Show numbered dots

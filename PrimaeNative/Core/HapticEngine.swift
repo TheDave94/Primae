@@ -20,13 +20,18 @@ public protocol HapticEngineProviding {
 public enum HapticEvent: Equatable {
     /// User placed finger on canvas to start a stroke.
     case strokeBegan
-    /// Touch point hit the next checkpoint (on-path confirmation).
-    case checkpointHit
     /// All checkpoints in a stroke were completed.
     case strokeCompleted
     /// All strokes completed — letter is done.
     case letterCompleted
-    /// Touch was off-path (no checkpoint hit for a sustained gesture).
+    /// A WRONG answer to the spaced-retrieval prompt: its one use is
+    /// `TracingViewModel.submitRetrievalAnswer(letter:correct:)` with
+    /// `correct == false` (a right answer fires `.letterCompleted`). Not a
+    /// tracing event: no touch path fires it. That method has no app caller
+    /// since the retrieval overlay's view was deleted with the casual code
+    /// (R-120, 2026-11-30), and the prompt is never enqueued in a study
+    /// session (`AuditThirdPassTests.retrievalPromptUnreachableUnderStudy`),
+    /// so no study child feels it.
     case offPath
 }
 
@@ -65,8 +70,6 @@ public final class UIKitHapticEngine: HapticEngineProviding {
         switch event {
         case .strokeBegan:
             light.impactOccurred()
-        case .checkpointHit:
-            medium.impactOccurred(intensity: 0.6)
         case .strokeCompleted:
             heavy.impactOccurred()
         case .letterCompleted:
@@ -120,8 +123,6 @@ public final class CoreHapticsEngine: HapticEngineProviding {
         switch event {
         case .strokeBegan:
             events = [makeTransient(intensity: 0.4, sharpness: 0.3)]
-        case .checkpointHit:
-            events = [makeTransient(intensity: 0.6, sharpness: 0.7)]
         case .strokeCompleted:
             events = [
                 makeTransient(intensity: 0.8, sharpness: 0.5),

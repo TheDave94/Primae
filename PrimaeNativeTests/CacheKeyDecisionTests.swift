@@ -42,7 +42,7 @@ import Testing
     func spacingAndInsetAreInTheKey() throws {
         let canvas = CGSize(width: 802, height: 602)
         func preset(spacing: CGFloat, inset: CGFloat) -> InputPreset {
-            InputPreset(kind: .pencil, cellCount: 2, cellSpacing: spacing, lineaturStyle: .none,
+            InputPreset(kind: .pencil, cellCount: 2, cellSpacing: spacing,
                         horizontalInset: inset)
         }
         let base = GridLayoutCalculator.cellFrames(canvasSize: canvas, preset: preset(spacing: 10, inset: 0))

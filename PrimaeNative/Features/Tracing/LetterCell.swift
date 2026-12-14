@@ -23,7 +23,6 @@ final class LetterCell: Identifiable {
     let tracker: StrokeTracker
     var activePath: [CGPoint]
     var freeWritePath: [CGPoint]
-    var directTappedDots: Set<Int>
     var audioIndex: Int
     var didCommit: Bool
 
@@ -35,7 +34,6 @@ final class LetterCell: Identifiable {
         self.tracker = StrokeTracker()
         self.activePath = []
         self.freeWritePath = []
-        self.directTappedDots = []
         self.audioIndex = 0
         self.didCommit = false
     }

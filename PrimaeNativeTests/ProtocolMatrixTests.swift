@@ -178,8 +178,6 @@ fileprivate final class SpyPrompts: PromptPlaying {
     func play(_ key: PromptPlayer.PromptKey, fallbackText: String) { keys.append(key) }
     func stop() {}
     func playSuccessChime()  { effects.append("success") }
-    func playTapChime()      { effects.append("tap") }
-    func playWrongTapChime() { effects.append("wrongTap") }
     func playStrokeTick()    { effects.append("tick") }
 }
 
@@ -1261,7 +1259,6 @@ enum WritingPass: String, CaseIterable, CustomTestStringConvertible {
         let inner = SpyPrompts()
         let voiceover = StudyVoiceoverPromptPlayer(inner: inner)
         voiceover.playStrokeTick(); voiceover.playSuccessChime()
-        voiceover.playTapChime(); voiceover.playWrongTapChime()
         #expect(inner.effects.isEmpty, "the voiceover forwarded \(inner.effects)")
         // Positive control: the same wrapper still passes speech.
         voiceover.play(.celebration, fallbackText: "")

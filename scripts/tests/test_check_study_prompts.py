@@ -51,11 +51,11 @@ class CheckStudyPrompts(unittest.TestCase):
 
     # D5 (audit SURF-10): the *.wav effects are pinned too.
     def test_changed_wav_fails(self) -> None:
-        f = self.dir / "tap.wav"
+        f = self.dir / "tick_stroke.wav"
         f.write_bytes(f.read_bytes() + b"\x00")
         r = self.run_check()
         self.assertEqual(r.returncode, 1, r.stdout)
-        self.assertIn("tap.wav", r.stdout)
+        self.assertIn("tick_stroke.wav", r.stdout)
 
     def test_extra_wav_fails(self) -> None:
         (self.dir / "extra.wav").write_bytes(b"x")

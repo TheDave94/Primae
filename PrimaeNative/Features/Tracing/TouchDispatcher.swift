@@ -178,7 +178,7 @@ final class TouchDispatcher {
         // writes or plays would be part of the session (STATE-7).
         guard vm.activeInterruptions.isEmpty          else { return }
         guard vm.phaseController.isTouchEnabled       else { return }
-        guard vm.phaseController.currentPhase != .direct else { return }  // handled by DirectPhaseDotsOverlay
+        guard vm.phaseController.currentPhase != .direct else { return }  // tap-based, not traced (D5: no session runs it)
         guard !isSingleTouchInteractionActive         else { return }
         // A freeWrite production that has been scored (quiet window
         // fired, recognizer in flight) accepts no more ink: its measures

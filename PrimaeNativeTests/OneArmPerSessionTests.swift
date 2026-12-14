@@ -54,8 +54,6 @@ fileprivate final class SpyPromptPlayer: PromptPlaying {
     func play(_ key: PromptPlayer.PromptKey, fallbackText: String) { plays += 1 }
     func stop() {}
     func playSuccessChime()  { plays += 1 }
-    func playTapChime()      { plays += 1 }
-    func playWrongTapChime() { plays += 1 }
     func playStrokeTick()    { plays += 1 }
 }
 

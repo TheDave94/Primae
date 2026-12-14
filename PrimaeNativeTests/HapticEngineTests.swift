@@ -1,6 +1,7 @@
 import Testing
 import CoreGraphics
 import QuartzCore
+import CoreHaptics
 @testable import PrimaeNative
 
 // MARK: - NullHapticEngine tests
@@ -24,7 +25,7 @@ import QuartzCore
 
     @Test func fire_allEventTypes_recorded() {
         let engine = NullHapticEngine()
-        let all: [HapticEvent] = [.strokeBegan, .checkpointHit, .strokeCompleted, .letterCompleted, .offPath]
+        let all: [HapticEvent] = [.strokeBegan, .strokeCompleted, .letterCompleted, .offPath]
         all.forEach { engine.fire($0) }
         #expect(engine.firedEvents == all)
     }
@@ -32,17 +33,17 @@ import QuartzCore
     @Test func fire_order_preserved() {
         let engine = NullHapticEngine()
         engine.fire(.strokeBegan)
-        engine.fire(.checkpointHit)
+        engine.fire(.offPath)
         engine.fire(.strokeCompleted)
         #expect(engine.firedEvents[0] == .strokeBegan)
-        #expect(engine.firedEvents[1] == .checkpointHit)
+        #expect(engine.firedEvents[1] == .offPath)
         #expect(engine.firedEvents[2] == .strokeCompleted)
     }
 
-    @Test func fire_multipleCheckpoints_allRecorded() {
+    @Test func fire_repeatedEvent_allRecorded() {
         let engine = NullHapticEngine()
-        for _ in 0..<5 { engine.fire(.checkpointHit) }
-        #expect(engine.firedEvents.filter { $0 == .checkpointHit }.count == 5)
+        for _ in 0..<5 { engine.fire(.strokeCompleted) }
+        #expect(engine.firedEvents.filter { $0 == .strokeCompleted }.count == 5)
     }
 }
 
@@ -53,7 +54,7 @@ import QuartzCore
     // DELETED 2026-09-20 (audit): `allCases_pairwiseDistinct` hand-listed
     // the five events and asserted they were pairwise unequal. `HapticEvent`
     // is a payload-free enum with synthesised `Equatable`
-    // (`HapticEngine.swift:20-31`), so distinctness is a language guarantee:
+    // (`HapticEngine.swift:20-29`), so distinctness is a language guarantee:
     // no edit to production could make that loop fail. It was "fixed" once
     // before, from `c == c` to this form, and still asserted nothing.
     //
@@ -67,7 +68,7 @@ import QuartzCore
 
     @Test func differentCases_notEqual() {
         #expect(HapticEvent.strokeBegan != .strokeCompleted)
-        #expect(HapticEvent.checkpointHit != .letterCompleted)
+        #expect(HapticEvent.offPath != .letterCompleted)
     }
 }
 
@@ -193,5 +194,30 @@ import QuartzCore
                 "the trace must complete the guided phase, or this proves nothing — progress=\(progress) precondition=\(vm.studyPreconditionFailure ?? "nil") phase=\(vm.phaseController.currentPhase) letter=\(vm.currentLetterName) cells=\(vm.gridCells.count) strokes=\(vm.strokeTracker.definition?.strokes.count ?? -1)")
         #expect(haptics.firedEvents.isEmpty,
                 "no haptics in a study session — got \(haptics.firedEvents)")
+    }
+}
+
+// MARK: - CoreHapticsEngine (COVGAP10, 2026-12-14)
+
+/// The production haptics (`TracingDependencies.live`). Its decision is the
+/// fallback: on hardware without CoreHaptics — every iPad, the study device
+/// included — every prepare and every event goes to the UIKit fallback
+/// instead of vanishing.
+@Suite(.isolatedDefaults) @MainActor struct CoreHapticsEngineTests {
+
+    /// Mutation: the no-engine branch of `fire` not calling the fallback → RED.
+    @Test("without CoreHaptics hardware every prepare and every event reaches the fallback, in order")
+    func fallsBackWithoutHardware() {
+        let fallback = NullHapticEngine()
+        let engine = CoreHapticsEngine(fallback: fallback)
+        let all: [HapticEvent] = [.strokeBegan, .strokeCompleted, .letterCompleted, .offPath]
+        engine.prepare()
+        all.forEach { engine.fire($0) }
+        #expect(fallback.prepareCallCount == 1)
+        if CHHapticEngine.capabilitiesForHardware().supportsHaptics {
+            #expect(fallback.firedEvents.isEmpty, "with CoreHaptics the patterns play, not the fallback")
+        } else {
+            #expect(fallback.firedEvents == all)
+        }
     }
 }

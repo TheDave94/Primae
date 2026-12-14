@@ -194,7 +194,7 @@ fileprivate final class ThirdPassRecordingStore: ParentDashboardStoring {
     func resetClearsPhaseStateEvenWithoutAFirstLetterLoad() {
         // Found by CI (2026-09-14), not designed in: `resetForNewParticipant`
         // reset the data stores correctly but left `phaseController` (and
-        // `progress`/`directTappedDots`) untouched UNLESS
+        // `progress`) untouched UNLESS
         // `loadFirstTrainedLetter` found a letter to load — and it silently
         // finds none whenever the new participant's random trainedSubset
         // happens not to include "A", the fixture's only letter (4 of the
@@ -228,14 +228,10 @@ fileprivate final class ThirdPassRecordingStore: ParentDashboardStoring {
             #expect(vm.phaseController.currentPhase == .observe,
                     "the phase controller must be reset even when no letter load followed")
             #expect(vm.progress == 0)
-            // REMOVED 2026-09-20 (audit): a line here asserted
-            // `vm.directTappedDots.isEmpty`. `directTappedDots` is written
-            // ONLY by `tapDirectDot`, which is guarded on
-            // `currentPhase == .direct` — a phase no session enters since
-            // the 2026-09-18 cut — so the collection is empty in every test
-            // that does not call it, and the assertion could not fail.
-            // Deleted rather than rewritten: there is no reachable state in
-            // which it is non-empty.
+            // REMOVED 2026-09-20 (audit): a line here asserted the direct
+            // phase's tapped-dot set was empty; nothing reachable wrote it
+            // (no session enters `.direct` since the 2026-09-18 cut), so it
+            // could not fail. The set itself was deleted (COVGAP12).
             // r15 (R-015): the outgoing child's in-flight trial is recorded
             // BEFORE the switch, under the outgoing id, so rows from the
             // resets above are expected. What must not happen is a row

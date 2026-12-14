@@ -33,7 +33,7 @@ import CoreGraphics
 
     @Test func fingerPresetWithWord_expandsCellCountToWordLength() {
         // Finger defaults to 1 cell, but a 4-letter word still renders
-        // across 4 cells — preset contributes spacing/lineatur only.
+        // across 4 cells — preset contributes spacing only.
         let c = SequenceGridController(sequence: .word("Affe"), preset: .finger)
         #expect(c.cells.count == 4)
         #expect(c.preset.cellCount == 4)

@@ -15,8 +15,7 @@
 //                        looks like a valid one
 //   fonts                `urls.isEmpty` logs a warning and returns; the
 //                        app renders in the system face
-//   effect sounds        `systemFallback` chimes, or for tick_stroke
-//                        (fallback nil) plays nothing at all
+//   effect sounds        tick_stroke (fallback nil) plays nothing at all
 //   letter audio         "no audio files found" is an issue entry, not
 //                        a failure
 //
@@ -312,7 +311,7 @@ import CryptoKit
     /// inaudible and unlogged past a single `log.info`.
     @Test("every effect sound PromptPlayer plays is bundled")
     func effectSoundsResolve() {
-        let effects = ["tap", "tap_wrong", "tick_stroke"]
+        let effects = ["tick_stroke"]
         let missing = effects.filter {
             !Self.resolvesInPackageBundle(firstOf: PromptPlayer.effectLayouts($0))
         }

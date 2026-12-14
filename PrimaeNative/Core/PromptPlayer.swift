@@ -21,8 +21,6 @@ protocol PromptPlaying: AnyObject {
     func play(_ key: PromptPlayer.PromptKey, fallbackText: String)
     func stop()
     func playSuccessChime()
-    func playTapChime()
-    func playWrongTapChime()
     func playStrokeTick()
 }
 
@@ -32,8 +30,6 @@ final class NullPromptPlayer: PromptPlaying {
     func play(_ key: PromptPlayer.PromptKey, fallbackText: String) {}
     func stop() {}
     func playSuccessChime() {}
-    func playTapChime() {}
-    func playWrongTapChime() {}
     func playStrokeTick() {}
 }
 
@@ -54,7 +50,7 @@ final class NullPromptPlayer: PromptPlaying {
 ///     score-dependent praise tiers, paper-transfer and retrieval phrases
 ///     are not in the set, so no arm hears them in a study session (the
 ///     praise tiers were unreachable there before this, too).
-///   - The non-speech effects (stroke tick, success chime, tap chimes) are
+///   - The non-speech effects (stroke tick, success chime) are
 ///     dropped in EVERY arm (protocol r13, David 2026-10-21): they are
 ///     supplementary auditory feedback that, since r4, only the phoneme and
 ///     spatial arms received, a confound on the sound-vs-silence contrast.
@@ -85,8 +81,6 @@ final class StudyVoiceoverPromptPlayer: PromptPlaying {
     }
     func stop() { inner.stop() }
     func playSuccessChime()  {}
-    func playTapChime()      {}
-    func playWrongTapChime() {}
     func playStrokeTick()    {}
 }
 
@@ -278,17 +272,6 @@ final class PromptPlayer: PromptPlaying {
     /// even while the letter-sound pipeline is reconfiguring.
     func playSuccessChime() {
         AudioServicesPlaySystemSound(1322)
-    }
-
-    /// Correct dot-tap click. AVAudioPlayer route bypasses the device
-    /// mute switch via the AudioEngine's `.playback` session.
-    func playTapChime() {
-        playEffect(name: "tap", systemFallback: 1104)
-    }
-
-    /// Wrong-tap buzz — same mute-bypass route, lower pitched.
-    func playWrongTapChime() {
-        playEffect(name: "tap_wrong", systemFallback: 1053)
     }
 
     /// Beat played when StrokeTracker flips a stroke to complete.

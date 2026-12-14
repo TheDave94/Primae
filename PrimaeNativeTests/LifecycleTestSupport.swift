@@ -33,8 +33,6 @@ final class PromptSpy: PromptPlaying {
     func play(_ key: PromptPlayer.PromptKey, fallbackText: String) { keys.append(key) }
     func stop() { stopCount += 1 }
     func playSuccessChime() {}
-    func playTapChime() {}
-    func playWrongTapChime() {}
     func playStrokeTick() {}
     func count(_ key: PromptPlayer.PromptKey) -> Int { keys.filter { $0 == key }.count }
 }

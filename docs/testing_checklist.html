@@ -403,34 +403,39 @@
 
 <h3>7.3 · Einstellungen</h3>
 
+<p>Rewritten 2026-12-14 (INTEG-COVGAP10-13) to the rows <code>SettingsView</code> renders in the study</p>
+<p>build; the casual-era rows (Schriftart, Buchstabenreihenfolge, Erscheinungsbild, Lautwert,</p>
+<p>Sprechgeschwindigkeit, Einführung, …) are hidden or deleted there and are no longer checked.</p>
+
+<p><strong>Forschung</strong></p>
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-73"><label for="cb-73"><strong>Schriftart</strong> picker: Druckschrift / Schreibschrift. Switching reloads the active glyph in Schule.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-74"><label for="cb-74"><strong>Buchstabenreihenfolge</strong> picker: Motorisch ähnlich / Wortbildend / Alphabetisch. Switching re-orders the demo set.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-75"><label for="cb-75"><strong>Freies Schreiben erlauben</strong> toggle.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-76"><label for="cb-76"><strong>Letzten Strich zuerst</strong> toggle (P5 backward chaining — direct phase only).</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-77"><label for="cb-77"><strong>Erinnerungstest aktivieren</strong> toggle (P1 spaced retrieval).</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-78"><label for="cb-78"><strong>Lautwert wiedergeben</strong> toggle (P6 phoneme audio).</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-79"><label for="cb-79"><strong>Sprechgeschwindigkeit</strong> picker: Langsam / Normal / Schnell. Verify TTS rate changes immediately.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-80"><label for="cb-80"><strong>Geisterbuchstabe anzeigen</strong> toggle.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-81"><label for="cb-81"><strong>Erscheinungsbild</strong> picker: System / Hell / Dunkel.</label></li>
-<li class="sub"><strong>Hell</strong> → app stays in light mode regardless of iOS Settings.</li>
-<li class="sub"><strong>Dunkel</strong> → paper turns slate-950, ink turns near-white, canvas semantics flip (blue-400 ghost, emerald-400 ink, amber-400 guide dot). Star count, world tints, brand all flip too.</li>
-<li class="sub"><strong>System</strong> → follows iOS Settings → Display &amp; Brightness.</li>
-<li class="sub">If broken: <code>PrimaeAppearance.swift:resolve</code> + <code>Primae/Primae/Assets.xcassets/Colors/&lt;token&gt;.colorset/Contents.json</code> for any non-flipping token.</li>
-<li class="check"><input class="cb" type="checkbox" id="cb-82"><label for="cb-82"><strong>Schreiben auf Papier</strong> toggle (paper-transfer self-assessment).</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-83"><label for="cb-83"><strong>Studienteilnahme (A/B-Arm)</strong> toggle. When on, <strong>Studienarm überschreiben</strong> picker appears with Automatisch / threePhase / guidedOnly / control.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-84"><label for="cb-84"><strong>Kurze Einführung</strong> toggle.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-85"><label for="cb-85"><strong>Einführung wiederholen</strong> button.</label></li>
-<li class="sub">Correction 2026-10-14: both live in <code>Section("Hilfe")</code> inside <code>#if !STUDY_BUILD</code> (<code>SettingsView.swift:443-468</code>). <code>STUDY_BUILD</code> is unconditional, so neither is present in any build; skip these two items.</li>
+<li class="check"><input class="cb" type="checkbox" id="cb-73"><label for="cb-73">Enrolment line (lock icon) reads whether a child is enrolled (<code>ResearchStatus.settingsEnrolmentLine</code>).</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-74"><label for="cb-74">With a child enrolled: <strong>Audio-Arm überschreiben</strong> picker (Automatisch / Phonem / Raumklang / Ohne Ton) and <strong>Trainierte Buchstaben überschreiben</strong> picker (Automatisch + every subset). No "Studienarm überschreiben" picker (absent in the study build).</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-75"><label for="cb-75">After the child's first letter both pickers are disabled and the lock note appears (<code>assignment-override-locked-note</code>).</label></li>
+</ul>
+
+<p><strong>Vergleichsmodus (Studienleitung)</strong></p>
+<ul>
+<li class="check"><input class="cb" type="checkbox" id="cb-76"><label for="cb-76">Pickers: <strong>Vorzeigen</strong>, <strong>Wiederholungen je Buchstabe</strong>, <strong>Höhe steuert Tonhöhe</strong>, <strong>Tonumfang der Höhe</strong>, <strong>Ton-Trigger: Nähe zum Buchstaben</strong>, <strong>Ton-Trigger: Bewegung</strong>; each default option labelled "(Vorgabe)" (<code>ComparisonControlDomains</code>).</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-77"><label for="cb-77">Toggles: <strong>Sprachausgabe im Studienmodus</strong>, <strong>Startpunkte anzeigen (Anschauen/Nachspuren)</strong>, <strong>Panning (Stereo-Ortung)</strong>, <strong>Tempo folgt dem Stift</strong>, <strong>Klang: Abstand vom Strich (dunkler, leiser)</strong>, <strong>Klang: Richtung am Strich (rückwärts stumm)</strong>, <strong>Stiftdruck steuert die Lautstärke (Apple Pencil)</strong>, <strong>Achsen-Vorführung (Raumklang, Glissando)</strong>, <strong>Klang: Stocken → Rauheit</strong>, <strong>Vorführung nur einmal je Kondition</strong>, <strong>Ton nur auf dem Buchstaben</strong>.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-78"><label for="cb-78">Steppers: Abstand dB and Hz, Richtung threshold, Stiftdruck dB, Rauheit Tiefe and Rate, <strong>Abstand zwischen Buchstaben</strong>. Each sub-setting is disabled while its parent switch is off (Tonumfang while Höhe is "Aus").</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-79"><label for="cb-79"><strong>Vergleichsmodus zurücksetzen</strong> puts every row back to its default; the footer text states that an off-default session is a comparison run.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-80"><label for="cb-80">After the child's first row the whole section is disabled with the lock note (<code>comparison-locked-note</code>).</label></li>
+</ul>
+
+<p><strong>Abschlusstest</strong></p>
+<ul>
+<li class="check"><input class="cb" type="checkbox" id="cb-81"><label for="cb-81"><strong>Pause</strong> stepper (30–60 s, default 45) and <strong>Zeigedauer des Buchstabens</strong> slider (1–3 s in 0.5 s steps, default 3), with the explanatory caption.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-82"><label for="cb-82">Locked with the same note (<code>final-test-locked-note</code>) after the child's first row.</label></li>
 </ul>
 
 <h3>7.4 · Datenexport</h3>
 
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-86"><label for="cb-86"><strong>CSV exportieren / TSV exportieren / JSON exportieren</strong> buttons each open the iOS share sheet with a file named <code>primae_progress_&lt;YYYY-MM-DD&gt;.&lt;ext&gt;</code>.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-83"><label for="cb-83"><strong>CSV exportieren / TSV exportieren / JSON exportieren</strong> buttons each open the iOS share sheet with a file named <code>primae_progress_&lt;YYYY-MM-DD&gt;.&lt;ext&gt;</code>.</label></li>
 <li class="sub">Correction 2026-10-14: these three buttons (<code>ParentAreaView.swift:144-154</code>) write the combined export of every child on the iPad, named <code>primae_progress_ALL_&lt;YYYY-MM-DD&gt;_&lt;HHmmss&gt;_all&lt;N&gt;.&lt;ext&gt;</code> (<code>ParentDashboardExporter.swift:831-841</code>), N = distinct children with data. The per-child name <code>primae_progress_&lt;date&gt;_&lt;HHmmss&gt;_&lt;first 8 hex of participantId&gt;.&lt;ext&gt;</code> (<code>:783-795</code>) belongs to the single "Exportieren" button of <code>ParentDashboardView</code>, which is compiled out of a study build. Check the <code>primae_progress_</code> prefix, not the date-only form.</li>
 <li class="sub">If the filename starts with <code>buchstaben_</code> instead: <code>ParentDashboardExporter.swift</code> — old prefix not migrated.</li>
-<li class="check"><input class="cb" type="checkbox" id="cb-87"><label for="cb-87">Sharing the file (e.g. Save to Files) writes a non-empty file with at least one phase-session row.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-84"><label for="cb-84">Sharing the file (e.g. Save to Files) writes a non-empty file with at least one phase-session row.</label></li>
 </ul>
 
 <hr>
@@ -445,12 +450,12 @@
 </blockquote>
 
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-88"><label for="cb-88"><strong>Phase entry prompts</strong> speak the four phrases above (4.1–4.4) in a German voice. Accent should be German, not English-reading-German.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-89"><label for="cb-89"><strong>Letter-completion celebration</strong> speaks "Super gemacht!" once.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-90"><label for="cb-90"><strong>Paper-transfer flow</strong> (when the toggle is on, after a freeWrite) speaks three lines in sequence: "Schau dir den Buchstaben gut an." → "Jetzt schreibst du den Buchstaben auf Papier." → "Wie ist dein Buchstabe geworden?"</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-91"><label for="cb-91"><strong>Retrieval prompt</strong> modal (when the toggle is on, every Nth letter) speaks "Welchen Buchstaben hörst du?" on appear.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-92"><label for="cb-92"><strong>Recognition feedback</strong> speaks the badge text (correct / wrong + letter) when the recognizer fires.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-93"><label for="cb-93"><strong>Switching Sprechgeschwindigkeit</strong> in Settings to <strong>Langsam</strong> noticeably slows the system-TTS lines (the recorded MP3s play at their fixed recorded rate).</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-85"><label for="cb-85"><strong>Phase entry prompts</strong> speak the four phrases above (4.1–4.4) in a German voice. Accent should be German, not English-reading-German.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-86"><label for="cb-86"><strong>Letter-completion celebration</strong> speaks "Super gemacht!" once.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-87"><label for="cb-87"><strong>Paper-transfer flow</strong> (when the toggle is on, after a freeWrite) speaks three lines in sequence: "Schau dir den Buchstaben gut an." → "Jetzt schreibst du den Buchstaben auf Papier." → "Wie ist dein Buchstabe geworden?"</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-88"><label for="cb-88"><strong>Retrieval prompt</strong> modal (when the toggle is on, every Nth letter) speaks "Welchen Buchstaben hörst du?" on appear.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-89"><label for="cb-89"><strong>Recognition feedback</strong> speaks the badge text (correct / wrong + letter) when the recognizer fires.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-90"><label for="cb-90"><strong>Switching Sprechgeschwindigkeit</strong> in Settings to <strong>Langsam</strong> noticeably slows the system-TTS lines (the recorded MP3s play at their fixed recorded rate).</label></li>
 <li class="sub">If broken: <code>SpeechSynthesizer.swift:setRate</code>.</li>
 </ul>
 
@@ -459,12 +464,12 @@
 <h2>9 · Audio + haptics during writing</h2>
 
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-94"><label for="cb-94"><strong>Letter sound</strong> (the recorded phoneme/name MP3 from <code>Letters/&lt;X&gt;/&lt;X&gt;1.mp3</code>) plays when you start dragging on the canvas during the guided or freeWrite phase.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-95"><label for="cb-95"><strong>Pitch / speed</strong> of the letter sound stretches with stroke velocity — slower drag = lower / longer; faster = higher / shorter.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-96"><label for="cb-96"><strong>Per-checkpoint haptic</strong> ticks each time you cross an invisible checkpoint.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-97"><label for="cb-97"><strong>Stroke-completion haptic</strong> fires on each stroke end.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-98"><label for="cb-98"><strong>Letter-completion haptic</strong> fires (stronger pattern) when the whole letter is done.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-99"><label for="cb-99"><strong>Two-finger swipe up / down</strong> cycles through letter-sound variants (A1.mp3 → A2.mp3 → A3.mp3 in letter mode). Currently only the demo letters (A F I K L M O) ship audio variants — others may be silent.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-91"><label for="cb-91"><strong>Letter sound</strong> (the recorded phoneme/name MP3 from <code>Letters/&lt;X&gt;/&lt;X&gt;1.mp3</code>) plays when you start dragging on the canvas during the guided or freeWrite phase.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-92"><label for="cb-92"><strong>Pitch / speed</strong> of the letter sound stretches with stroke velocity — slower drag = lower / longer; faster = higher / shorter.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-93"><label for="cb-93"><strong>Per-checkpoint haptic</strong> ticks each time you cross an invisible checkpoint.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-94"><label for="cb-94"><strong>Stroke-completion haptic</strong> fires on each stroke end.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-95"><label for="cb-95"><strong>Letter-completion haptic</strong> fires (stronger pattern) when the whole letter is done.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-96"><label for="cb-96"><strong>Two-finger swipe up / down</strong> cycles through letter-sound variants (A1.mp3 → A2.mp3 → A3.mp3 in letter mode). Currently only the demo letters (A F I K L M O) ship audio variants — others may be silent.</label></li>
 </ul>
 
 <hr>
@@ -472,11 +477,11 @@
 <h2>10 · Adaptive difficulty + scheduler</h2>
 
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-100"><label for="cb-100">After <strong>two perfect freeWrite trials in a row</strong>, the <strong>checkpoint radius tightens</strong> on the next attempt (you have to hit closer to the centerline). Visible only on real iPad — easier to feel than see in the simulator.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-101"><label for="cb-101">After <strong>two poor trials</strong>, the radius widens.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-102"><label for="cb-102"><strong>Loading the recommended next letter</strong> (via Weiter on the celebration overlay) prefers letters with low recent accuracy / long since last seen.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-103"><label for="cb-103"><strong>Studienteilnahme = on</strong> + Studienarm = <code>guidedOnly</code> skips observe / direct / freeWrite — the child only sees guided.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-104"><label for="cb-104"><strong>Studienteilnahme = on</strong> + Studienarm = <code>control</code> runs the three-phase flow (observe → guided → freeWrite) at fixed difficulty (no adaptation).</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-97"><label for="cb-97">After <strong>two perfect freeWrite trials in a row</strong>, the <strong>checkpoint radius tightens</strong> on the next attempt (you have to hit closer to the centerline). Visible only on real iPad — easier to feel than see in the simulator.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-98"><label for="cb-98">After <strong>two poor trials</strong>, the radius widens.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-99"><label for="cb-99"><strong>Loading the recommended next letter</strong> (via Weiter on the celebration overlay) prefers letters with low recent accuracy / long since last seen.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-100"><label for="cb-100"><strong>Studienteilnahme = on</strong> + Studienarm = <code>guidedOnly</code> skips observe / direct / freeWrite — the child only sees guided.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-101"><label for="cb-101"><strong>Studienteilnahme = on</strong> + Studienarm = <code>control</code> runs the three-phase flow (observe → guided → freeWrite) at fixed difficulty (no adaptation).</label></li>
 </ul>
 
 <hr>
@@ -484,9 +489,9 @@
 <h2>11 · Lifecycle</h2>
 
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-105"><label for="cb-105"><strong>Backgrounding the app</strong> (swipe up to home) mid-trace stops the audio + haptics; ink is preserved.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-106"><label for="cb-106"><strong>Resuming</strong> keeps the same letter loaded at the same phase; no lost progress.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-107"><label for="cb-107"><strong>Killing the app</strong> and relaunching restores the active world (<code>primaeAppearance</code> / <code>de.flamingistan.primae.activeWorld</code> AppStorage) and the last letter.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-102"><label for="cb-102"><strong>Backgrounding the app</strong> (swipe up to home) mid-trace stops the audio + haptics; ink is preserved.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-103"><label for="cb-103"><strong>Resuming</strong> keeps the same letter loaded at the same phase; no lost progress.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-104"><label for="cb-104"><strong>Killing the app</strong> and relaunching restores the active world (<code>primaeAppearance</code> / <code>de.flamingistan.primae.activeWorld</code> AppStorage) and the last letter.</label></li>
 </ul>
 
 <hr>
@@ -494,12 +499,12 @@
 <h2>12 · Edge cases</h2>
 
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-108"><label for="cb-108"><strong>Picking a letter without audio</strong> (any letter outside the demo set <code>A F I K L M O</code>) still runs the full flow (observe → guided → freeWrite), but prompts that would normally play a recording fall back to TTS. (All 59 letters now ship real baked <code>strokes.json</code> — the empty-strokes auto-skip branch is no longer reachable in normal use; if you do encounter it, that's a regression.)</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-109"><label for="cb-109"><strong>No internet connection</strong> — every screen still works; no spinners stuck. (The CoreML recognizer is on-device.)</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-110"><label for="cb-110"><strong>VoiceOver accessibility</strong> (Settings → Accessibility → VoiceOver) reads the world rail buttons + every Settings toggle correctly. Letter glyphs read as "Aktueller Buchstabe A".</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-111"><label for="cb-111"><strong>Dynamic Type</strong> (Settings → Accessibility → Larger Text) — Settings + dashboards scale up; canvas chrome stays at fixed sizes (intentional — the canvas is laid out on a fixed grid).</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-112"><label for="cb-112"><strong>Reduce Motion</strong> (Settings → Accessibility) — world transitions become instant, animations on praise / celebration become opacity-only.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-113"><label for="cb-113"><strong>Pencil 2 squeeze</strong> (Pencil 2 only): squeezing replays the active letter audio. Pencil tap is independent of finger tap (no double-fire).</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-105"><label for="cb-105"><strong>Picking a letter without audio</strong> (any letter outside the demo set <code>A F I K L M O</code>) still runs the full flow (observe → guided → freeWrite), but prompts that would normally play a recording fall back to TTS. (All 59 letters now ship real baked <code>strokes.json</code> — the empty-strokes auto-skip branch is no longer reachable in normal use; if you do encounter it, that's a regression.)</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-106"><label for="cb-106"><strong>No internet connection</strong> — every screen still works; no spinners stuck. (The CoreML recognizer is on-device.)</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-107"><label for="cb-107"><strong>VoiceOver accessibility</strong> (Settings → Accessibility → VoiceOver) reads the world rail buttons + every Settings toggle correctly. Letter glyphs read as "Aktueller Buchstabe A".</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-108"><label for="cb-108"><strong>Dynamic Type</strong> (Settings → Accessibility → Larger Text) — Settings + dashboards scale up; canvas chrome stays at fixed sizes (intentional — the canvas is laid out on a fixed grid).</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-109"><label for="cb-109"><strong>Reduce Motion</strong> (Settings → Accessibility) — world transitions become instant, animations on praise / celebration become opacity-only.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-110"><label for="cb-110"><strong>Pencil 2 squeeze</strong> (Pencil 2 only): squeezing replays the active letter audio. Pencil tap is independent of finger tap (no double-fire).</label></li>
 </ul>
 
 <hr>
@@ -507,16 +512,16 @@
 <h2>13 · Visual identity smoke</h2>
 
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-114"><label for="cb-114"><strong>Paper not glass</strong>: every card surface is opaque (Color.paper), not blurred / translucent.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-115"><label for="cb-115"><strong>Sticker buttons</strong> (CTAs): pill capsule, white label on tinted fill, slight shadow, 1-pt offset on press.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-116"><label for="cb-116"><strong>Canvas semantics</strong> match the spec:</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-111"><label for="cb-111"><strong>Paper not glass</strong>: every card surface is opaque (Color.paper), not blurred / translucent.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-112"><label for="cb-112"><strong>Sticker buttons</strong> (CTAs): pill capsule, white label on tinted fill, slight shadow, 1-pt offset on press.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-113"><label for="cb-113"><strong>Canvas semantics</strong> match the spec:</label></li>
 <li class="sub">Ghost stroke = blue.</li>
 <li class="sub">Child ink = green.</li>
 <li class="sub">Animation guide dot = amber.</li>
 <li class="sub">Numbered start dot = ink-dark.</li>
 <li class="sub">In dark mode all four flip to their lighter variants (blue-400 / emerald-400 / amber-400 / near-white).</li>
-<li class="check"><input class="cb" type="checkbox" id="cb-117"><label for="cb-117"><strong>No emoji decoration</strong> in chrome. Only emoji are: 👁️ 👆 (observe overlay), 🎉 (celebration), 🔥 (streak), ⭐ (stars), 😟 😐 😊 (paper-transfer).</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-118"><label for="cb-118"><strong>Font</strong>: every numeric / heading text uses the bundled <strong>Primae</strong> family (rounded humanist), not SF system. Body copy uses <strong>PrimaeText</strong>. Schreibschrift (when selected) uses <strong>Playwrite AT</strong>.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-114"><label for="cb-114"><strong>No emoji decoration</strong> in chrome. Only emoji are: 👁️ 👆 (observe overlay), 🎉 (celebration), 🔥 (streak), ⭐ (stars), 😟 😐 😊 (paper-transfer).</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-115"><label for="cb-115"><strong>Font</strong>: every numeric / heading text uses the bundled <strong>Primae</strong> family (rounded humanist), not SF system. Body copy uses <strong>PrimaeText</strong>. Schreibschrift (when selected) uses <strong>Playwrite AT</strong>.</label></li>
 <li class="sub">If a label looks like SF instead of Primae: <code>PrimaeFonts.registerAll()</code> may have failed — check the logger output for "PrimaeFonts: register failed" lines.</li>
 </ul>
 
@@ -532,55 +537,55 @@
 </blockquote>
 
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-119"><label for="cb-119"><strong><code>+ Punkt</code> button visible</strong> in the calibrator's bottom action</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-116"><label for="cb-116"><strong><code>+ Punkt</code> button visible</strong> in the calibrator's bottom action</label></li>
 </ul>
 <p>  row, next to <code>+ Strich</code>. Same green tint and visual weight. Icon</p>
 <p>  is a filled small-circle inside a circle.</p>
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-120"><label for="cb-120"><strong>Tap <code>+ Punkt</code> with no letter loaded</strong>: silent no-op (button is</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-117"><label for="cb-117"><strong>Tap <code>+ Punkt</code> with no letter loaded</strong>: silent no-op (button is</label></li>
 </ul>
 <p>  inert until a letter is active).</p>
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-121"><label for="cb-121"><strong>Tap <code>+ Punkt</code> on a loaded letter</strong>: a new empty stroke</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-118"><label for="cb-118"><strong>Tap <code>+ Punkt</code> on a loaded letter</strong>: a new empty stroke</label></li>
 </ul>
 <p>  appears in the chip row; calibrator switches to ANKER mode; status</p>
 <p>  hint reads "Punkt setzen — Strich N: tippen, um Punkt zu platzieren".</p>
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-122"><label for="cb-122"><strong>Tap once in canvas</strong>: a single-point dot stroke is created</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-119"><label for="cb-119"><strong>Tap once in canvas</strong>: a single-point dot stroke is created</label></li>
 </ul>
 <p>  at the tap location; status hint updates to "Punkt setzen —</p>
 <p>  Strich N: Punkt platziert, erneut tippen zum Verschieben".</p>
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-123"><label for="cb-123">**Tap a different canvas location while still in <code>+ Punkt</code></label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-120"><label for="cb-120">**Tap a different canvas location while still in <code>+ Punkt</code></label></li>
 </ul>
 <p>  mode**: the dot moves to the new location (the stroke remains a</p>
 <p>  single checkpoint; no new stroke added).</p>
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-124"><label for="cb-124"><strong>Speichern</strong>: the dot persists. After save, reopening the</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-121"><label for="cb-121"><strong>Speichern</strong>: the dot persists. After save, reopening the</label></li>
 </ul>
 <p>  letter shows the dot at the same position.</p>
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-125"><label for="cb-125"><strong><code>+ Punkt</code> without placement + Speichern</strong>: no-op. No empty</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-122"><label for="cb-122"><strong><code>+ Punkt</code> without placement + Speichern</strong>: no-op. No empty</label></li>
 </ul>
 <p>  stroke gets persisted; the chip row drops back to the prior</p>
 <p>  stroke count after save.</p>
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-126"><label for="cb-126"><strong><code>+ Punkt</code> + switch to SKELETT mode without placement</strong>:</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-123"><label for="cb-123"><strong><code>+ Punkt</code> + switch to SKELETT mode without placement</strong>:</label></li>
 </ul>
 <p>  the empty stroke is pruned (chip count returns to prior).</p>
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-127"><label for="cb-127"><strong>Tap <code>+ Punkt</code> outside the bbox</strong> (above the cap-height</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-124"><label for="cb-124"><strong>Tap <code>+ Punkt</code> outside the bbox</strong> (above the cap-height</label></li>
 </ul>
 <p>  margin): silent ignore — no stroke created at out-of-bbox</p>
 <p>  coordinates.</p>
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-128"><label for="cb-128"><strong>Round-trip test on Ä</strong>: tap <code>+ Punkt</code> → tap at (~0.34, 0.05)</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-125"><label for="cb-125"><strong>Round-trip test on Ä</strong>: tap <code>+ Punkt</code> → tap at (~0.34, 0.05)</label></li>
 </ul>
 <p>  → tap <code>+ Punkt</code> again → tap at (~0.66, 0.05) → Speichern. Reopen</p>
 <p>  Ä: two single-checkpoint dot strokes visible at the placed</p>
 <p>  positions (matches the Ü dot template).</p>
 <ul>
-<li class="check"><input class="cb" type="checkbox" id="cb-129"><label for="cb-129"><strong>Session log captures the dot add</strong> (Correction 2026-10-14: the calibration overlay is <code>#if !STUDY_BUILD</code>, so this whole calibration section is not reachable in any current build; the Files-app path below is historical): open Files app → Primae</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-126"><label for="cb-126"><strong>Session log captures the dot add</strong> (Correction 2026-10-14: the calibration overlay is <code>#if !STUDY_BUILD</code>, so this whole calibration section is not reachable in any current build; the Files-app path below is historical): open Files app → Primae</label></li>
 </ul>
 <p>  → <code>PrimaeNative/CalibrationSessions/Ä/&lt;timestamp&gt;.json</code> →</p>
 <p>  inspect: <code>post_polyline</code> should include the new single-point</p>

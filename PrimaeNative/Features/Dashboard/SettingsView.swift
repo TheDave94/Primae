@@ -85,8 +85,7 @@ struct SettingsView: View {
             // the rows below already follow: "a control that can no longer
             // do anything shouldn't still invite a tap". Each is inert there:
             // Schriftart and Buchstabenreihenfolge are snapped back by the
-            // view model in study mode; "Letzten Strich zuerst" is read only
-            // when `!studyMode`; the Erinnerungstest scheduler is bypassed;
+            // view model in study mode; the Erinnerungstest scheduler is bypassed;
             // Lautwert is forced (the phoneme arm always plays phonemes);
             // the Geisterbuchstabe toggle cannot add a ghost the phase does
             // not already draw (`CanvasDrawPlan.showsGhost`); the study app
