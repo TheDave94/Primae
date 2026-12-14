@@ -623,15 +623,9 @@ public final class TracingViewModel {
     var lastFreeWriteStrokeProcess: StrokeProcessMeasures? { freeWriteRecorder.lastStrokeProcess }
     /// Most recent four-dimension Schreibmotorik assessment.
     var lastWritingAssessment: WritingAssessment? { freeWriteRecorder.lastAssessment }
-    /// Last guided-phase score. It was captured for the casual
-    /// "Nachspuren fertig" feedback card, deleted in INTEG-COVGAP14-16
-    /// (last present at bb6f74fc); nothing in the app reads it since.
-    var lastGuidedScore: CGFloat? { freeWriteRecorder.lastGuidedScore }
-    // `freeWritePath` (the freeWrite touch path for the KP overlay) was
-    // deleted in INTEG-COVGAP14-16 with no caller left (last present at
-    // bb6f74fc); `freeWriteRecorder.path` is unchanged.
-    /// Stroke-start indices so the KP overlay can break the polyline
-    /// at lifts instead of bridging gaps with phantom diagonals.
+    /// Stroke-start indices of the freeWrite trace, so the canvas's
+    /// retained freeWrite ink and the scorers break the polyline at lifts
+    /// instead of bridging gaps with phantom diagonals.
     var freeWriteStrokeStartIndices: [Int] { freeWriteRecorder.strokeStartIndices }
 
     /// All captured raw freeWrite traces — read by the exporter so the
@@ -729,9 +723,9 @@ public final class TracingViewModel {
     /// transitions cancel so late completions are dropped.
     private let recognitionTokens = RecognitionTokenTracker()
 
-    /// Serialised canvas overlay scheduler: a reward badge slots in
-    /// before the celebration.
-    let overlayQueue = OverlayQueueManager()
+    // `overlayQueue` (`OverlayQueueManager`, the casual reward-badge /
+    // celebration scheduler) was deleted in COVGAP17: nothing enqueued since
+    // INTEG-COVGAP14-16. Last present at b9e2399d.
 
     // MARK: - Animation guide state
 
@@ -789,19 +783,9 @@ public final class TracingViewModel {
         progressStore.progress(for: letter)
     }
 
-    /// Completions today (drives the daily-goal pill).
-    var completionsToday: Int { progressStore.completionsToday }
-    /// Parent-configurable daily goal; default 3.
-    var dailyGoal: Int {
-        get {
-            let v = UserDefaults.standard.integer(forKey: "de.flamingistan.primae.dailyGoal")
-            return v > 0 ? v : 3
-        }
-        set {
-            UserDefaults.standard.set(max(1, newValue), forKey: "de.flamingistan.primae.dailyGoal")
-        }
-    }
-    let streakStore: StreakStoring
+    // `completionsToday`, `dailyGoal`, the streak store and its forwarders
+    // (`currentStreak`, `longestStreak`, `earnedRewards`) were deleted in
+    // COVGAP17: no study path read or wrote them (last present at b9e2399d).
     let dashboardStore: ParentDashboardStoring
     /// Cold per-trial raw freeWrite traces (re-analysis insurance).
     private let rawTraceStore: RawTraceStoring
@@ -1255,7 +1239,6 @@ public final class TracingViewModel {
         // silent and the sound arms carry no uncontrolled audio.
         self.haptics                = deps.studyMode ? NullHapticEngine() : deps.haptics
         self.repo                   = deps.repo
-        self.streakStore            = deps.streakStore
         self.dashboardStore         = deps.dashboardStore
         self.rawTraceStore          = deps.rawTraceStore
         self.participantArchive     = deps.participantArchive
@@ -2767,7 +2750,6 @@ public final class TracingViewModel {
         // being put away is the normal end of a batch.
         await participantArchive.flush()
         await progressStore.flush()
-        await streakStore.flush()
         await dashboardStore.flush()
         // The raw trace and the PhaseSessionRecord that links to it live
         // in two separate stores. Draining the record without the trace
@@ -3831,11 +3813,8 @@ public final class TracingViewModel {
         let available = visibleLetterNames
         let scored = letterScheduler.prioritized(available: available,
                                                   progress: progressStore.allProgress)
-        // Reset the queue when nothing's available so the celebration
-        // doesn't strand the child.
         guard let best = scored.first,
               let idx  = letters.firstIndex(where: { $0.name == best.letter }) else {
-            overlayQueue.reset()
             return
         }
         // Capture priority for `schedulerEffectivenessProxy`.
@@ -4111,13 +4090,7 @@ public final class TracingViewModel {
         // freeWrite auto-advance gate working across guided→freeWrite.
         didCompleteCurrentLetter = false
         freeWriteAttempt = 1
-        // Preserve lastGuidedScore across clearAll — the guided→
-        // freeWrite path sets it immediately before we get here. (Its
-        // reader, SchuleWorldView's "Nachspuren fertig" card, was deleted
-        // in INTEG-COVGAP14-16.)
-        let savedGuidedScore = freeWriteRecorder.lastGuidedScore
         freeWriteRecorder.clearAll()
-        freeWriteRecorder.lastGuidedScore = savedGuidedScore
         // Stop the previous phase's guide animation before deciding
         // whether to restart — otherwise it scans into freeWrite/direct.
         stopGuideAnimation()
@@ -4192,11 +4165,6 @@ public final class TracingViewModel {
     /// block, never as participants (`ParentDashboardExporter
     /// .enrolmentBlock`).
     var enrolmentRecords: [EnrolmentRecord] { enrolmentLog.enrolments }
-    var currentStreak: Int { streakStore.currentStreak }
-    var longestStreak: Int { streakStore.longestStreak }
-    /// Achievement events the child has unlocked. Surfaced in the
-    /// Fortschritte badge gallery.
-    var earnedRewards: Set<RewardEvent> { streakStore.earnedRewards }
 
     // MARK: - Debug
 
@@ -4443,7 +4411,6 @@ public final class TracingViewModel {
         isRecognizing = false
         lastRecognitionResult = nil
         recognitionTokens.cancel()
-        overlayQueue.reset()
         // A pending whole-observe start belongs to the letter being
         // replaced — without this, a fast proctor arrow could fire the
         // outgoing letter's observe sound into the incoming letter's
@@ -5451,11 +5418,10 @@ public final class TracingViewModel {
         // write that had not landed yet.)
         dashboardStore.reset()          // PhaseSessionRecords, letterStats, durations
         progressStore.resetAll()        // all LetterProgress
-        streakStore.reset()             // streak + stars
         rawTraceStore.reset()           // cold raw freeWrite traces
         clearAllCalibrations()          // on-device stroke overrides (active SchriftArt)
         let failures = [dashboardStore.wipeFailure, progressStore.wipeFailure,
-                        streakStore.wipeFailure, rawTraceStore.wipeFailure].compactMap { $0 }
+                        rawTraceStore.wipeFailure].compactMap { $0 }
         return failures.isEmpty ? nil : failures.joined(separator: "; ")
     }
 

@@ -339,7 +339,7 @@ final class TouchDispatcher {
             ?? .greatestFiniteMagnitude
         if isWithinCanvasBounds && distanceFromKept >= minimumTouchMoveDistance {
             vm.activePath.append(p)
-            // FreeWrite scoring + KP overlay buffers.
+            // FreeWrite scoring + retained-ink buffers.
             if vm.phaseController.currentPhase == .freeWrite {
                 vm.freeWriteRecorder.record(point: p,
                                             timestamp: t,

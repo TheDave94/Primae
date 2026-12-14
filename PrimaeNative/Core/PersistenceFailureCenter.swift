@@ -2,7 +2,8 @@
 // PrimaeNative
 //
 // Every JSON store in this app (ProgressStore, ParentDashboardStore,
-// StreakStore, RawTraceStore, ParticipantArchiveStore, EnrolmentLog) wrote its disk
+// RawTraceStore, ParticipantArchiveStore, EnrolmentLog; StreakStore until
+// COVGAP17 deleted it) wrote its disk
 // save the same way: `try? data.write(to: url, options: .atomic)`
 // inside a `do`/`catch` that logged a warning to OSLog and otherwise
 // let the app carry on as if nothing had happened. Nobody watches

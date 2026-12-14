@@ -27,8 +27,8 @@
 //   PrimaeNative/Core/ParentDashboardStore.swift `reset()`: replace
 //     `persistNow()` with `persist()` → `dashboardResetIsOnDiskWhenItReturns`
 //     and `participantResetIsOnDiskBeforeTheIdentitySwitchReturns` go RED
-//     (the same edit in ProgressStore.resetAll / StreakStore.reset /
-//     RawTraceStore.reset turns the matching test RED).
+//     (the same edit in ProgressStore.resetAll / RawTraceStore.reset turns
+//     the matching test RED).
 //   PrimaeNative/Core/StoreFileQuarantine.swift `writeUnlessCancelled`:
 //     delete `guard !Task.isCancelled else { return false }` →
 //     `aCancelledBackgroundWriteNeverLandsAfterTheWipe` goes RED.
@@ -108,27 +108,6 @@ import CoreGraphics
         }
         await store.flush()
         #expect(JSONProgressStore(fileURL: url, failureCenter: PersistenceFailureCenter()).allProgress.isEmpty,
-                "a write queued before the wipe landed after it")
-    }
-
-    @Test("streak reset is on disk when it returns — no flush")
-    func streakResetIsOnDiskWhenItReturns() async throws {
-        let dir = try tempDirectory(); defer { try? FileManager.default.removeItem(at: dir) }
-        let url = dir.appendingPathComponent("streak.json")
-        let store = JSONStreakStore(fileURL: url, failureCenter: PersistenceFailureCenter())
-        for round in 0..<Self.rounds {
-            store.recordSession(date: Date(timeIntervalSince1970: 1_770_000_000),
-                                lettersCompleted: ["A"], accuracy: 0.9)
-            await store.flush()
-            #expect(!JSONStreakStore(fileURL: url, failureCenter: PersistenceFailureCenter()).completedLetters.isEmpty,
-                    "round \(round): precondition — the outgoing child's streak must be on disk before the wipe")
-            store.reset()
-            let onDisk = JSONStreakStore(fileURL: url, failureCenter: PersistenceFailureCenter())
-            #expect(onDisk.completedLetters.isEmpty && onDisk.currentStreak == 0,
-                    "round \(round): the outgoing child's streak was still on disk after reset()")
-        }
-        await store.flush()
-        #expect(JSONStreakStore(fileURL: url, failureCenter: PersistenceFailureCenter()).completedLetters.isEmpty,
                 "a write queued before the wipe landed after it")
     }
 
@@ -231,25 +210,21 @@ import CoreGraphics
             let center = PersistenceFailureCenter()
             let dashboardURL = dir.appendingPathComponent("dashboard.json")
             let progressURL  = dir.appendingPathComponent("progress.json")
-            let streakURL    = dir.appendingPathComponent("streak.json")
             let tracesURL    = dir.appendingPathComponent("rawtraces.json")
             let dashboard = JSONParentDashboardStore(fileURL: dashboardURL, failureCenter: center)
             let progress  = JSONProgressStore(fileURL: progressURL, failureCenter: center)
-            let streak    = JSONStreakStore(fileURL: streakURL, failureCenter: center)
             let traces    = JSONRawTraceStore(fileURL: tracesURL, failureCenter: center)
             let archive   = JSONParticipantArchiveStore(directoryURL: dir.appendingPathComponent("archive", isDirectory: true),
                                                         failureCenter: center)
             let vm = TracingViewModel(.stub
                 .with(dashboardStore: dashboard).with(progressStore: progress)
-                .with(streakStore: streak).with(rawTraceStore: traces)
+                .with(rawTraceStore: traces)
                 .with(participantArchive: archive).with(studyMode: true))
 
             // The outgoing child did something, in every store.
             dashboard.recordPhaseSession(letter: "A", phase: "freeWrite", completed: true, score: 0.5,
                                          schedulerPriority: 0, condition: .threePhase)
             progress.recordCompletion(for: "A", accuracy: 0.5)
-            streak.recordSession(date: Date(timeIntervalSince1970: 1_770_000_000),
-                                 lettersCompleted: ["A"], accuracy: 0.9)
             traces.append(RawTrace(id: UUID(), letter: "A", recordedAt: Date(timeIntervalSince1970: 1_770_000_000),
                                    points: [CGPoint(x: 1, y: 2), CGPoint(x: 3, y: 4)], timestamps: [0.0, 0.1],
                                    forces: [0.5, 0.5], strokeStartIndices: [0],
@@ -268,8 +243,6 @@ import CoreGraphics
                     "the new id would own the outgoing child's phase rows")
             #expect(JSONProgressStore(fileURL: progressURL, failureCenter: fresh).allProgress.isEmpty,
                     "the new id would own the outgoing child's letter progress")
-            #expect(JSONStreakStore(fileURL: streakURL, failureCenter: fresh).completedLetters.isEmpty,
-                    "the new id would own the outgoing child's stars")
             #expect(JSONRawTraceStore(fileURL: tracesURL, failureCenter: fresh).traces.isEmpty,
                     "the new id would own the outgoing child's raw traces")
             #expect(center.failures.isEmpty, "\(center.failures)")

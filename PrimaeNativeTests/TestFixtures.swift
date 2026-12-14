@@ -247,17 +247,6 @@ final class StubProgressStore: ProgressStoring {
     var totalCompletions: Int { 0 }
 }
 
-// MARK: - No-op streak store
-final class StubStreakStore: StreakStoring {
-    var currentStreak: Int { 0 }
-    var longestStreak: Int { 0 }
-    var totalCompletions: Int { 0 }
-    var completedLetters: Set<String> { [] }
-    @discardableResult
-    func recordSession(date: Date, lettersCompleted: [String], accuracy: Double) -> [RewardEvent] { [] }
-    func reset() {}
-}
-
 // MARK: - No-op dashboard store
 final class StubDashboardStore: ParentDashboardStoring {
     var snapshot: DashboardSnapshot { DashboardSnapshot() }
@@ -388,14 +377,12 @@ extension TracingDependencies {
     @MainActor
     static func stubReading(comparisonDefaults: UserDefaults) -> TracingDependencies {
         let progressStore = StubProgressStore()
-        let streakStore   = StubStreakStore()
         var deps = TracingDependencies(
             audio:                StubAudio(),
             progressStore:        progressStore,
             haptics:              StubHaptics(),
             repo:                 LetterRepository(resources: StubResourceProvider(),
                                                    cache: NullLetterCache()),
-            streakStore:          streakStore,
             dashboardStore:       StubDashboardStore(),
             rawTraceStore:        StubRawTraceStore(),
             participantArchive:   StubParticipantArchive(),
@@ -531,9 +518,6 @@ extension TracingDependencies {
     }
     func with(repo: LetterRepository) -> TracingDependencies {
         var copy = self; copy.repo = repo; return copy
-    }
-    func with(streakStore: StreakStoring) -> TracingDependencies {
-        var copy = self; copy.streakStore = streakStore; return copy
     }
     func with(dashboardStore: ParentDashboardStoring) -> TracingDependencies {
         var copy = self; copy.dashboardStore = dashboardStore; return copy

@@ -31,9 +31,7 @@ fileprivate final class SpyPromptPlayer: PromptPlaying {
         keys.append(key)
     }
     var celebrations: Int { keys.filter { $0 == .celebration }.count }
-    private(set) var chimes = 0
     func stop() {}
-    func playSuccessChime() { plays += 1; chimes += 1 }
     func playStrokeTick() { plays += 1 }
 }
 
@@ -207,13 +205,8 @@ fileprivate final class RecordingDashboardStore: ParentDashboardStoring {
 
     // MARK: - C2: reward-class UI/overlays stay off
 
-    @Test("studyMode: completing recognition enqueues no overlays (no KP, badge, celebration)")
-    func studyMode_noOverlays() {
-        let vm = TracingViewModel(studyDeps())
-        vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.9)
-        #expect(vm.overlayQueue.currentOverlay == nil,
-                "study sessions must end trials with no overlay feedback")
-    }
+    // `studyMode_noOverlays` (recognition enqueues no overlay) was deleted
+    // with the overlay queue in COVGAP17: no overlay can be enqueued at all.
 
     /// The one celebration a study session DOES show, and the guard on it.
     ///
@@ -385,27 +378,21 @@ fileprivate final class RecordingDashboardStore: ParentDashboardStoring {
         #expect(!vm.awaitingNextParticipant,
                 "the device is handed back after the final test, not after training")
 
-        // Nothing drawn: `SchuleWorldView` renders the queued
-        // `.celebration` as `EmptyView()` (no celebration view exists since
-        // R-120; CI's REMOVED_SURFACES check keeps it so); the
-        // queue state is not asserted here because it is not what the
-        // child sees.
+        // Nothing drawn: the overlay queue and its `.celebration` case were
+        // deleted (COVGAP17), so no celebration can be shown at all.
 
         // The spoken "Super gemacht!" is spoken content, so EVERY arm hears
         // it (P3, David 2026-10-04: spoken content identical across arms).
-        // r13: the chime is dropped in every arm.
-        let expectedChimes = 0
+        // r13: the chime is dropped in every arm; since COVGAP17 there is
+        // no chime to play (`playSuccessChime` was deleted).
         #expect(prompts.celebrations == 0,
                 "\(arm): r27 moved \"Super gemacht!\" to the end of the final test; training must not speak it. Got \(prompts.celebrations) among \(prompts.keys)")
-        #expect(prompts.chimes == expectedChimes,
-                "\(arm): the end-of-set chime is dropped in every arm (r13); got \(prompts.chimes)")
 
         // ...a completed letter session advanced again does not start a second pause.
         vm.advanceLearningPhase()
         await settle()
         #expect(vm.finalTestStage == .pause)
         #expect(prompts.celebrations == 0)
-        #expect(prompts.chimes == expectedChimes)
     }
 
     /// The mid-set control: the SAME session shape on a letter that is
@@ -465,7 +452,6 @@ fileprivate final class RecordingDashboardStore: ParentDashboardStoring {
                 "\(arm) \(kind): a probe of \(last) ended the set before training")
         #expect(prompts.celebrations == 0,
                 "\(arm) \(kind): a cold probe got the end-of-set praise: \(prompts.keys)")
-        #expect(prompts.chimes == 0, "\(arm) \(kind): a cold probe got the chime")
 
         vm.nextLetter()
         #expect(vm.currentLetterName == first && vm.currentProbe == nil,

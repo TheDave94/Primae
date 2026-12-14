@@ -2,11 +2,10 @@
 // PrimaeNative
 //
 // Owns the post-phase pipeline: `advance()` scores the just-completed
-// phase, queues post-freeWrite overlays, advances the controller, and
-// either announces the next phase or runs the completion pipeline.
-// `recordSessionCompletion()` writes the dashboard rows, then
-// `commitCompletion(...)` writes durable progress, streaks, reward
-// overlays, cloud sync, difficulty-tier adaptation, and the HUD.
+// phase, advances the controller, and either announces the next phase
+// or runs the completion pipeline. `recordSessionCompletion()` writes the
+// dashboard rows, then `commitCompletion(...)` writes durable progress
+// and the dashboard session row, and shows the HUD.
 //
 // VM strong-owns the coordinator; coordinator weakly references the
 // VM. The coordinator is stateless beyond the back-reference.
@@ -23,7 +22,7 @@ final class PhaseTransitionCoordinator {
 
     // MARK: - Public entry (forwarded from VM)
 
-    /// Score the active phase, queue post-freeWrite overlays, advance
+    /// Score the active phase, advance
     /// the controller, and either announce the next phase or run the
     /// completion pipeline.
     func advance() {
@@ -56,14 +55,6 @@ final class PhaseTransitionCoordinator {
         }
 
         let wasInFreeWrite = vm.phaseController.currentPhase == .freeWrite
-        let wasInGuided = vm.phaseController.currentPhase == .guided
-
-        if wasInGuided {
-            // Capture the guided score before the advance. (The Schule
-            // world's feedback card that showed it was deleted in
-            // INTEG-COVGAP14-16.)
-            vm.freeWriteRecorder.lastGuidedScore = score
-        }
 
         // FreeWrite final phase: defer the celebration / completion
         // until the CoreML recognizer returns — we don't yet know
@@ -546,13 +537,7 @@ final class PhaseTransitionCoordinator {
         if vm.letters.indices.contains(vm.letterIndex) {
             vm.reloadStrokeCheckpoints(for: vm.letters[vm.letterIndex])
         }
-        // `clearAll` also drops the guided score; a retry is still the
-        // same letter's free writing, so it is carried over. (Its reader,
-        // the Schule world's transition card, was deleted in
-        // INTEG-COVGAP14-16.)
-        let guidedScore = vm.freeWriteRecorder.lastGuidedScore
         vm.freeWriteRecorder.clearAll()
-        vm.freeWriteRecorder.lastGuidedScore = guidedScore
         vm.freeWriteRecorder.startSession()
         vm.activePath.removeAll(keepingCapacity: true)
         vm.toast("Probier's nochmal")
@@ -699,8 +684,8 @@ final class PhaseTransitionCoordinator {
         )
     }
 
-    /// Shared completion side-effects: durable progress + streak +
-    /// dashboard row, cloud sync, difficulty-tier adaptation, HUD.
+    /// Shared completion side-effects: durable progress + dashboard row,
+    /// HUD.
     /// Single funnel for both the per-letter stroke-completion path and
     /// the multi-phase session completion path.
     func commitCompletion(letter: String,
@@ -708,9 +693,9 @@ final class PhaseTransitionCoordinator {
                           duration: TimeInterval,
                           phaseScores: [String: Double]? = nil) {
         guard let vm else { return }
-        // Word sequences fan out per-cell for progress + streak (each
+        // Word sequences fan out per-cell for progress (each
         // letter counts toward its own mastery), but use the word title
-        // for the dashboard/adaptation row so analytics can distinguish
+        // for the dashboard row so analytics can distinguish
         // word sessions from single-letter sessions.
         let lettersToRecord: [String]
         let dashboardLabel: String
@@ -757,7 +742,8 @@ final class PhaseTransitionCoordinator {
         // No streak accrual, no badge unlock overlays: reward systems are
         // off so all arms are identical (audit C2). The casual path's
         // `!studyMode` streak/`.rewardCelebration` block was deleted
-        // (INTEG-COVGAP14-16; last present at bb6f74fc).
+        // (INTEG-COVGAP14-16; last present at bb6f74fc), and the streak
+        // store and overlay queue with it (COVGAP17).
         // `wallClock` includes backgrounded time; `duration` excludes it.
         let wallClock = vm.letterLoadedDate.map { Date().timeIntervalSince($0) }
         let device = vm.detector.effectiveKind.rawValue
@@ -774,35 +760,13 @@ final class PhaseTransitionCoordinator {
                                         trainedSubset: vm.effectiveTrainedSubset.rawValue,
                                         comparisonConfiguration: vm.comparisonConfigurationStamp)
 
-        // Difficulty-tier adaptation — gated on studyMode, same shape as
-        // the errorless-learning ramp (`load(letter:)`) and the
-        // reward/streak block just above: "guided difficulty is held
-        // constant" is the stated study design intent. Flagged
-        // 2026-09-04 (DECISIONS.md D12) because this block itself ran
-        // unconditionally with no LOCAL guard — but it never actually
-        // drifted: `TracingViewModel.init` already substitutes
-        // `FixedAdaptationPolicy(currentTier: .standard)` for
-        // `vm.adaptationPolicy` whenever `studyMode` is true (or
-        // condition is `.control`), and `FixedAdaptationPolicy.record`
-        // is a no-op with a constant `currentTier` — so `record()` did
-        // nothing and the two reassignments below were re-writing the
-        // same `.standard` value every time. Confirmed by
-        // `StudyCleanConfigTests.studyMode_fixesDifficulty`
-        // (`vm.adaptationPolicy is FixedAdaptationPolicy`, already
-        // green). This gate is therefore a no-op in the current build,
-        // added for local self-evidence — the invariant no longer
-        // depends on a reader also knowing the DI substitution in
-        // `TracingViewModel.init` — and as a guard against a future
-        // change to that substitution silently reintroducing real
-        // drift.
-        if !vm.studyMode {
-            let adaptSample = AdaptationSample(letter: dashboardLabel,
-                                               accuracy: CGFloat(accuracy),
-                                               completionTime: duration)
-            vm.adaptationPolicy.record(adaptSample)
-            vm.currentDifficultyTier         = vm.adaptationPolicy.currentTier
-            vm.strokeTracker.radiusMultiplier = vm.currentDifficultyTier.radiusMultiplier
-        }
+        // No difficulty-tier adaptation: "guided difficulty is held
+        // constant" is the study design (DECISIONS.md D12), and
+        // `TracingViewModel.init` substitutes `FixedAdaptationPolicy` under
+        // studyMode (`StudyCleanConfigTests.studyMode_fixesDifficulty`).
+        // The casual `!studyMode` block that recorded an `AdaptationSample`
+        // and moved the tier was deleted in COVGAP17 (studyMode is true in
+        // every build); last present at b9e2399d.
 
         vm.showCompletionHUD()
     }

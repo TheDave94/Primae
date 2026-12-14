@@ -5,16 +5,17 @@
 // coverage, despite being the only thing between a partly undecodable
 // store file and the next atomic save. Five stores route through them —
 // ProgressStore:403, ParentDashboardStore:415/424/896/905,
-// RawTraceStore:142/153, ParticipantArchiveStore:141, StreakStore:240 —
+// RawTraceStore:142/153, ParticipantArchiveStore:141 (and StreakStore:240
+// until COVGAP17 deleted it) —
 // and the failure mode is silent: the study's phase records or raw
 // traces replaced by an empty store, or every row after one malformed
 // row dropped. The 2026-09-04 audit found the data-loss defect these
 // helpers exist to prevent; nothing has pinned the helpers themselves
 // since.
 //
-// StreakStoreTests already covers ONE end-to-end case (a corrupt
-// StreakStore file ends up moved aside rather than overwritten). These
-// tests pin the helper's own contract — byte preservation, no collision
+// StreakStoreTests covered ONE end-to-end case (a corrupt StreakStore
+// file moved aside rather than overwritten) until COVGAP17 deleted the
+// store with its tests. These tests pin the helper's own contract — byte preservation, no collision
 // between two quarantines, and the element-wise decoder's
 // advance/termination behaviour — which is where a regression would be
 // invisible from the store level, because a store that drops rows and a

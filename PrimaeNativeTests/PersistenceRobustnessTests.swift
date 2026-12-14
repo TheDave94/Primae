@@ -261,25 +261,6 @@ private func makeTrace(letter: String = "A", force: CGFloat = 0.5) -> RawTrace {
         #expect(center.failures.count == 1, "the refusal must reach the failure center (it blocks a study session)")
     }
 
-    @Test("StreakStore: a future-schema file keeps every byte after a record")
-    func streakFutureSchemaIsNotOverwritten() async throws {
-        let dir = try makeTempDirectory(); defer { removeTempDirectory(dir) }
-        let url = dir.appendingPathComponent("streak.json")
-        let first = JSONStreakStore(fileURL: url)
-        first.recordSession(date: Date(timeIntervalSince1970: 1_770_000_000), lettersCompleted: ["A"], accuracy: 0.5)
-        await first.flush()
-        try bumpSchemaVersion(at: url)
-        let before = try Data(contentsOf: url)
-
-        let center = PersistenceFailureCenter()
-        let store = JSONStreakStore(fileURL: url, failureCenter: center)
-        store.recordSession(date: Date(timeIntervalSince1970: 1_770_100_000), lettersCompleted: ["F"], accuracy: 0.5)
-        await store.flush()
-        #expect(try Data(contentsOf: url) == before, "a future-schema file must not be clobbered by the next save")
-        #expect(store.writeRefusal != nil)
-        #expect(center.failures.count == 1, "the refusal must reach the failure center (it blocks a study session)")
-    }
-
     @Test("ProgressStore: an UNREADABLE file (chmod 000) keeps every byte after a record")
     func progressUnreadableIsNotOverwritten() async throws {
         let dir = try makeTempDirectory(); defer { removeTempDirectory(dir) }
@@ -358,16 +339,6 @@ private func makeTrace(letter: String = "A", force: CGFloat = 0.5) -> RawTrace {
         store.append(makeTrace())
         await store.flush()
         #expect(center.failures.contains { $0.hasPrefix("RawTraceStore:") }, "\(center.failures)")
-    }
-
-    @Test("StreakStore reports a failed write to its center")
-    func streakWriteFailureIsReported() async throws {
-        let dir = try makeTempDirectory(); defer { removeTempDirectory(dir) }
-        let center = PersistenceFailureCenter()
-        let store = JSONStreakStore(fileURL: try unwritableURL(in: dir, "streak.json"), failureCenter: center)
-        store.recordSession(date: Date(timeIntervalSince1970: 1_770_000_000), lettersCompleted: ["A"], accuracy: 0.5)
-        await store.flush()
-        #expect(center.failures.contains { $0.hasPrefix("StreakStore:") }, "\(center.failures)")
     }
 
     @Test("ParticipantArchiveStore reports a failed seal to its center")
@@ -505,11 +476,10 @@ private func makeTrace(letter: String = "A", force: CGFloat = 0.5) -> RawTrace {
         let center = PersistenceFailureCenter()
         let dashboard = JSONParentDashboardStore(fileURL: dir.appendingPathComponent("d.json"), failureCenter: center)
         let progress = JSONProgressStore(fileURL: dir.appendingPathComponent("p.json"), failureCenter: center)
-        let streak = JSONStreakStore(fileURL: dir.appendingPathComponent("s.json"), failureCenter: center)
         let traces = JSONRawTraceStore(fileURL: dir.appendingPathComponent("t.json"), failureCenter: center)
-        dashboard.reset(); progress.resetAll(); streak.reset(); traces.reset()
+        dashboard.reset(); progress.resetAll(); traces.reset()
         #expect(dashboard.wipeFailure == nil && progress.wipeFailure == nil
-                && streak.wipeFailure == nil && traces.wipeFailure == nil)
+                && traces.wipeFailure == nil)
         #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("d.json").path))
     }
 
@@ -536,9 +506,7 @@ private func makeTrace(letter: String = "A", force: CGFloat = 0.5) -> RawTrace {
         #expect(progress.wipeFailure?.hasPrefix("ProgressStore:") == true)
 
         // An unreadable file (chmod 000) refuses the stores without a schema.
-        for (name, make) in [("s.json", { (u: URL) -> String? in
-                                  let s = JSONStreakStore(fileURL: u, failureCenter: center); s.reset(); return s.wipeFailure }),
-                             ("t.json", { (u: URL) -> String? in
+        for (name, make) in [("t.json", { (u: URL) -> String? in
                                   let t = JSONRawTraceStore(fileURL: u, failureCenter: center); t.reset(); return t.wipeFailure })] {
             let u = dir.appendingPathComponent(name)
             try Data("[]".utf8).write(to: u)

@@ -6,7 +6,7 @@
 // the next child (2026-09-14). Until this existed, "Neuer Teilnehmer"
 // destroyed the outgoing participant's rows unconditionally
 // (dashboardStore.reset() / progressStore.resetAll() / streakStore.reset()
-// / rawTraceStore.reset()) with no on-device copy surviving except an
+// / rawTraceStore.reset(); the streak store was deleted in COVGAP17) with no on-device copy surviving except an
 // export the proctor might not have completed saving — a data-loss
 // defect with no error surfaced, confirmed by driving the reset and
 // checking what remained. A kindergarten pilot enrolling several

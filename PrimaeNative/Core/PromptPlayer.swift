@@ -8,7 +8,6 @@
 // this and go through the synthesizer directly; none is reachable in a
 // study build.
 
-import AudioToolbox
 import AVFoundation
 import Foundation
 import os.log
@@ -20,7 +19,6 @@ import os.log
 protocol PromptPlaying: AnyObject {
     func play(_ key: PromptPlayer.PromptKey, fallbackText: String)
     func stop()
-    func playSuccessChime()
     func playStrokeTick()
 }
 
@@ -29,7 +27,6 @@ protocol PromptPlaying: AnyObject {
 final class NullPromptPlayer: PromptPlaying {
     func play(_ key: PromptPlayer.PromptKey, fallbackText: String) {}
     func stop() {}
-    func playSuccessChime() {}
     func playStrokeTick() {}
 }
 
@@ -50,7 +47,7 @@ final class NullPromptPlayer: PromptPlaying {
 ///     score-dependent praise tiers and paper-transfer phrases this set
 ///     once kept out were deleted, COVGAP15; every key now has a take, so
 ///     the set equals `PromptKey.allCases` and the guard stays as a guard.)
-///   - The non-speech effects (stroke tick, success chime) are
+///   - The non-speech effect (stroke tick) is
 ///     dropped in EVERY arm (protocol r13, David 2026-10-21): they are
 ///     supplementary auditory feedback that, since r4, only the phoneme and
 ///     spatial arms received, a confound on the sound-vs-silence contrast.
@@ -80,7 +77,6 @@ final class StudyVoiceoverPromptPlayer: PromptPlaying {
         inner.play(key, fallbackText: fallbackText)
     }
     func stop() { inner.stop() }
-    func playSuccessChime()  {}
     func playStrokeTick()    {}
 }
 
@@ -261,11 +257,10 @@ final class PromptPlayer: PromptPlaying {
         }
     }
 
-    /// Letter-completion celebration. Uses a system sound so it fires
-    /// even while the letter-sound pipeline is reconfiguring.
-    func playSuccessChime() {
-        AudioServicesPlaySystemSound(1322)
-    }
+    // `playSuccessChime` (system sound 1322, the casual letter-completion
+    // chime) was deleted in COVGAP17 with no caller left: its last one, the
+    // `!studyMode` celebration, went in INTEG-COVGAP14-16. Last present at
+    // b9e2399d.
 
     /// Beat played when StrokeTracker flips a stroke to complete.
     func playStrokeTick() {

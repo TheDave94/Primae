@@ -25,7 +25,6 @@ final class SpeakingPrompts: PromptPlaying {
     init(_ speech: SpeechSynthesizing) { self.speech = speech }
     func play(_ key: PromptPlayer.PromptKey, fallbackText: String) { speech.stop(); speech.speak(fallbackText) }
     func stop() { speech.stop() }
-    func playSuccessChime() {}
     func playStrokeTick() {}
 }
 

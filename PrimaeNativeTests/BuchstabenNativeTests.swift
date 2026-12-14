@@ -333,54 +333,6 @@ import AVFoundation
         tracker.update(normalizedPoint: CGPoint(x: 0.1, y: 0.50))
         #expect(tracker.soundEnabled, "Sound must be enabled after the first checkpoint is hit")
     }
-
-    // MARK: - OverlayQueueManager
-
-    @Test func overlayQueue_isIdleByDefault() {
-        let q = OverlayQueueManager()
-        #expect(q.currentOverlay == nil)
-        #expect(q.pendingCount == 0)
-    }
-
-    @Test func overlayQueue_displaysFirstEnqueuedImmediately() {
-        let q = OverlayQueueManager()
-        q.enqueue(.rewardCelebration(.firstLetter))
-        if case .rewardCelebration = q.currentOverlay {} else {
-            #expect(Bool(false), "Expected the reward badge as current overlay")
-        }
-    }
-
-    @Test func overlayQueue_secondOverlayWaitsBehindFirst() {
-        let q = OverlayQueueManager()
-        q.enqueue(.rewardCelebration(.firstLetter))
-        q.enqueue(.celebration(stars: 3))
-        // First overlay still on screen, second is queued.
-        if case .rewardCelebration = q.currentOverlay {} else {
-            #expect(Bool(false), "First overlay must be displayed before second is queued")
-        }
-        #expect(q.pendingCount == 1)
-    }
-
-    @Test func overlayQueue_dismissAdvancesToNext() {
-        let q = OverlayQueueManager()
-        q.enqueue(.rewardCelebration(.firstLetter))
-        q.enqueue(.celebration(stars: 3))
-        q.dismiss()
-        // After dismissing the head, the queue should advance to the celebration.
-        if case .celebration = q.currentOverlay {} else {
-            #expect(Bool(false), "Dismiss must advance to the next queued overlay")
-        }
-        #expect(q.pendingCount == 0)
-    }
-
-    @Test func overlayQueue_resetClearsCurrentAndPending() {
-        let q = OverlayQueueManager()
-        q.enqueue(.celebration(stars: 3))
-        q.enqueue(.rewardCelebration(.firstLetter))
-        q.reset()
-        #expect(q.currentOverlay == nil)
-        #expect(q.pendingCount == 0)
-    }
 }
 
 // MARK: - Private helpers

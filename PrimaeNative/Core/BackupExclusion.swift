@@ -5,7 +5,7 @@
 // only through the proctor's manual export. An iCloud/iTunes backup would be
 // a second, unplanned exit. Every per-child JSON store lives under
 // `Application Support/PrimaeNative/` (ProgressStore, RawTraceStore,
-// ParentDashboardStore, StreakStore, ParticipantArchiveStore, EnrolmentLog,
+// ParentDashboardStore, ParticipantArchiveStore, EnrolmentLog,
 // CalibrationStore, DeliveryEnvironment, LetterCache,
 // AudioSignalProbe, and `Exports/` via ExportFileRetention), so flagging that
 // ONE directory covers them all: `isExcludedFromBackup` on a directory

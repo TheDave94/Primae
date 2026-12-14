@@ -21,7 +21,6 @@ fileprivate final class AttemptPromptSpy: PromptPlaying {
     func play(_ key: PromptPlayer.PromptKey, fallbackText: String) { keys.append(key) }
     func count(_ key: PromptPlayer.PromptKey) -> Int { keys.filter { $0 == key }.count }
     func stop() {}
-    func playSuccessChime() {}
     func playStrokeTick() {}
 }
 
@@ -279,7 +278,6 @@ fileprivate typealias Drawing = [[CGPoint]]
             #expect(row.attemptCheckPassed == false)
             #expect(row.rawTraceID != nil, "the rejected attempt's ink must be kept")
             #expect(prompts.count(.retryCue) == 1)
-            #expect(vm.overlayQueue.currentOverlay == nil, "a study retry shows no overlay")
             #expect(!vm.phaseController.isLetterSessionComplete)
             #expect(vm.freeWriteAttempt == 2)
             #expect(vm.freeWriteRecorder.points.isEmpty, "the canvas clears for the retry")

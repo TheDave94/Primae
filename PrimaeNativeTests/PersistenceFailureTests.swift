@@ -114,7 +114,7 @@ import Foundation
         let vm = TracingViewModel(deps)
         vm.handlePersistenceFailure("ProgressStore: disk full")
         let first = vm.persistenceFailureMessage
-        vm.handlePersistenceFailure("StreakStore: permission denied")
+        vm.handlePersistenceFailure("RawTraceStore: permission denied")
         #expect(vm.persistenceFailureMessage == first,
                 "the FIRST failure's message should stick, not be replaced by a second store's failure")
     }

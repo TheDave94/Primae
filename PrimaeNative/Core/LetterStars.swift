@@ -51,8 +51,11 @@ enum LetterStars {
     /// `WorldSwitcherRail.starTotal` — each carrying a comment claiming it
     /// agreed with the other. They were textually identical, which is the
     /// only reason they agreed; nothing enforced it, and neither had a
-    /// single test reference (audit 2026-09-20). Both now call this, so
-    /// agreement is structural rather than a coincidence of duplication.
+    /// single test reference (audit 2026-09-20). Both called this, so
+    /// agreement was structural rather than a coincidence of duplication.
+    /// No app code calls it since COVGAP17 deleted the last caller, the
+    /// casual `!studyMode` star badge in `SchuleWorldView` (last present
+    /// at b9e2399d); `StarTotalTests` still pins it.
     static func total(for progress: [String: LetterProgress]) -> Int {
         progress.values.reduce(0) { acc, prog in
             acc + stars(for: prog.phaseScores)

@@ -1006,7 +1006,9 @@ jobs:
           # (last present at 85988e6e), COVGAP15 (ab35d20c) and COVGAP16
           # (8e14d425); from enqueueBeforeCelebration on, the casual
           # !studyMode leftovers deleted by INTEG-COVGAP14-16 (bb6f74fc);
-          # docs/DECISIONS.md, R-120 follow-ups.
+          # from lastGuidedScore on, the casual chains COVGAP17 deleted
+          # (guided score, verdict, chime, streak store, daily goal, overlay
+          # queue, star badge; b9e2399d); docs/DECISIONS.md, R-120 follow-ups.
           # -------------------------------------------------------------
           sym_in_bundle() { # $1=bundle $2=pattern -> files whose symbols match
             machos "$1" | while read -r f; do
@@ -1070,7 +1072,27 @@ jobs:
                     feedbackCard
                     guidedFeedbackCard
                     formFeedbackCard
-                    freeWritePath"
+                    freeWritePath
+                    lastGuidedScore
+                    FreeWriteFeedback
+                    playSuccessChime
+                    currentStreak
+                    longestStreak
+                    earnedRewards
+                    dailyGoal
+                    completionsToday
+                    StreakStoring
+                    JSONStreakStore
+                    StreakState
+                    streakStore
+                    RewardEvent
+                    OverlayQueueManager
+                    overlayQueue
+                    CanvasOverlay
+                    rewardCelebration
+                    starCountBadge
+                    totalStars
+                    queuedModalOverlay"
           if [ "$CFG" = Debug-Study ]; then
             for sym in $REMOVED_SURFACES; do
               decl=$(grep -rnEw --include='*.swift' "(struct|class|enum|protocol|func|var|let|case|actor) +$sym" PrimaeNative Primae || true)

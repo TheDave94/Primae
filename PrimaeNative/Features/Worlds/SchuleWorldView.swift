@@ -58,11 +58,6 @@ struct SchuleWorldView: View {
             case nil:    EmptyView()
             }
 
-            // Post-freeWrite overlays serialise through the queue (a
-            // reward badge before the celebration); the modals below sit
-            // on top of the world chrome.
-            queuedModalOverlay
-
             VStack {
                 // From the pause on the child sees the task only: no letter
                 // name, no phase dots, no chevrons (r27) - the letter pill would
@@ -136,8 +131,6 @@ struct SchuleWorldView: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: vm.toastMessage)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: vm.finalTestStage)
         .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.7), value: vm.showsFinalTestCheck)
-        .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.78),
-                   value: vm.overlayQueue.currentOverlay)
         // STUDY AUTO-ADVANCE (2026-09-18). Reported from the device as two
         // complaints that are one defect: "the canvas gets blank and gets
         // stuck there" and "the letters don't auto advance".
@@ -176,35 +169,15 @@ struct SchuleWorldView: View {
         }
     }
 
-    // MARK: - Queue-driven modal overlays
-
-    /// Renders whichever overlay the queue currently has on top.
-    @ViewBuilder
-    private var queuedModalOverlay: some View {
-        switch vm.overlayQueue.currentOverlay {
-        case .celebration, .rewardCelebration:
-            // The views for these casual overlays were deleted with the
-            // casual code (R-120, 2026-11-30; last at 28748c51). Nothing
-            // in the app enqueues either since INTEG-COVGAP14-16 deleted
-            // the casual `!studyMode` enqueue sites (last at bb6f74fc), so
-            // each renders `EmptyView()` and the switch stays exhaustive.
-            // (`.kpOverlay` and `.recognitionBadge` were deleted, COVGAP16.)
-            EmptyView()
-        case .none:
-            EmptyView()
-        }
-    }
-
     // MARK: - Top row (letter pill)
 
     private var topRow: some View {
         HStack {
             letterPill
             Spacer()
-            // Persistent star badge is reward-class — off in study mode.
-            if !vm.studyMode, totalStars > 0 {
-                starCountBadge(count: totalStars)
-            }
+            // No star badge: it is reward-class UI (audit C1/C2). The casual
+            // `!studyMode` badge (`starCountBadge`, `totalStars`) was deleted
+            // in COVGAP17; last present at b9e2399d.
         }
         .padding(.horizontal, 16)
     }
@@ -217,34 +190,6 @@ struct SchuleWorldView: View {
     // and "absent from the binary", matching the other compiled-out
     // overlay surfaces. The CI identity scan asserts this via SURFACES
     // (ios-build.yml).
-
-    /// Total stars across all letters. Delegates to `LetterStars.total`, so
-    /// it cannot drift from the world rail's badge — the two used to be
-    /// separate copies of the same expression, agreeing only because both
-    /// were duplicated verbatim (audit 2026-09-20).
-    private var totalStars: Int {
-        LetterStars.total(for: vm.allProgress)
-    }
-
-    /// Persistent header pill (star + running total). Mirrors the
-    /// world-rail badge styling; placed top-right so accumulating
-    /// stars are visible without world-switching.
-    private func starCountBadge(count: Int) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "star.fill")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(AppSurface.starGold)
-            Text(count > 99 ? "99+" : "\(count)")
-                .font(.display(FontSize.base, weight: .bold))
-                .foregroundStyle(Color.ink)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(AppSurface.card, in: Capsule())
-        .overlay(Capsule().stroke(AppSurface.cardEdge, lineWidth: 1))
-        .shadow(color: Color.ink.opacity(0.08), radius: 5, y: 2)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(count) Sterne gesamt")
-    }
 
     // The free-jump letter picker this pill used to open was
     // deleted with the casual code (R-120, 2026-11-30; last at 28748c51) — a

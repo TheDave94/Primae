@@ -2,7 +2,7 @@
 // PrimaeNative
 //
 // Owns the four buffers (canvas-space points, timestamps, forces,
-// normalised KP path) plus session-timing state that the freeWrite
+// normalised path) plus session-timing state that the freeWrite
 // phase produces. The VM gates whether to record based on phase;
 // the recorder owns the buffer lifecycle.
 
@@ -22,8 +22,11 @@ final class FreeWritePhaseRecorder {
     private(set) var timestamps: [CFTimeInterval] = []
     /// Digitiser force per point (0 for finger / no pencil data).
     private(set) var forces: [CGFloat] = []
-    /// Same path normalised to 0–1 over the canvas (raw points pass through when canvasSize is .zero — NaN guard) — used by the KP
-    /// overlay so it can render at any geometry without re-mapping.
+    /// Same path normalised to 0–1 over the canvas (raw points pass
+    /// through when canvasSize is .zero — NaN guard). No app code reads
+    /// it since its reader for the casual KP overlay, `freeWritePath`,
+    /// was deleted (INTEG-COVGAP14-16); `remap` keeps it in step with
+    /// `points`.
     private(set) var path: [CGPoint] = []
     /// Indices into `points` (and `path`) at which a fresh stroke begins
     /// after a finger-up. Lets the CoreML rasterizer break the polyline
@@ -54,10 +57,9 @@ final class FreeWritePhaseRecorder {
     var lastSpatialDeviationRaw: CGFloat? { lastStrokeProcess?.spatialDeviationRaw }
     /// Latest 4-dimension Schreibmotorik assessment. Set by `assess`.
     private(set) var lastAssessment: WritingAssessment? = nil
-    /// Captured guided-phase score. Its reader, the casual "Nachspuren
-    /// fertig" feedback card, was deleted in INTEG-COVGAP14-16. Cleared
-    /// on `clearAll()`.
-    var lastGuidedScore: CGFloat? = nil
+    // `lastGuidedScore` (the guided score for the casual "Nachspuren
+    // fertig" card) was deleted in COVGAP17 with no reader left; last
+    // present at b9e2399d.
 
     // MARK: - Derived measures
 
@@ -112,7 +114,7 @@ final class FreeWritePhaseRecorder {
 
     /// Begin the speed-tracking window without resetting freeWrite
     /// buffers. Used when entering guided so checkpointsPerSecond reflects
-    /// the guided pass while leaving any pending freeWrite KP path
+    /// the guided pass while leaving any pending freeWrite buffers
     /// untouched. (FreeWrite buffers reset via `clearAll` on letter
     /// load or via `startSession` when freeWrite itself begins.)
     func startGuidedSpeedTracking(now: CFTimeInterval = CACurrentMediaTime()) {
@@ -121,7 +123,7 @@ final class FreeWritePhaseRecorder {
     }
 
     /// Append one freeWrite touch sample. Pass canvas-space `point` and
-    /// the canvas size so the normalised KP `path` stays in 0–1.
+    /// the canvas size so the normalised `path` stays in 0–1.
     func record(point: CGPoint,
                 timestamp: CFTimeInterval,
                 force: CGFloat,
@@ -281,6 +283,5 @@ final class FreeWritePhaseRecorder {
         checkpointsPerSecond = 0
         lastStrokeProcess = nil
         lastAssessment = nil
-        lastGuidedScore = nil
     }
 }

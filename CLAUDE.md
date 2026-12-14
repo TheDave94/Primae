@@ -76,7 +76,7 @@ Note the rail is a **64pt vertical bar on the LEFT**, not a top bar: `mainShell`
 
 ## Key Files
 - `TracingViewModel.swift` — main VM, coordinates phases, strokes, audio, animation
-- `TracingCanvasView.swift` — Canvas rendering (ghost lines, start dots, ink, KP overlay)
+- `TracingCanvasView.swift` — Canvas rendering (ghost lines, start dots, ink)
 - `MainAppView.swift` — root host with WorldSwitcherRail + worlds
 - `NextParticipantControl.swift` — the proctor's "next child" action: confirm dialog + a "new child ready" confirmation, shared by the Research Dashboard button and the rail's double-tap. The confirmation depends on the entry point (`NextParticipantControl(presentation:)`): on the rail (default `.toast`) it is a NON-blocking toast in the Schule world with accessibility identifier `newChildReadyToast`, no modal; on the Research Dashboard (`.alert`) it is a modal "Neues Kind bereit" alert (`readyTitle`/`readyMessage`/OK). Exactly one of the two fires. **Never unmount it to hide it** — the rail hides it by opacity/hit-testing, because unmounting also destroys the alert it presents.
 - `SchuleWorldView.swift` — World 1: guided three-phase tracing
@@ -87,7 +87,7 @@ Note the rail is a **64pt vertical bar on the LEFT**, not a top bar: `mainShell`
 - `LetterRepository.swift` — loads letters from bundle
 - `PrimaeLetterRenderer.swift` — renders letter glyphs using Primae font
 - `ProgressStore.swift` — persists learning progress
-- `OverlayQueueManager.swift` — serialised post-freeWrite overlay scheduler
+- `OverlayQueueManager.swift` (post-freeWrite overlay scheduler) — DELETED with the last casual overlays (COVGAP17, 2026-12-14); last present at `b9e2399d`
 - `StrokeCalibrationOverlay.swift` (debug stroke editing UI) — DELETED with the casual code (R-120, 2026-11-30; last at `28748c51`). `TracingViewModel.isCalibrating` survives as a constant `false`
 
 For the full developer-grade reference + thesis foundation see
@@ -327,14 +327,12 @@ to 148 `.swift` files — so re-derive before quoting it). The 2026-09-17 sweep 
 **`ce5a6dea` — "test: cover three zero-coverage files" — had already
 remediated three of those the same day the number was written down**, so
 do not re-derive 32. What still matters, by risk:
-**`SchuleWorldView` and `WorldSwitcherRail` are no longer a gap
-(re-measured 2026-11-16).** The star total both show is ONE function,
-`LetterStars.total(for:)` (called at `SchuleWorldView` and
-`WorldSwitcherRail` since #21, `caff3472`), and the score→verdict is
-`FreeWriteFeedback(score:)`; both are pinned by
-`ChildFacingVerdictTests`, `ChildFacingCountsTests` and
-`starThresholdsExactValues`. The older claim here, two independently
-computed totals and no test, is history only. `SettingsView` (the proctor's
+**`SchuleWorldView` and `WorldSwitcherRail` no longer show a star total
+(COVGAP17, 2026-12-14).** The rail's and Schule's star displays and
+`FreeWriteFeedback(score:)` were casual-only and are deleted;
+`LetterStars.total(for:)` survives with no app caller, pinned only by
+`StarTotalTests`/`LetterStarsTests` (queued for COVGAP18). The 2026-11-16
+claim that both views call it is history only. `SettingsView` (the proctor's
 arm configuration) is reached by two code hits (re-measured 2026-11-16):
 `NewParticipantResetTests` reads `SettingsView.defaultsKey`, and
 `ComparisonControlDomainsTests` pins the Vergleichsmodus panel's option

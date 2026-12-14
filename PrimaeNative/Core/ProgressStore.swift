@@ -116,8 +116,6 @@ protocol ProgressStoring {
     var allProgress: [String: LetterProgress] { get }
     /// Total letters completed across all sessions.
     var totalCompletions: Int { get }
-    /// Completions that landed today. Drives the daily-goal pill.
-    var completionsToday: Int { get }
     /// Await any pending background write — call before suspension to
     /// guarantee durability. Default is no-op for in-memory mocks.
     /// Why the last wipe (`resetAll()`) did NOT put the empty state on disk —
@@ -132,7 +130,6 @@ protocol ProgressStoring {
 extension ProgressStoring {
     /// In-memory doubles have nothing on disk to fail (P-03).
     var wipeFailure: String? { nil }
-    var completionsToday: Int { 0 }
 
     func recordCompletion(for letter: String, accuracy: Double) {
         recordCompletion(for: letter, accuracy: accuracy,
@@ -239,8 +236,10 @@ public final class JSONProgressStore: ProgressStoring {
 
     // MARK: - Caps
 
-    /// Hard ceiling on `completionDates`. The streak query only reads
-    /// the trailing 30 days; anything beyond ~1000 is dead weight.
+    /// Hard ceiling on `completionDates`. No app code reads the dates
+    /// since COVGAP17 deleted their reader, `completionsToday` (last
+    /// present at b9e2399d); the field and its cap stay so the progress
+    /// file's shape is unchanged.
     private static let completionDatesCap = 1000
     /// Per-letter writing-speed series retained for the automatisation
     /// bonus and the `speedTrend` export column.
@@ -375,15 +374,6 @@ public final class JSONProgressStore: ProgressStoring {
 
     var totalCompletions: Int {
         store.letterProgress.values.reduce(0) { $0 + $1.completionCount }
-    }
-
-    /// Letter completions that landed today. Drives the daily-goal pill.
-    var completionsToday: Int {
-        let cal = Calendar.current
-        let today = cal.startOfDay(for: Date())
-        return store.completionDates.filter {
-            cal.isDate($0, inSameDayAs: today)
-        }.count
     }
 
     // MARK: Persistence

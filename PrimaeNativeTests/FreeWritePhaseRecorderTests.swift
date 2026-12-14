@@ -22,7 +22,6 @@ import CoreGraphics
         #expect(r.checkpointsPerSecond == 0)
         #expect(r.lastSpatialDeviation == nil)
         #expect(r.lastAssessment == nil)
-        #expect(r.lastGuidedScore == nil)
     }
 
     @Test func startSession_resetsBuffers_andStampsClocks() {
@@ -65,7 +64,7 @@ import CoreGraphics
         // The recorder uses max(canvasSize.{width,height}, 1) before
         // dividing — pin the contract so a zero-sized canvas (briefly
         // possible during view setup) never propagates a NaN into the
-        // KP overlay.
+        // normalised path.
         let r = FreeWritePhaseRecorder()
         r.startSession(now: 0)
         r.record(point: .init(x: 5, y: 5), timestamp: 0, force: 0,
@@ -205,12 +204,11 @@ import CoreGraphics
         #expect(abs(result.rhythmScore - cleanResult.rhythmScore) < 1e-9)
     }
 
-    @Test func clearAll_emptiesEverythingIncludingGuidedScore() {
+    @Test func clearAll_emptiesEverything() {
         let r = FreeWritePhaseRecorder()
         r.startSession(now: 100)
         r.record(point: .init(x: 1, y: 1), timestamp: 100, force: 0.5,
                  canvasSize: .init(width: 10, height: 10))
-        r.lastGuidedScore = 0.75
         r.updateSpeed(completedCheckpoints: 4, now: 102)
 
         r.clearAll()
@@ -224,6 +222,5 @@ import CoreGraphics
         #expect(r.checkpointsPerSecond == 0)
         #expect(r.lastSpatialDeviation == nil)
         #expect(r.lastAssessment == nil)
-        #expect(r.lastGuidedScore == nil)
     }
 }
