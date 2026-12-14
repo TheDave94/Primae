@@ -875,12 +875,6 @@ in der Grundschule*. Beschluss der Kultusministerkonferenz (revised).
 * `Core/LetterScheduler.swift` — `automatizationBonus(trend:)` reads the speed trend and returns a priority adjustment:
   improving speed → negative bonus (deprioritise letters being
   automatised), stagnant or declining → small positive boost.
-* `TracingViewModel.writingSpeedTrend` aggregates across all
-  letters: `improving` / `stable` / `declining` based on relative gain
-  thresholds (±10 %).
-* `FortschritteWorldView` showed this as a verbal trend pill ("aufwärts /
-  stabil / abwärts") with no numbers; that view was deleted with the
-  casual code (R-120, 2026-11-30), so nothing child-facing shows it now.
 
 **How the implementation differs.** KMK names the goal but not the
 metric. `strokesPerSecond` (checkpoints completed per second) is the

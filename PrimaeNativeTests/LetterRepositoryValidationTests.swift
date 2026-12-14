@@ -10,8 +10,8 @@
 //   caller only when NO letter loaded, as `.partialLoad(loaded: 0, issues:)`
 //   with the text `"<letter>: <message>"` — a study session refuses on that
 //   (`loadBundledLettersOnly`, D1). When at least one letter loads, the
-//   issues are only logged, so that half has no observable output and is
-//   not pinned here.
+//   issues are only logged, EXCEPT a rejected uppercase study letter, which
+//   fails the study load as `.studyLettersRejected` (COVGAP7, pinned here).
 // - `BakeMeta` (private): the decode of `Letters/<Weight>/_meta.json` for the
 //   font-hash check. Its verdict is log-only; what IS observable through the
 //   resource seam is whether the meta decoded: only a decoded meta makes the
@@ -105,18 +105,27 @@ private final class ValidationFixtureProvider: LetterResourceProviding {
         json.removeValue(forKey: key)
         provider.write(json, to: "Letters/Regular/A/strokes.json")
         #expect(Self.load(provider)
-                == .failure(.partialLoad(loaded: 0, issues: ["strokes.json: Invalid stroke JSON"])),
+                == .failure(.partialLoad(loaded: 0, issues: [
+                    "A: Invalid stroke JSON (Letters/Regular/A/strokes.json)"])),
                 "without \(key): \(Self.load(provider))")
     }
 
-    @Test("a strokes.json that is not JSON gets the same verdict, one issue per file")
+    @Test("a strokes.json that is not JSON gets the same verdict, one issue per file, naming its letter")
     func unparseableFilesAreRejectedOneEach() {
         let provider = ValidationFixtureProvider()
         provider.writeRaw(Data("not json".utf8), to: "Letters/Regular/A/strokes.json")
-        provider.writeRaw(Data("{".utf8), to: "Letters/Regular/B/strokes.json")
-        #expect(Self.load(provider)
-                == .failure(.partialLoad(loaded: 0, issues: ["strokes.json: Invalid stroke JSON",
-                                                             "strokes.json: Invalid stroke JSON"])))
+        provider.writeRaw(Data("{".utf8), to: "Letters/Regular/b_l/strokes.json")
+        guard case .failure(.partialLoad(let loaded, let issues)) = Self.load(provider) else {
+            Issue.record("expected a partial load, got \(Self.load(provider))")
+            return
+        }
+        #expect(loaded == 0)
+        // COVGAP7: the issue names the letter as the picker shows it (`b`
+        // for the `b_l` folder) and keeps the file; it used to read
+        // "strokes.json: Invalid stroke JSON" for every letter.
+        #expect(issues.sorted() == ["A: Invalid stroke JSON (Letters/Regular/A/strokes.json)",
+                                    "b: Invalid stroke JSON (Letters/Regular/b_l/strokes.json)"],
+                "\(issues)")
     }
 
     @Test("one rejected file does not cost the valid letters beside it")
@@ -126,6 +135,39 @@ private final class ValidationFixtureProvider: LetterResourceProviding {
         var broken = Self.strokes("B")
         broken.removeValue(forKey: "strokes")
         provider.write(broken, to: "Letters/Regular/B/strokes.json")
+        #expect(try Self.load(provider).get().map(\.name) == ["A"])
+    }
+
+    // MARK: A rejected study letter (COVGAP7)
+
+    @Test("a rejected uppercase study letter fails the study load although the others loaded",
+          arguments: TrainedLetterSubset.studyLetters)
+    func rejectedStudyLetterFailsTheLoad(letter: String) {
+        let provider = ValidationFixtureProvider()
+        for other in ["B", "K"] { provider.write(Self.strokes(other), to: "Letters/Regular/\(other)/strokes.json") }
+        provider.writeRaw(Data("{".utf8), to: "Letters/Regular/\(letter)/strokes.json")
+        #expect(Self.load(provider) == .failure(.studyLettersRejected([letter])),
+                "\(Self.load(provider))")
+    }
+
+    @Test("every rejected study letter is named, sorted")
+    func everyRejectedStudyLetterIsNamed() {
+        let provider = ValidationFixtureProvider()
+        provider.write(Self.strokes("A"), to: "Letters/Regular/A/strokes.json")
+        provider.writeRaw(Data("{".utf8), to: "Letters/Regular/M/strokes.json")
+        var broken = Self.strokes("F")
+        broken.removeValue(forKey: "checkpointRadius")
+        provider.write(broken, to: "Letters/Regular/F/strokes.json")
+        #expect(Self.load(provider) == .failure(.studyLettersRejected(["F", "M"])),
+                "\(Self.load(provider))")
+    }
+
+    @Test("a rejected lowercase form or a letter outside the study set does not fail the load",
+          arguments: ["m_l", "a_l", "B", "Ä"])
+    func otherRejectionsDoNotFailTheLoad(folder: String) throws {
+        let provider = ValidationFixtureProvider()
+        provider.write(Self.strokes("A"), to: "Letters/Regular/A/strokes.json")
+        provider.writeRaw(Data("{".utf8), to: "Letters/Regular/\(folder)/strokes.json")
         #expect(try Self.load(provider).get().map(\.name) == ["A"])
     }
 

@@ -187,7 +187,12 @@ import UIKit
     func sampleReadsTheDevice() {
         UIDevice.current.isBatteryMonitoringEnabled = false
         let stamp = LiveDeliveryEnvironment().sample()
+        // The simulator ignores the battery-monitoring setter (it stays
+        // false), so this holds on the device only: CI run 49175472639 went
+        // red on it in every simulator job. The iPad run checks it.
+        #if !targetEnvironment(simulator)
         #expect(UIDevice.current.isBatteryMonitoringEnabled)
+        #endif
 
         let session = AVAudioSession.sharedInstance()
         #expect(stamp.outputRoute == session.currentRoute.outputs.first?.portType.rawValue)

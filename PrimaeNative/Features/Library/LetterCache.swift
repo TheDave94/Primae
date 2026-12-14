@@ -7,6 +7,10 @@ enum LetterRepositoryError: Error, Equatable {
     case partialLoad(loaded: Int, issues: [String])
     case cacheCorrupted(underlying: String)
     case cacheReadFailed(path: String)
+    /// The bundle scan rejected these uppercase study letters' stroke files
+    /// (`LetterRepository.loadBundledLettersOnly`, COVGAP7), or did not find
+    /// these required ones at all (COVGAP8). Sorted.
+    case studyLettersRejected([String])
 }
 
 // MARK: - Cache protocol (testable seam)

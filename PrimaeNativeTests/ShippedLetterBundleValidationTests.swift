@@ -45,6 +45,7 @@ private struct ModuleTreeProvider: LetterResourceProviding {
         }
     }
     func resourceURL(for relativePath: String) -> URL? { base.resourceURL(for: relativePath) }
+    var requiredStudyLetters: Set<String> { base.requiredStudyLetters }
 }
 
 /// A throwaway resource tree for the audio check.
@@ -153,6 +154,74 @@ private final class AudioCheckFixtureProvider: LetterResourceProviding {
         provider.strokes("L")
         provider.audio("Letters/L/L_phoneme1.wav")
         #expect(Self.issues(provider).isEmpty)
+    }
+
+    // MARK: The study letters a study load requires (COVGAP8)
+
+    @Test("the shipped provider requires exactly the five study letters")
+    func shippedProviderRequiresTheStudyLetters() {
+        #expect(BundleLetterResourceProvider().requiredStudyLetters == ["A", "F", "I", "L", "M"])
+        #expect(BundleLetterResourceProvider().requiredStudyLetters == Set(TrainedLetterSubset.studyLetters))
+    }
+
+    @Test("the shipped bundle's study load finds every required letter: no refusal")
+    func shippedBundleStudyLoadIsNotRefused() {
+        let repo = LetterRepository(resources: ModuleTreeProvider(),
+                                    cache: NullLetterCache(), weight: .regular)
+        let result = repo.loadBundledLettersOnly()
+        guard case .success(let letters) = result else {
+            Issue.record("the shipped study load failed: \(result)")
+            return
+        }
+        let names = Set(letters.map(\.name))
+        #expect(ModuleTreeProvider().requiredStudyLetters.isSubset(of: names),
+                "missing: \(ModuleTreeProvider().requiredStudyLetters.subtracting(names).sorted())")
+    }
+
+    // MARK: Which recordings a letter owns (COVGAP7)
+
+    @Test("in the shipped bundle every letter's recordings lie in its own folder; C P R S own none")
+    func shippedRecordingsLieInTheLettersOwnFolder() {
+        let repo = LetterRepository(resources: ModuleTreeProvider(),
+                                    cache: NullLetterCache(), weight: .regular)
+        let letters = repo.bundleValidation().letters
+        #expect(!letters.isEmpty)
+        for letter in letters {
+            for file in letter.audioFiles + letter.phonemeAudioFiles {
+                let folder = (file as NSString).deletingLastPathComponent
+                let owner = (folder as NSString).lastPathComponent
+                #expect(owner.caseInsensitiveCompare(letter.baseLetter) == .orderedSame,
+                        "\(letter.id) was given \(file)")
+            }
+        }
+        // MEASURED before the fix: C got celebration.mp3, P the phase_*
+        // prompts, R retry_cue.mp3, S spatial_carrier.wav (and c p r s too).
+        for id in ["C", "P", "R", "S", "c_l", "p_l", "r_l", "s_l"] {
+            let letter = letters.first { $0.id == id }
+            #expect(letter != nil, "\(id) not loaded")
+            #expect(letter?.audioFiles == [], "\(id): \(letter?.audioFiles ?? [])")
+            #expect(letter?.phonemeAudioFiles == [], "\(id): \(letter?.phonemeAudioFiles ?? [])")
+        }
+    }
+
+    @Test("a file outside the letter's folder is not its recording, whatever its name starts with")
+    func filesOutsideTheFolderAreNotTheLettersRecordings() {
+        let provider = AudioCheckFixtureProvider()
+        provider.strokes("C")
+        provider.strokes("S")
+        provider.strokes("A")
+        provider.audio("Prompts/celebration.mp3")
+        provider.audio("Sonification/spatial_carrier.wav")
+        provider.audio("A_phoneme9.mp3")
+        provider.audio("Letters/A/A_phoneme1.mp3")
+        provider.audio("Letters/A/Affe.mp3")
+        let letters = LetterRepository(resources: provider, cache: NullLetterCache(), weight: .regular)
+            .bundleValidation().letters
+        let byID = Dictionary(uniqueKeysWithValues: letters.map { ($0.id, $0) })
+        #expect(byID["C"]?.audioFiles == [], "\(byID["C"]?.audioFiles ?? [])")
+        #expect(byID["S"]?.audioFiles == [], "\(byID["S"]?.audioFiles ?? [])")
+        #expect(byID["A"]?.phonemeAudioFiles == ["A/A_phoneme1.mp3"], "\(byID["A"]?.phonemeAudioFiles ?? [])")
+        #expect(byID["A"]?.audioFiles == ["A/Affe.mp3"], "\(byID["A"]?.audioFiles ?? [])")
     }
 
     @Test("letters outside the study set, and lowercase forms, need no recording at all")

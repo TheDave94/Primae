@@ -64,10 +64,27 @@ protocol LetterResourceProviding {
     var searchBundles: [Bundle] { get }
     func allResourceURLs() -> [URL]
     func resourceURL(for relativePath: String) -> URL?
+    /// The uppercase letters a STUDY load must find (COVGAP8, 2026-12-14).
+    /// One absent from the scanned bundle refuses the session like a
+    /// rejected one (`LetterRepository.loadBundledLettersOnly`): without this
+    /// a study letter whose files were wholly missing cost only that letter.
+    var requiredStudyLetters: Set<String> { get }
+}
+
+extension LetterResourceProviding {
+    /// Test fixtures ship a letter or two and require none. A protocol
+    /// default rather than a bare requirement: about twenty test providers
+    /// conform, and every one would carry the same `[]` line. The shipped
+    /// provider overrides it, pinned by
+    /// `ShippedLetterBundleValidationTests.shippedProviderRequiresTheStudyLetters`.
+    var requiredStudyLetters: Set<String> { [] }
 }
 
 struct BundleLetterResourceProvider: LetterResourceProviding {
     let bundle: Bundle
+
+    /// The five study letters (A F I L M), as the repository names them.
+    var requiredStudyLetters: Set<String> { Set(TrainedLetterSubset.studyLetters) }
 
     /// Called with the relative path each time `resourceURL(for:)` falls
     /// through to its last-resort enumerator pass. A TEST SEAM (audit
@@ -256,11 +273,26 @@ final class LetterRepository {
     /// and a session on substituted geometry would stamp ordinary rows.
     /// The study seam refuses instead (`studyPreconditionFailure`),
     /// like the missing phonemes and carrier (audit 2026-09-06).
+    ///
+    /// A STUDY letter's stroke file that the scan rejects refuses too, even
+    /// when the other letters load (COVGAP7, 2026-12-14): the session used
+    /// to start on a corpus without it. `.studyLettersRejected` names the
+    /// letters; the view model turns it into the proctor's refusal text.
+    ///
+    /// So does a REQUIRED study letter (`requiredStudyLetters`) that is
+    /// absent from the scanned bundle altogether (COVGAP8, 2026-12-14):
+    /// it raised no issue at all, so the session started without it. Both
+    /// kinds go into one sorted list.
     func loadBundledLettersOnly() -> Result<[LetterAsset], LetterRepositoryError> {
         Self.verifyBakeMetadataOnce(resources: resources)
         let stroked = loadBundledStrokeLettersWithValidation()
         if !stroked.letters.isEmpty {
             logValidationIssues(stroked.letters, issues: stroked.issues)
+            let absent = resources.requiredStudyLetters.subtracting(stroked.letters.map(\.name))
+            let rejected = Set(Self.rejectedStudyLetters(in: stroked.issues)).union(absent).sorted()
+            if !rejected.isEmpty {
+                return .failure(.studyLettersRejected(rejected))
+            }
             return .success(stroked.letters)
         }
         let allIssues = stroked.issues.map { "\($0.letter): \($0.message)" }
@@ -268,6 +300,16 @@ final class LetterRepository {
             return .failure(.partialLoad(loaded: 0, issues: allIssues))
         }
         return .failure(.noAssetsFound)
+    }
+
+    /// The uppercase study letters (A F I L M) whose stroke file the scan
+    /// rejected, sorted.
+    static func rejectedStudyLetters(in issues: [ValidationIssue]) -> [String] {
+        let study = Set(TrainedLetterSubset.studyLetters)
+        return Set(issues
+            .filter { $0.message.hasPrefix(invalidStrokeJSONMessage) && study.contains($0.letter) }
+            .map(\.letter))
+            .sorted()
     }
 
     /// The bundle scan's verdict, every letter it loaded and every issue it
@@ -370,6 +412,8 @@ final class LetterRepository {
             repoLogger.error("Cache corrupted: \(msg)")
         case .cacheReadFailed(let path):
             repoLogger.warning("Cache not found at \(path)")
+        case .studyLettersRejected(let letters):
+            repoLogger.error("Study letters rejected: \(letters.joined(separator: ", "), privacy: .public)")
         }
     }
 }
@@ -448,11 +492,6 @@ private extension LetterRepository {
             let filename     = url.lastPathComponent
             let isStrokesFile = filename.hasSuffix("_strokes.json") || filename == "strokes.json"
             guard isStrokesFile else { return nil }
-            guard let data   = try? Data(contentsOf: url),
-                  let strokes = Self.decodeBundledStrokes(data, with: decoder) else {
-                issues.append(.init(letter: url.lastPathComponent, message: "Invalid stroke JSON"))
-                return nil
-            }
 
             // Folder name (or `<x>_strokes.json` stem) is the letter.
             // Lowercase folders carry a `_l` suffix to avoid case
@@ -470,6 +509,17 @@ private extension LetterRepository {
             let base: String = isLowercaseFolder
                 ? String(folderName.dropLast(2))   // strip "_l"
                 : folderName
+
+            guard let data   = try? Data(contentsOf: url),
+                  let strokes = Self.decodeBundledStrokes(data, with: decoder) else {
+                // Names the LETTER (as the picker shows it: `A`, `a`) and
+                // keeps the file (COVGAP7: it used to name only
+                // `strokes.json`, the same for all 59 letters).
+                let letterName = isLowercaseFolder ? base.lowercased() : base
+                issues.append(.init(letter: letterName,
+                                    message: "\(Self.invalidStrokeJSONMessage) (\(Self.bundleRelativeLetterPath(url)))"))
+                return nil
+            }
             guard !base.isEmpty, base.count <= 2 else { return nil }
 
             let imageBase = isLowercaseFolder ? "\(base)_l" : base
@@ -516,6 +566,17 @@ private extension LetterRepository {
         return (letters, issues)
     }
 
+    /// The start of a rejected stroke file's `ValidationIssue` message.
+    static let invalidStrokeJSONMessage = "Invalid stroke JSON"
+
+    /// `Letters/<weight>/<folder>/strokes.json` (from the `Letters`
+    /// component on), or the file name when there is no `Letters` folder.
+    static func bundleRelativeLetterPath(_ url: URL) -> String {
+        let parts = url.pathComponents
+        guard let i = parts.lastIndex(of: "Letters") else { return url.lastPathComponent }
+        return parts[i...].joined(separator: "/")
+    }
+
     /// AUDIT R-082. Decode a bundled `strokes.json` for the launch load.
     ///
     /// In a study build the calibrator's baked `skeleton` / `skeletonAdj` /
@@ -560,6 +621,19 @@ private extension LetterRepository {
         return (name, phoneme)
     }
 
+    /// The recordings in the letter's OWN folder (`.../<base>/<file>`,
+    /// case-insensitive, so `a` shares `A/`'s files), as bundle-relative
+    /// paths.
+    ///
+    /// COVGAP7 (2026-12-14): a file anywhere in the bundle whose NAME began
+    /// with the letter used to count too (a `hasPrefix` fallback, reachable
+    /// in the only build: STUDY_BUILD has been unconditional since R-120).
+    /// MEASURED in the shipped bundle it gave C `celebration.mp3`, P the
+    /// three `phase_*.mp3` prompts, R `retry_cue.mp3` and S
+    /// `spatial_carrier.wav` (and the same to c, p, r, s) as "letter audio",
+    /// and needed a list of known non-letter names (`tap.wav`, ...) to keep
+    /// the rest out. Only the folder counts now, so neither is needed.
+    ///
     /// - Parameter allResources: the bundle's file list, passed IN rather
     ///   than re-derived here. This function is called once per letter from
     ///   `loadBundledStrokeLettersWithValidation`, and it used to call
@@ -577,58 +651,26 @@ private extension LetterRepository {
         let audio = allResources.compactMap { url -> String? in
             let ext = url.pathExtension.lowercased()
             guard supported.contains(ext) else { return nil }
+            let folder = url.deletingLastPathComponent().lastPathComponent
+            guard folder.caseInsensitiveCompare(base) == .orderedSame else { return nil }
 
             let normalizedPath = url.path.replacingOccurrences(of: "\\", with: "/")
-            let marker = "/\(base)/"
-            if normalizedPath.range(of: marker, options: [.caseInsensitive]) != nil {
-                for root in bundleRoots where normalizedPath.hasPrefix(root) {
-                    return String(normalizedPath.dropFirst(root.count))
-                }
-                if let markerRange = normalizedPath.range(of: marker, options: [.caseInsensitive]) {
-                    return String(normalizedPath[markerRange.lowerBound...].dropFirst())
-                }
+            for root in bundleRoots where normalizedPath.hasPrefix(root) {
+                return String(normalizedPath.dropFirst(root.count))
             }
-
-            let file = url.lastPathComponent
-            if file.lowercased().hasPrefix(base.lowercased()) { return file }
-            return nil
+            return "\(folder)/\(url.lastPathComponent)"
         }
 
-        // Filter stale references before downstream matching so e.g.
-        // `hmmm.wav` can never satisfy H via the hasPrefix fallback.
-        let unique = Array(Set(audio)).sorted().filter { !isLikelyStaleAudioReference($0) }
-        let preferred = preferredAudioFiles(for: base, available: unique)
-        if !preferred.isEmpty { return preferred }
-
-        if ["I", "O"].contains(base.uppercased()), let first = unique.first { return [first] }
-        return unique
+        return Array(Set(audio)).sorted().filter { !isLikelyStaleAudioReference($0) }
     }
 
-    func preferredAudioFiles(for base: String, available: [String]) -> [String] {
-        // "ß".uppercased() is "SS" — the fold canonicalKey exists to avoid.
-        let marker = "/\(base == "ß" ? "ß" : base.uppercased())/"
-        let subfolderPaths = available.filter {
-            $0.range(of: marker, options: .caseInsensitive) != nil
-        }.sorted()
-        if !subfolderPaths.isEmpty { return subfolderPaths }
-
-        return available.filter {
-            let file = ($0 as NSString).lastPathComponent
-            return file.lowercased().hasPrefix(base.lowercased())
-        }.sorted()
-    }
-
-    /// Files matched by the hasPrefix fallback that aren't letter
-    /// recordings. Without this list `tap.wav` becomes the "letter
-    /// audio" for T and plays on every T proximity event.
-    private static let nonLetterAudioBasenames: Set<String> = [
-        "tap.wav", "tap_wrong.wav", "tick_stroke.wav", "hmmm.wav"
-    ]
-
+    /// Generator leftovers that must never play as a letter's recording.
     func isLikelyStaleAudioReference(_ path: String) -> Bool {
         let lower = path.lowercased()
-        let leaf = ((lower as NSString).lastPathComponent)
-        if Self.nonLetterAudioBasenames.contains(leaf)  { return true }
+        // `M/hmmm.wav` ships in M's own folder and is not a recording of M
+        // (COVGAP7 removed the name list that kept it out; the iPad INTEG
+        // run caught it in letterRepositoryPrefersCleanCuratedAudioForAtoM).
+        if (lower as NSString).lastPathComponent == "hmmm.wav" { return true }
         if lower.contains("elevenlabs_")                { return true }
         if lower.contains("friendly and approachable")  { return true }
         if lower.contains(" (1).")                      { return true }

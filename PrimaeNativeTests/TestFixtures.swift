@@ -163,6 +163,15 @@ final class StubResourceProvider: LetterResourceProviding {
     var bundle: Bundle = .main
     var searchBundles: [Bundle] { [bundle] }
 
+    /// The study letters a study load must find (COVGAP8). Empty by
+    /// default: the stub ships only `A`, and the shipped provider's five
+    /// would refuse every study VM built on it.
+    let requiredStudyLetters: Set<String>
+
+    init(requiredStudyLetters: Set<String> = []) {
+        self.requiredStudyLetters = requiredStudyLetters
+    }
+
     /// Temporary directory containing a test letter whose stroke checkpoints
     /// align with the standard test drag helpers (from (0.25,0.5) → (0.5,0.5)
     /// in normalised coordinates on a 400×400 canvas).

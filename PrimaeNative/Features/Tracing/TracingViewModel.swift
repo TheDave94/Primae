@@ -1082,6 +1082,10 @@ public final class TracingViewModel {
     /// the repository's cache/sample fallback is bypassed under
     /// `studyMode`, so this is the refusal's reason (see init).
     private(set) var studyLetterSourceFailure: String?
+    /// The study letters (A F I L M) whose bundled stroke file was rejected
+    /// (COVGAP7) or is absent (COVGAP8) while other letters loaded. Non-empty only together with
+    /// `studyLetterSourceFailure`; `studyPreconditionFailure` names them.
+    private(set) var rejectedStudyLetters: [String] = []
     var letterIndex                      = 0
     private var variantStrokeCache: LetterStrokes? = nil
     /// Per-script stroke cache; invalidated in `schriftArt.didSet`.
@@ -1599,6 +1603,13 @@ public final class TracingViewModel {
             switch repo.loadBundledLettersOnly() {
             case .success(let bundled):
                 letters = bundled
+            case .failure(.studyLettersRejected(let rejected)):
+                // A study letter's stroke file was rejected (COVGAP7) or is
+                // absent (COVGAP8) while the rest loaded: no partial corpus, refuse like an empty
+                // scan, with the proctor text naming the letters.
+                letters = []
+                rejectedStudyLetters = rejected
+                studyLetterSourceFailure = "Studienbuchstaben nicht ladbar: \(rejected.joined(separator: ", "))"
             case .failure(let error):
                 letters = []
                 studyLetterSourceFailure = String(describing: error)
@@ -4027,6 +4038,9 @@ public final class TracingViewModel {
         // The bundle scan found no letters: without this refusal the
         // repository would have served the cache or a synthetic "A"
         // (class two, 2026-09-06). Checked first — it is the stimulus.
+        if !rejectedStudyLetters.isEmpty {
+            return Self.rejectedStudyLettersRefusal(rejectedStudyLetters)
+        }
         if let studyLetterSourceFailure {
             return "Keine Buchstaben aus dem Bundle geladen (\(studyLetterSourceFailure)). Die Sitzung wird nicht gestartet — ein Ersatz aus dem Cache oder ein eingebauter Beispielbuchstabe wäre nicht der eingefrorene Stimulus."
         }
@@ -4088,6 +4102,16 @@ public final class TracingViewModel {
             + "Die Sitzung wird nicht gestartet — es würde ein falscher oder gar kein Laut gespielt. "
             + "Aufnahmen als <Buchstabe>_phoneme<n>.<Format> in Resources/Letters/<Buchstabe>/ "
             + "ablegen (Format: mp3, wav, m4a, aac, flac oder ogg; H5)."
+    }
+
+    /// The proctor's refusal when study letters' stroke files were rejected
+    /// (COVGAP7, 2026-12-14) or are absent from the bundle (COVGAP8). The rest of the corpus loaded, so without it
+    /// the session would start without these letters.
+    static func rejectedStudyLettersRefusal(_ letters: [String]) -> String {
+        "Studienbuchstaben nicht ladbar: \(letters.joined(separator: ", ")). "
+            + "Ihre Strichdaten (strokes.json) fehlen im Bundle oder sind nicht lesbar oder ungültig. "
+            + "Die Sitzung wird nicht gestartet — ohne diese Buchstaben wäre der eingefrorene Stimulus unvollständig. "
+            + "Das geprüfte Studien-Build neu installieren."
     }
 
     /// The letters this SESSION actually trains — which is what every
@@ -4343,32 +4367,6 @@ public final class TracingViewModel {
     /// Achievement events the child has unlocked. Surfaced in the
     /// Fortschritte badge gallery.
     var earnedRewards: Set<RewardEvent> { streakStore.earnedRewards }
-
-    enum SpeedTrendDirection { case improving, stable, declining }
-
-    /// Aggregate writing-speed trend across all practiced letters.
-    /// Returns nil when fewer than two speed samples exist for any letter.
-    var writingSpeedTrend: SpeedTrendDirection? {
-        let trends = progressStore.allProgress.values
-            .compactMap(\.speedTrend)
-            .filter { $0.count >= 2 }
-        guard !trends.isEmpty else { return nil }
-        var totalRelGain = 0.0
-        var count = 0
-        for trend in trends {
-            let half = max(1, trend.count / 2)
-            let oldAvg = trend.prefix(half).reduce(0.0, +) / Double(half)
-            let newAvg = trend.suffix(trend.count - half).reduce(0.0, +) / Double(trend.count - half)
-            guard oldAvg > 0 else { continue }
-            totalRelGain += (newAvg - oldAvg) / oldAvg
-            count += 1
-        }
-        guard count > 0 else { return nil }
-        let avg = totalRelGain / Double(count)
-        if avg > 0.10 { return .improving }
-        if avg < -0.10 { return .declining }
-        return .stable
-    }
 
     // MARK: - Debug
 
