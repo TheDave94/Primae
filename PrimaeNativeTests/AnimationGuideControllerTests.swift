@@ -112,7 +112,7 @@ import Testing
         let guide = LetterAnimationGuide.build(from: strokes,
                                                unitsPerSecond: unitsPerSecond)
         // 1.0 s pre-move hold + all steps + 0.5 s post-pass pause.
-        let nominal = 1.0 + guide.totalDuration + 0.5
+        let nominal = 1.0 + guide.steps.reduce(0) { $0 + guide.duration(for: $1) } + 0.5
 
         var completions: [TimeInterval] = []
         let c = AnimationGuideController(
@@ -148,7 +148,7 @@ import Testing
     /// per 1/60 s of STIMULUS, not per tick.
     ///
     /// Same fake device as the duration test above (12x the tick). The
-    /// nominal frame count is `guide.totalDuration * 60`; before the
+    /// nominal frame count is the summed step durations × 60; before the
     /// cadence fix this loop delivered one frame per 0.2 s tick (~5 of
     /// ~61), which is how the full-suite run at f8cb49f1 turned
     /// `ProtocolMatrixTests` P4 red: fewer than 20 calls in a pass.
@@ -159,7 +159,7 @@ import Testing
         let strokes = sampleStrokes()
         let guide = LetterAnimationGuide.build(from: strokes,
                                                unitsPerSecond: unitsPerSecond)
-        let nominalFrames = Int((guide.totalDuration * 60.0).rounded())
+        let nominalFrames = Int((guide.steps.reduce(0) { $0 + guide.duration(for: $1) } * 60.0).rounded())
 
         var frames = 0
         var framesAtFirstCycle: Int?

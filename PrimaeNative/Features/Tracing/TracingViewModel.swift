@@ -5024,7 +5024,11 @@ public final class TracingViewModel {
         case invalidID
         /// A UUID this device has neither sealed nor enrolled (R-048).
         case unknownID
-        /// The live child could not be sealed; nothing changed (R-050).
+        /// The live child could not be handed over; no identity switched.
+        /// Either the seal was refused (R-050), and nothing changed, or the
+        /// seal succeeded but the wipe of the live stores did not reach disk
+        /// (P-03): the outgoing child is sealed, their in-flight trial is
+        /// discarded, and tracing stays blocked until the relaunch.
         case sealFailed(String)
         /// No enrolment record, and the child's rows name more than one
         /// arm or subset; nothing changed (DATA-6). Carries the proctor text.

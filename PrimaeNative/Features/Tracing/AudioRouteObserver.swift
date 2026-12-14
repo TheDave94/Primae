@@ -29,14 +29,24 @@ final class AudioRouteObserver {
             for await notification in NotificationCenter.default.notifications(
                 named: AVAudioSession.routeChangeNotification, object: nil
             ) {
-                let reasonValue = (notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? NSNumber)?.uintValue
-                let reason = reasonValue.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
+                let change = Self.decode(notification.userInfo)
                 let port = AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType.rawValue
-                let previous = (notification.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription)?
-                    .outputs.first?.portType.rawValue
-                onChange(reasonValue, reason == .oldDeviceUnavailable, port, previous)
+                onChange(change.reasonRawValue, change.outputLost, port, change.previousOutputPortType)
             }
         }
+    }
+
+    /// What a route-change notification's `userInfo` says: the reason's raw
+    /// value, whether it is a lost output (`.oldDeviceUnavailable`), and the
+    /// previous route's first output. Pure, so `AudioRouteObserverTests` reads
+    /// it without posting a process-wide notification (COVGAP9).
+    nonisolated static func decode(_ userInfo: [AnyHashable: Any]?)
+        -> (reasonRawValue: UInt?, outputLost: Bool, previousOutputPortType: String?) {
+        let reasonValue = (userInfo?[AVAudioSessionRouteChangeReasonKey] as? NSNumber)?.uintValue
+        let reason = reasonValue.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
+        let previous = (userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription)?
+            .outputs.first?.portType.rawValue
+        return (reasonValue, reason == .oldDeviceUnavailable, previous)
     }
 
     isolated deinit {

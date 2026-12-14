@@ -3,10 +3,11 @@ import CoreGraphics
 
 // MARK: - Animation speed
 
-enum AnimationSpeed: Double, CaseIterable, Equatable {
-    case slow   = 0.4
-    case normal = 1.0
-    case fast   = 2.0
+/// The observe dot's pace. Only `.slow` was ever used by the app
+/// (`AnimationGuideController.observeUnitsPerSecond`); `.normal` and `.fast`
+/// lost their last caller with the playback state machine (COVGAP9).
+enum AnimationSpeed: Double, Equatable {
+    case slow = 0.4
 
     var multiplier: Double { rawValue }
 }
@@ -21,96 +22,21 @@ struct AnimationStep: Equatable {
     let segmentDuration: TimeInterval
 }
 
-// MARK: - Playback state
-
-enum AnimationPlaybackState: Equatable {
-    case idle
-    case playing(stepIndex: Int)
-    case paused(stepIndex: Int)
-    case complete
-    case skipped
-}
-
 // MARK: - Guide engine
 
+/// The observe animation's steps (`AnimationGuideController` plays them).
+/// A playback state machine (`AnimationPlaybackState`, start / pause /
+/// resume / skip / advanceStep / setSpeed / reset) lived here too; nothing
+/// in the app called it — the controller only reads `steps` and
+/// `duration(for:)` — so it was deleted as dead code with its tests
+/// (COVGAP9, 2026-12-14; last present at 205f37e3).
 struct LetterAnimationGuide {
 
     let steps: [AnimationStep]
-    private(set) var playbackState: AnimationPlaybackState = .idle
-    private(set) var speed: AnimationSpeed = .normal
-    private(set) var currentStepIndex: Int = 0
 
-    /// Total animation duration at current speed.
-    var totalDuration: TimeInterval {
-        steps.reduce(0) { $0 + $1.segmentDuration } / speed.multiplier
-    }
-
-    /// Duration for a specific step adjusted for speed.
+    /// How long the dot takes to reach `step` from the previous one.
     func duration(for step: AnimationStep) -> TimeInterval {
-        step.segmentDuration / speed.multiplier
-    }
-
-    /// Whether there's a next step available.
-    var hasNextStep: Bool { currentStepIndex < steps.count - 1 }
-    var hasPreviousStep: Bool { currentStepIndex > 0 }
-
-    /// Current animation step or nil if none.
-    var currentStep: AnimationStep? {
-        steps.indices.contains(currentStepIndex) ? steps[currentStepIndex] : nil
-    }
-
-    /// Progress 0–1 through the full animation.
-    var progress: Double {
-        guard !steps.isEmpty else { return 0 }
-        return Double(currentStepIndex) / Double(steps.count)
-    }
-
-    // MARK: - Mutating methods
-
-    mutating func start() {
-        currentStepIndex = 0
-        playbackState = .playing(stepIndex: 0)
-    }
-
-    mutating func pause() {
-        if case .playing(let idx) = playbackState {
-            playbackState = .paused(stepIndex: idx)
-        }
-    }
-
-    mutating func resume() {
-        if case .paused(let idx) = playbackState {
-            playbackState = .playing(stepIndex: idx)
-        }
-    }
-
-    mutating func skip() {
-        playbackState = .skipped
-        currentStepIndex = steps.count
-    }
-
-    /// Advance to the next step. Returns false if already at the last step.
-    @discardableResult
-    mutating func advanceStep() -> Bool {
-        guard hasNextStep else {
-            playbackState = .complete
-            return false
-        }
-        currentStepIndex += 1
-        if case .playing = playbackState {
-            playbackState = .playing(stepIndex: currentStepIndex)
-        }
-        return true
-    }
-
-    mutating func setSpeed(_ newSpeed: AnimationSpeed) {
-        speed = newSpeed
-    }
-
-    mutating func reset() {
-        currentStepIndex = 0
-        playbackState = .idle
-        speed = .normal
+        step.segmentDuration
     }
 
     // MARK: - Factory

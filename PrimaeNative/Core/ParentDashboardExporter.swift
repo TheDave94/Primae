@@ -810,8 +810,10 @@ struct ParentDashboardExporter {
     /// the slow part of the export (40 children: 8.3 s, 173 MB, measured
     /// on the iPad), so `combinedExportForSharingOffMain` runs it off the
     /// main actor. Same encoder settings and the same post-pass on every
-    /// path, so the bytes do not depend on where it runs.
-    nonisolated fileprivate static func encodedJSON<T: Encodable>(_ value: T) throws(ExportError) -> Data {
+    /// path, so the bytes do not depend on where it runs. Internal, not
+    /// fileprivate, only so `ExportErrorTests` can hand it a value whose
+    /// encoding throws: no export value does (COVGAP9).
+    nonisolated static func encodedJSON<T: Encodable>(_ value: T) throws(ExportError) -> Data {
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting    = [.prettyPrinted, .sortedKeys]
