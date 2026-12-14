@@ -369,23 +369,7 @@ struct CueReport: Equatable { let text: String; let cancelled: Bool }
     }
 }
 
-// MARK: - The second retry-cue call site
-
-@Suite(.isolatedDefaults) @MainActor struct RetryCueFreeWriteSiteTests {
-    @Test("a confident-wrong free-writing result plays the recorded retry cue through the prompt player, not the live voice")
-    func freeWriteRetryUsesTheRecording() {
-        let speech = CueSpeechSpy()
-        let prompts = PromptSpy()
-        var deps = TracingDependencies.stub
-        deps.studyMode = false              // the retry path is the casual one: study never retries
-        deps.audioCondition = .phoneme
-        deps.speech = speech
-        deps.makePromptPlayer = { _ in prompts }
-        let vm = TracingViewModel(deps)
-        #expect(vm.prompts === prompts as AnyObject, "precondition: the prompt player is the injected one")
-        let wrong = RecognitionResult(predictedLetter: "X", confidence: 0.95, topThree: [], isCorrect: false)
-        vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.5, result: wrong)
-        #expect(prompts.count(.retryCue) == 1, "keys: \(prompts.keys)")
-        #expect(!speech.spoken.contains("Probier's nochmal"), "spoken live: \(speech.spoken)")
-    }
-}
+// The casual "second retry-cue call site" test (a confident-wrong recognizer
+// reading forcing a retry under studyMode == false) was deleted with that
+// path in INTEG-COVGAP14-16. The study's retry cue, from the r25 attempt
+// check, is pinned by FreeWriteAttemptCheckTests.scribbleIsRejectedAndRecorded.

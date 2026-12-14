@@ -55,7 +55,7 @@ enum PencilReplayGate {
 
 /// U5: one replay per burst, whatever triggered it. Every replay entry
 /// (Pencil double-tap, Pencil squeeze, the VoiceOver "Buchstaben-Ton
-/// abspielen" action, the retrieval prompt's finger tap) reaches
+/// abspielen" action; once also the retrieval prompt's finger tap) reaches
 /// `TracingViewModel.replayAudio`, which admits a replay only if none was
 /// admitted within `minimumInterval`. So a squeeze and a finger tap in
 /// rapid succession (or a squeeze delivered together with a double-tap)

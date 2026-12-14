@@ -1,4 +1,5 @@
-// Round-trip coverage for the six persisted parent/research toggles.
+// Round-trip coverage for the persisted parent/research toggles (six when
+// written; enablePaperTransfer was deleted with its overlay, COVGAP15).
 //
 // Audit finding 15's precondition, and a gap in its own right: five of
 // the six had ZERO references anywhere in the test tree, and the sixth
@@ -92,18 +93,7 @@ import Foundation
         }
     }
 
-    // MARK: - The five toggles .stub leaves to UserDefaults
-
-    @Test("enablePaperTransfer survives a rebuild")
-    func paperTransferRoundTrips() {
-        assertRoundTrip(
-            name: "enablePaperTransfer",
-            key: "de.flamingistan.primae.enablePaperTransfer",
-            unsetDefault: false,
-            set: { $0.enablePaperTransfer = $1 },
-            readFromDeps: \.enablePaperTransfer,
-            readFromVM: \.enablePaperTransfer)
-    }
+    // MARK: - The toggles .stub leaves to UserDefaults
 
     @Test("enablePhonemeMode survives a rebuild")
     func phonemeModeRoundTrips() {
@@ -114,17 +104,6 @@ import Foundation
             set: { $0.enablePhonemeMode = $1 },
             readFromDeps: \.enablePhonemeMode,
             readFromVM: \.enablePhonemeMode)
-    }
-
-    @Test("enableRetrievalPrompts survives a rebuild")
-    func retrievalPromptsRoundTrips() {
-        assertRoundTrip(
-            name: "enableRetrievalPrompts",
-            key: "de.flamingistan.primae.enableRetrievalPrompts",
-            unsetDefault: false,
-            set: { $0.enableRetrievalPrompts = $1 },
-            readFromDeps: \.enableRetrievalPrompts,
-            readFromVM: \.enableRetrievalPrompts)
     }
 
     // MARK: - studyMode, which .stub pins on purpose

@@ -110,7 +110,7 @@ SwiftUI port of the Primae design tokens (see [`design-system/`](../design-syste
 | `LetterOrderingStrategy.swift` | `motorSimilarity`, `wordBuilding`, `alphabetical` — explicit ordering tables. |
 | `SchriftArt.swift` | Five script enum cases. Currently bundled: Druckschrift (Primae) + Schreibschrift (Playwrite AT). |
 | `ThesisCondition.swift` | A/B condition + ParticipantStore with stable UUID assignment. |
-| `OverlayQueueManager.swift` | Serialised FIFO of `CanvasOverlay` cases. Modal overlays carry nil duration (wait for explicit dismiss). `enqueueBeforeCelebration` interrupts an already-active celebration or paperTransfer to slot a late-arriving recognition badge ahead of it (C-4 + W-25). |
+| `OverlayQueueManager.swift` | Serialised FIFO of `CanvasOverlay` cases. Modal overlays carry nil duration (wait for explicit dismiss). Nothing in the app enqueues since INTEG-COVGAP14-16 deleted the casual `!studyMode` enqueue sites and `enqueueBeforeCelebration` (last present at `bb6f74fc`). |
 | `AudioControlling.swift` | Protocol seam for the audio engine. |
 | `PlaybackStateMachine.swift` | Pure FSM idle ↔ active. |
 | `AudioEngine.swift` | ⚠️ **STABLE & FRAGILE** — change only under the careful-change procedure in `CLAUDE.md` ("DO NOT"). From r17 the host of the live sonification voice (§7.1a): audio session, the one `AVAudioEngine` and its main mixer, route/interruption observers, lifecycle engine pause, media-reset rebuild, measurement tap. Lifecycle observers in a `Mutex`-guarded static store for the `nonisolated deinit`. Its r16 player path (`AVAudioPlayerNode` → `AVAudioUnitTimePitch`) is deleted (AUDIOPATH, r36); the child hears `Core/Sonification/`. |
@@ -118,12 +118,11 @@ SwiftUI port of the Primae design tokens (see [`design-system/`](../design-syste
 | `StrokeTracker.swift` | Checkpoint proximity tracker. Owns `progress[]` + `radiusMultiplier`. |
 | `HapticEngine.swift` | Protocol + `CoreHapticsEngine` + `UIKitHapticEngine` fallback + `NullHapticEngine` for tests. |
 | `DifficultyAdaptation.swift` | `MovingAverageAdaptationPolicy` with hysteresis + `FixedAdaptationPolicy` for control arm. |
-| `ProgressStore.swift` | Per-letter progress JSON store. Carries phaseScores, speedTrend (cap 50, D-4), recognitionAccuracy + recognitionSamples (cap 10), paperTransferScore, lastVariantUsed, freeformCompletionCount. Schema-versioned (W-17). |
+| `ProgressStore.swift` | Per-letter progress JSON store. Carries phaseScores, speedTrend (cap 50, D-4), recognitionAccuracy + recognitionSamples (cap 10), lastVariantUsed, freeformCompletionCount. Schema-versioned (W-17). |
 | `ParentDashboardStore.swift` | Session + phase-record JSON store. `PhaseSessionRecord` carries Schreibmotorik dimensions, session-aligned recognition (D-2), `recordedAt` timestamp (D-3), `inputDevice` (D-6). `SessionDurationRecord` also carries `recordedAt` (D-9). accuracySamples cap 200. Schema-versioned (W-17). |
 | `ParentDashboardExporter.swift` | CSV / TSV / JSON exporter. 81-column per-phase rows since audit R-041 (79 at r27; §6.4; 30 base columns at `ParentDashboardExporter.swift:427` + `phaseRowAppendedColumns`, `:104-110`); per-letter aggregates with `speedTrend` + `freeformCompletionCount`; per-arm aggregates (`averageFreeWriteScore_<arm>`, `schedulerEffectivenessProxy_<arm>`, `averageFreeWriteScore_audio_<arm>`); `letterByArm` / `letterByAudioArm` blocks (D-5). Filters legacy rows when `enrolledAt` is set (D-7/D-8). |
 | `StreakStore.swift` | Daily-streak JSON store + `RewardEvent` enum. `earnedRewards: Set<RewardEvent>` exposed on the protocol for the Fortschritte gallery's achievement badges (that gallery was deleted with the casual code, R-120; nothing in the study build reads it). Schema-versioned (W-17). |
 | `LetterScheduler.swift` | Spaced-repetition prioritiser. Ebbinghaus-style decay. |
-| `RetrievalScheduler.swift` | P1 — every-Nth-letter cadence for retrieval-practice prompts (Roediger & Karpicke 2006). Persisted counter survives relaunch; minimum-prior-completions guard skips testing on never-seen letters. Drives `RetrievalPromptView` via `OverlayQueueManager.retrievalPrompt`. |
 | `LetterStars.swift` | phaseScores → 0…4 star count. |
 | `LetterRecognizer.swift` | `CoreMLLetterRecognizer` + `StubLetterRecognizer`. nonisolated, runs on `Task.detached`. D3 added a closure-injected classifier seam and the `LetterClassification` framework-agnostic intermediate type so tests can swap a deterministic stub without bundling a `.mlpackage`. |
 | `ConfidenceCalibrator.swift` | Confusable-pair penalty + history boost shim. |
@@ -137,12 +136,12 @@ SwiftUI port of the Primae design tokens (see [`design-system/`](../design-syste
 #### `Features/Tracing/`
 | File | Role |
 |------|------|
-| `TracingViewModel.swift` | `@MainActor @Observable` central coordinator. Recognition orchestration + per-letter loading. Forwards `beginTouch`/`updateTouch`/`endTouch` to `TouchDispatcher` (D1b) and `advanceLearningPhase()` to `PhaseTransitionCoordinator` (D1c). External readers go through `allProgress` / `progress(for:)` (W-5); collaborators have internal access. `playback`, `touchDispatcher`, and `phaseTransitions` are non-optional `let`s wired through the W-16 two-phase init pattern. Tracks active practice time across background/foreground (D-1). Owns toggles for retrieval prompts (P1), backward chaining (P5), phoneme mode (P6). (The onboarding variant (U4) and the freeform writing mode went with their dead code, audit P-14, 2026-12-06.) |
+| `TracingViewModel.swift` | `@MainActor @Observable` central coordinator. Recognition orchestration + per-letter loading. Forwards `beginTouch`/`updateTouch`/`endTouch` to `TouchDispatcher` (D1b) and `advanceLearningPhase()` to `PhaseTransitionCoordinator` (D1c). External readers go through `allProgress` / `progress(for:)` (W-5); collaborators have internal access. `playback`, `touchDispatcher`, and `phaseTransitions` are non-optional `let`s wired through the W-16 two-phase init pattern. Tracks active practice time across background/foreground (D-1). Owns toggles for backward chaining (P5), phoneme mode (P6). (The onboarding variant (U4) and the freeform writing mode went with their dead code, audit P-14, 2026-12-06.) |
 | `TouchDispatcher.swift` | `@MainActor` reference type that owns the touch-session state (`isSingleTouchInteractionActive`, last point/timestamp, smoothed velocity, the three tunable knobs) and the `beginTouch`/`updateTouch`/`endTouch` flow plus 5 helpers (resyncCanvasSizeIfNeeded, updateGuidedAndFreeWriteSpeed, fireMovementHaptics, updateAdaptivePlayback, handleStrokeCompletionIfReached) and the static `mapVelocityToSpeed`. Communicates back to the VM via `weak var vm`. D1b — second VM-decomposition slice. |
-| `PhaseTransitionCoordinator.swift` | `@MainActor` reference type that owns the post-phase pipeline: `advance()` (score the active phase, queue post-freeWrite kpOverlay + paperTransfer, advance the phase controller, route to toast+speech or the completion pipeline), `recordSessionCompletion()` (private celebration + per-phase dashboard rows), and `commitCompletion(...)` (durable progress + streak + dashboard, cloud-sync push, difficulty-tier adaptation, completion HUD). Communicates back to the VM via `weak var vm`. D1c — third VM-decomposition slice. |
+| `PhaseTransitionCoordinator.swift` | `@MainActor` reference type that owns the post-phase pipeline: `advance()` (score the active phase, advance the phase controller, route to toast+speech or the completion pipeline), `recordSessionCompletion()` (private celebration + per-phase dashboard rows), and `commitCompletion(...)` (durable progress + streak + dashboard, cloud-sync push, difficulty-tier adaptation, completion HUD). Communicates back to the VM via `weak var vm`. D1c — third VM-decomposition slice. |
 | `RecognitionTokenTracker.swift` | Tiny `@MainActor` reference type that owns the UUID token marking the currently-authoritative recognition request. Replaces the duplicated issueToken/stillActive guards previously hand-rolled at three async dispatch sites (D1a, first VM-decomposition slice). |
 | `TracingDependencies.swift` | DI bundle. `.live` defaults; `.stub` swaps for tests. |
-| `TracingCanvasView.swift` | SwiftUI Canvas: glyph + ghost + ink + KP overlay. Pencil + finger UIKit overlays. |
+| `TracingCanvasView.swift` | SwiftUI Canvas: glyph + ghost + ink. Pencil + finger UIKit overlays. |
 | `FreeWritePhaseRecorder.swift` | Owns the four freeWrite buffers + session timing + Schreibmotorik scoring. Two `assess` overloads: single-cell (with optional `cellFrame` for pencil layouts, C-5) and multi-cell `assess(cellReferences:)` that partitions points by frame and averages per-letter scores for word mode (W-26). |
 | `PhaseDotIndicator.swift` | Phase progress visuals. |
 | `PlaybackController.swift` / `AnimationGuideController.swift` / `TransientMessagePresenter.swift` | Per-VM controllers built via factories. |
@@ -220,7 +219,6 @@ PrimaeApp                                  (Primae/Primae/PrimaeApp.swift:24)
             ├── ThesisCondition.defaultForInstall
             ├── SchriftArt        (UserDefaults-persisted)
             ├── LetterOrderingStrategy   (UserDefaults-persisted)
-            ├── enablePaperTransfer (UserDefaults)
             ├── CoreMLLetterRecognizer  (LetterRecognizerProtocol)
             └── AVSpeechSpeechSynthesizer (SpeechSynthesizing)
 
@@ -306,22 +304,15 @@ TracingViewModel.advanceLearningPhase
   ↓
 phaseController.advance(score:)              ← mutates currentPhase
   ↓
-overlayQueue.enqueue(.kpOverlay)              ← if wasInFreeWrite
-overlayQueue.enqueue(.paperTransfer(...))     ← if enablePaperTransfer
 recordPhaseSessionCompletion()
-  └── overlayQueue.enqueue(.celebration(stars:))
-  └── speech.speak(praise(starsEarned:))
   └── ParentDashboardStore.recordPhaseSession (per phase)
   └── ProgressStore.recordCompletion (per letter in word)
-  └── StreakStore.recordSession
   └── adaptationPolicy.record(AdaptationSample)
   └── strokeTracker.radiusMultiplier = currentDifficultyTier.radiusMultiplier
 
 (in parallel, async)
 runRecognizerForFreeWrite → CoreMLLetterRecognizer.recognize (Task.detached)
   ↓
-overlayQueue.enqueueBeforeCelebration(.recognitionBadge(r))
-speech.speak(recognition phrase)
 ProgressStore.recordRecognitionSample
 ```
 
@@ -424,7 +415,7 @@ ProgressStore.recordRecognitionSample
       directArrowStrokeIndex = index
       // defer phase advance until arrow finishes (1.2 s)
   } else {
-      haptics.fire(.offPath)
+      haptics.fire(.offPath)   // case deleted COVGAP14
       directPulsingDot = true   // resets after 700 ms
   }
   ```
@@ -475,9 +466,10 @@ ProgressStore.recordRecognitionSample
 **Recorded data**
 - `phaseScores[.guided] = strokeTracker.overallProgress` (0–1) at the
   moment the phase advances.
-- `lastGuidedScore` is captured (`FreeWritePhaseRecorder`, `TracingViewModel.swift:635`) so the SchuleWorld
-  can show a verbal "Nachspuren fertig" feedback band during the
-  freeWrite transition.
+- `lastGuidedScore` is captured (`FreeWritePhaseRecorder`). Its reader, the
+  casual `!studyMode` "Nachspuren fertig" feedback card in SchuleWorld, was
+  deleted in INTEG-COVGAP14-16 (last present at `bb6f74fc`); nothing reads
+  it since.
 - A `PhaseSessionRecord` row.
 
 **Trigger to next phase**
@@ -528,8 +520,8 @@ ProgressStore.recordRecognitionSample
   ```
 - `FreeWriteScorer.score` returns a `WritingAssessment` — see §4.6.
 - Recognition runs on a background `Task.detached`; results land
-  asynchronously and enqueue `.recognitionBadge` ahead of the
-  celebration via `enqueueBeforeCelebration`.
+  asynchronously and are recorded (passive data). No badge is shown
+  (`.recognitionBadge` was deleted, COVGAP16).
 
 **Recorded data**
 - `phaseScores[.freeWrite] = assessment.overallScore`.
@@ -693,6 +685,8 @@ sensory feedback in handwriting. *Frontiers in Psychology*, 6, 169.
   `vm.overlayQueue.currentOverlay == .kpOverlay` (in
   TracingCanvasView). Auto-dismisses after 3 s (the queue's default
   duration for `.kpOverlay`) or on tap (`vm.overlayQueue.dismiss()`).
+* COVGAP16 (2026-12-14) deleted what R-120 left of it: the `.kpOverlay`
+  case and its `!studyMode`-gated enqueue (last present at `8e14d425`).
 
 **How the implementation differs.** Paper compares KP vs KR
 empirically; this app provides KP as the default visualisation after
@@ -912,6 +906,14 @@ between Grades Two and Nine. *Human Movement Science*, 44, 32–41.
   `LetterProgress.paperTransferScore` and dismisses the queue.
 * Gated behind the `enablePaperTransfer` Settings toggle (off by
   default — research-only).
+* COVGAP15 (2026-12-14) deleted what R-120 left of it: the
+  `.paperTransfer` overlay case, its enqueue, the `enablePaperTransfer`
+  toggle, `submitPaperTransfer` and the three phrases (last present at
+  `ab35d20c`). COVGAP16 (2026-12-14) deleted the rest:
+  `LetterProgress.paperTransferScore` and
+  `ProgressStoring.recordPaperTransferScore` (never written in a study
+  build; a progress file carrying the key still loads; last present at
+  `8e14d425`).
 
 **How the implementation differs.** Paper compares grade 2 vs grade 9;
 this app implements the self-assessment as an opt-in research feature.
@@ -1429,12 +1431,10 @@ struct LetterProgress: Codable, Equatable {
     var lastCompletedAt: Date?
     var phaseScores: [String: Double]?              // "observe" / "direct" / "guided" / "freeWrite"
     var speedTrend: [Double]?                        // last 50 sessions (D-4)
-    var paperTransferScore: Double?                  // 1.0 / 0.5 / 0.0
     var lastVariantUsed: String?                     // "variant" or nil
     var recognitionAccuracy: [Double]?               // legacy: last 10 confidences
     var recognitionSamples: [RecognitionSample]?     // last 10 full readings (predictedLetter + confidence + isCorrect)
     var freeformCompletionCount: Int?
-    var retrievalAttempts: [Bool]?                   // last 10 retrieval-prompt outcomes (P1)
     var formAccuracyHistory: [Double]?               // last 10 freeWrite formAccuracy readings
 }
 ```
@@ -1488,7 +1488,9 @@ so every store agrees that `ß` stays `ß` instead of collapsing to
   `streakWeek`, `streakMonth`, `allLettersComplete`, `perfectAccuracy`,
   `centuryClub`.
 * `recordSession(date:lettersCompleted:accuracy:)` returns any newly
-  earned `RewardEvent`s.
+  earned `RewardEvent`s. Its one app caller, the casual `!studyMode`
+  streak block of `commitCompletion`, was deleted in INTEG-COVGAP14-16
+  (last present at `bb6f74fc`).
 * `earnedRewards` is now exposed on the `StreakStoring` protocol so
   the `FortschritteWorldView` "Auszeichnungen" row (deleted with the
   casual code, R-120) could render achievement
@@ -1668,8 +1670,8 @@ inside that bound.
 
 Additional sections in the export:
 * Per-letter aggregates (`letter,sessionCount,trend,
-  recognitionSamples,recognitionAvg,speedTrend,freeformCompletionCount,
-  retrievalAccuracy`)
+  recognitionSamples,recognitionAvg,speedTrend,freeformCompletionCount`;
+  `retrievalAccuracy` was the last column until COVGAP15, 2026-12-14)
   — `speedTrend` is a semicolon-joined trajectory; `freeformCompletionCount`
   is legacy, always blank in study builds: only the casual Werkstatt freeform
   mode wrote it (`WerkstattWorldView`, compiled out of every study build), and
@@ -1952,16 +1954,17 @@ AE-2b — §4.2, §7.3). Per phase:
 
 `HapticEngine.fire(_ event: HapticEvent)` is called from
 `TouchDispatcher` (the touch path) and from `TracingViewModel`
-(a few completion sites and the retrieval answer). Four events:
+(a few completion sites). Three events:
 
 | Event | Trigger |
 |-------|---------|
 | `.strokeBegan` | First touch frame after `beginTouch`. |
 | `.strokeCompleted` | A stroke's last checkpoint was just hit. |
 | `.letterCompleted` | All strokes done. |
-| `.offPath` | Wrong retrieval-prompt answer (`submitRetrievalAnswer`); until COVGAP12 also the direct phase's wrong-dot tap. |
 
-`.checkpointHit`, the direct phase's correct-dot tap, had no call site
+`.offPath` (a wrong retrieval-prompt answer; until COVGAP12 also the direct
+phase's wrong-dot tap) was deleted with the retrieval chain (COVGAP14,
+2026-12-14; last present at `85988e6e`). `.checkpointHit`, the direct phase's correct-dot tap, had no call site
 after COVGAP12 and was deleted (COVGAP13, 2026-12-14; last present at
 `cabe0937`).
 
@@ -1983,7 +1986,6 @@ The touch-path haptic calls in `TouchDispatcher` are gated on
 | `.strokeBegan` | one transient: 0.4 / 0.3 / 0 s |
 | `.strokeCompleted` | two transients: 0.8/0.5/0 s + 0.5/0.3/+0.1 s |
 | `.letterCompleted` | three transients: 1.0/0.8/0 s + 0.8/0.5/+0.12 s + 0.6/0.3/+0.24 s (decay tail) |
-| `.offPath` | one weak transient: 0.2 / 0.1 / 0 s |
 
 Falls back to `UIKitHapticEngine` (`UIImpactFeedbackGenerator` style
 mappings) when CoreHaptics isn't available, and `NullHapticEngine` for
@@ -2033,24 +2035,25 @@ Study build: a double-tap on the rail is the proctor's "Nächstes Kind"
     + azimuth.
   - `TouchOverlay` — captures finger touches and a two-finger
     vertical swipe gesture (cycles audio variants).
-* The KP overlay (`freeWriteKPOverlay()`) is rendered when
-  `vm.overlayQueue.currentOverlay == .kpOverlay`.
 
 ### 9.3 Overlay queue
 
-`Core/OverlayQueueManager.swift`. Five `CanvasOverlay` cases:
-`.frechetScore(CGFloat)`, `.kpOverlay`, `.recognitionBadge(RecognitionResult)`,
-`.paperTransfer(letter: String)`, `.celebration(stars: Int)`.
+`Core/OverlayQueueManager.swift`. Two `CanvasOverlay` cases:
+`.celebration(stars: Int)`, `.rewardCelebration(RewardEvent)`.
+(`.frechetScore` is long gone; `.retrievalPrompt` was deleted by COVGAP14,
+`.paperTransfer` by COVGAP15, and `.kpOverlay` and
+`.recognitionBadge(RecognitionResult)` by COVGAP16, last present at
+`8e14d425`.)
 
-* Modal overlays (paperTransfer, celebration) carry **nil duration**
-  → wait for explicit `.dismiss()`.
-* Timed overlays (kpOverlay 3 s, recognitionBadge 3 s, frechetScore
-  1.5 s) auto-advance.
-* `enqueueBeforeCelebration(_:)` slots a late-arriving recognition
-  badge ahead of the celebration regardless of CoreML inference timing.
-
-Canonical post-freeWrite order: kpOverlay → recognitionBadge →
-paperTransfer → celebration.
+* The modal overlay (celebration) carries **nil duration**
+  → waits for explicit `.dismiss()`.
+* The timed overlay (rewardCelebration 2.5 s) auto-advances.
+* Nothing in the app enqueues either case: their two enqueue sites
+  (`recordSessionCompletion`, `commitCompletion`) were `!studyMode`-gated
+  and were deleted in INTEG-COVGAP14-16, with `enqueueBeforeCelebration(_:)`
+  and `isBlocking` (last present at `bb6f74fc`). `SchuleWorldView` renders
+  each case as `EmptyView()` (the views were deleted with the casual code,
+  R-120).
 
 ### 9.4 Settings
 
@@ -2213,9 +2216,11 @@ The round-3 audit identified seven test gaps; all closed:
   through `recommendNext` (`automatisationBonusOrdersByTrend`).
 * `OverlayQueueManager.enqueueBeforeCelebration` C-4 branch when
   celebration is the active overlay; W-25 branch when paperTransfer
-  is the active overlay.
+  is the active overlay (that test went with the case, COVGAP15; the
+  method and its other tests went in INTEG-COVGAP14-16).
 * `JSONProgressStore.recordVariantUsed` and
-  `recordPaperTransferScore` round-trip after reload.
+  `recordPaperTransferScore` round-trip after reload (the latter went
+  with the field, COVGAP16).
 * `FreeWriteScorer.formAccuracyShape` — identical, scribble,
   reversed-trace order invariance, empty inputs.
 * `fastTouch_triggersPlay` deflaked: awaits
@@ -2635,7 +2640,7 @@ PrimaeApp                           ← Primae/Primae/PrimaeApp.swift
 └── MainAppView                     ← root, hosts WorldSwitcherRail + worlds
     ├── WorldSwitcherRail           ← persistent left rail; gear long-press → Parent Area
     ├── SchuleWorldView             ← guided 3-phase letter learning (observe → guided → freeWrite); study: + r27 pause and final test
-    │   └── TracingCanvasView       ← Canvas: glyph + ghost + active path + KP overlay
+    │   └── TracingCanvasView       ← Canvas: glyph + ghost + active path
     └── ParentAreaView (parental gate)
         ├── ResearchDashboardView   ← Schreibmotorik dimensions, KI predictions, condition arms
         ├── SettingsView            ← enrolment, comparison switches, final-test timing
@@ -2649,17 +2654,13 @@ PrimaeApp                           ← Primae/Primae/PrimaeApp.swift
 ```
 endTouch → advanceLearningPhase
   ├─ runRecognizerForFreeWrite (background Task)
-  ├─ overlayQueue.enqueue(.kpOverlay)
-  ├─ overlayQueue.enqueue(.paperTransfer) [if enabled]
   ├─ phaseController.advance → recordPhaseSessionCompletion
   │   ├─ overlayQueue.enqueue(.celebration)
-  │   ├─ speech.speak(praise)
   │   └─ progressStore + dashboardStore + streakStore writes
-  └─ recognizer Task → overlayQueue.enqueueBeforeCelebration(.recognitionBadge)
-                     + speech.speak(recognition message)
+  └─ recognizer Task → progressStore.recordRecognitionSample (no badge, no phrase)
 ```
 
-The OverlayQueueManager serialises every overlay so the child sees one at a time in canonical order: kpOverlay → recognitionBadge → paperTransfer → celebration. Timed cases (kpOverlay 3 s, recognitionBadge 3 s) auto-advance; modal cases (paperTransfer, celebration) wait for explicit dismiss. `rewardCelebration` (U1) auto-advances after 2.5 s.
+The OverlayQueueManager serialises every overlay so the child sees one at a time in canonical order: rewardCelebration → celebration. `rewardCelebration` (U1) auto-advances after 2.5 s; the modal case (celebration) waits for explicit dismiss. Both are enqueued only outside study mode (COVGAP16 deleted `kpOverlay` and `recognitionBadge`).
 
 ## Verbal feedback wiring
 
@@ -2669,11 +2670,9 @@ Children can't read fluently yet, so every numeric metric the data model capture
 |---------|---------------|
 | `load(letter:)` initial phase | `ChildSpeechLibrary.phaseEntry(currentPhase)` |
 | `advanceLearningPhase` transition | `ChildSpeechLibrary.phaseEntry(newPhase)` |
-| `recordPhaseSessionCompletion` | `ChildSpeechLibrary.praise(starsEarned:)` |
-| Recognition result lands (freeWrite) | `ChildSpeechLibrary.recognition(result, expected)` |
 | `appDidEnterBackground` | `speech.stop()` |
 
-> **Study build (protocol r9, 2026-10-14; r27):** only the phase-entry phrases (observe "Schau genau hin.", guided "Jetzt du.", free-writing "Und jetzt ganz allein."), "Probier's nochmal." and the end-of-session "Super gemacht!" are heard, plus from r27 the final test's "Jetzt schreibst du sie alle noch einmal." (`final_intro`) and "Merk ihn dir gut." (`final_glimpse`), identically in every arm. They are the bundled recorded takes — five through r26, seven from r27 (`Resources/Prompts/MANIFEST.json`, `PromptPlayer`, `StudyVoiceoverPromptPlayer.studySpokenKeys`) — not `SpeechSynthesizer` output. From r27 "Super gemacht!" plays after the last final-test letter, no longer after the last training letter. `praise(starsEarned:)`, the recognition lines, the paper-transfer phrases and the retrieval question are not reachable in a study session. A missing take is a logged fault and silence, never a system-voice fallback, and a study session refuses to start when one of the set is missing (`RecordedPromptSet.refusal`).
+> **Study build (protocol r9, 2026-10-14; r27):** only the phase-entry phrases (observe "Schau genau hin.", guided "Jetzt du.", free-writing "Und jetzt ganz allein."), "Probier's nochmal." and the end-of-session "Super gemacht!" are heard, plus from r27 the final test's "Jetzt schreibst du sie alle noch einmal." (`final_intro`) and "Merk ihn dir gut." (`final_glimpse`), identically in every arm. They are the bundled recorded takes — five through r26, seven from r27 (`Resources/Prompts/MANIFEST.json`, `PromptPlayer`, `StudyVoiceoverPromptPlayer.studySpokenKeys`) — not `SpeechSynthesizer` output. From r27 "Super gemacht!" plays after the last final-test letter, no longer after the last training letter. The recognition line `ChildSpeechLibrary.recognition(_:expected:)` had no caller and was deleted (COVGAP16); the retrieval question (COVGAP14) and `praise(starsEarned:)`, the paper-transfer phrases and the `PromptKey` cases without a take (`phase_direct`, `praise_0`…`4`, `paper_*`; COVGAP15) were deleted, so every `PromptKey` is a recorded take. A missing take is a logged fault and silence, never a system-voice fallback, and a study session refuses to start when one of the set is missing (`RecordedPromptSet.refusal`).
 
 ## Letters with full support
 
@@ -2740,7 +2739,18 @@ above §"Additional sections in the export" for why.
 | `recognitionAvg` | float | mean of `recognitionAccuracy` | 0–1 | Mean **calibrated** confidence. |
 | `speedTrend` | float-list (`;` joined) | `LetterProgress.speedTrend` | up to 50 | D-4 raised cap from 5 → 50. |
 | `freeformCompletionCount` | int / blank | `LetterProgress.freeformCompletionCount` | ≥ 0 | Legacy, always blank in study builds: only the casual Werkstatt mode (never compiled into a study build) wrote it, and nothing writes it since P-14 (2026-12-06). Column kept, no schema change. |
-| `retrievalAccuracy` | float / blank | mean of `LetterProgress.retrievalAttempts` (cap 10) | 0–1 | P1 — fraction of retrieval-prompt answers that were correct. Empty for letters never tested or when the parent's "Erinnerungstest" toggle was off. |
+
+**`retrievalAccuracy` REMOVED 2026-12-14 (COVGAP15, supervisor ruling).** It was
+the last column of this block: the rolling mean of
+`LetterProgress.retrievalAttempts` (cap 10), the outcomes of the P1 retrieval
+prompt. COVGAP14 deleted the prompt, so nothing wrote the field in any build and
+the column was always empty; no child session had been run, and no script under
+`scripts/` or `research_data/` read it. The field, `ProgressStoring
+.recordRetrievalAttempt` and the column are gone (last present at `ab35d20c`). A
+progress file that still carries the `retrievalAttempts` key loads unchanged
+(the key is ignored; `ProgressStoreTests
+.progressFileWithRetiredRetrievalAttemptsKeyStillLoads`). The export carries no
+format-version line of its own; rows stay stamped with `protocolRevision`.
 
 ## Section 2 — Per-day session durations
 

@@ -357,17 +357,18 @@ For **each of the three trained letters** (the ones named on the
 - **After you lift: no feedback, under study mode.** In the casual app a
   dark KP overlay would compare your trace to the reference, followed
   by a star-count celebration screen ("Geschafft!" + stars) — but
-  under study mode BOTH are gated off (`celebrateFreeWrite` and
-  `recordSessionCompletion` in `PhaseTransitionCoordinator` each gate
-  on `!vm.studyMode`), and the views themselves
-  (`CompletionCelebrationOverlay`, the freeWrite KP overlay) are
-  compiled out of the study binary entirely. After the ~2 s quiet
+  neither exists any more: the `!vm.studyMode` branches of
+  `celebrateFreeWrite` and `recordSessionCompletion` in
+  `PhaseTransitionCoordinator` that enqueued them were deleted
+  (COVGAP16, INTEG-COVGAP14-16), and the views themselves
+  (`CompletionCelebrationOverlay`, the freeWrite KP overlay) were
+  deleted with the casual code (R-120). After the ~2 s quiet
   window following your last touch the letter is recorded — no
   overlay, no stars, no chime, in any arm — and the app moves on by
   itself (next paragraph). What you will **not** see
-  in any arm, casual or study: the coloured recognition badge or the
-  guided-score feedback card — both are reward-class feedback
-  suppressed under study mode regardless of what else changes.
+  in any arm: the coloured recognition badge or the guided-score
+  feedback card — both were reward-class feedback of the casual app and
+  were deleted (COVGAP16; INTEG-COVGAP14-16).
 - **There is no "Weiter" button under study mode** — it belongs to the
   celebration screen, which doesn't exist here. The next trained letter
   loads **by itself** once a letter's free-writing is recorded

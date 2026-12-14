@@ -192,31 +192,17 @@ fileprivate final class RecordingDashboardStore: ParentDashboardStoring {
         #expect(vm.adaptationPolicy.currentTier == .standard)
     }
 
-    @Test("studyMode: confident-wrong recognition celebrates (records) instead of retrying")
+    // The recognizer cannot force a retry: `completePostFreeWriteRecognition`
+    // no longer takes its reading (INTEG-COVGAP14-16 deleted the casual
+    // recognizer-forced retry, its `result:` parameter and the
+    // `normalMode_stillRetries` test of it).
+    @Test("studyMode: completing a finished production records instead of retrying")
     func studyMode_neverRetries() {
         let store = RecordingDashboardStore()
         let vm = TracingViewModel(studyDeps().with(dashboardStore: store))
-        let confidentWrong = RecognitionResult(predictedLetter: "X",
-                                               confidence: 0.95,
-                                               topThree: [], isCorrect: false)
-        vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.5, result: confidentWrong)
+        vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.5)
         #expect(!store.sessionCalls.isEmpty,
                 "studyMode must complete (record) rather than force a retry")
-    }
-
-    @Test("non-studyMode: confident-wrong recognition still retries (behavior preserved)")
-    func normalMode_stillRetries() {
-        let store = RecordingDashboardStore()
-        var deps = TracingDependencies.stub.with(dashboardStore: store)
-        deps.studyMode = false
-        let vm = TracingViewModel(deps)
-        _ = vm
-        let confidentWrong = RecognitionResult(predictedLetter: "X",
-                                               confidence: 0.95,
-                                               topThree: [], isCorrect: false)
-        vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.5, result: confidentWrong)
-        #expect(store.sessionCalls.isEmpty,
-                "outside studyMode the confident-wrong retry gate must keep firing")
     }
 
     // MARK: - C2: reward-class UI/overlays stay off
@@ -224,10 +210,7 @@ fileprivate final class RecordingDashboardStore: ParentDashboardStoring {
     @Test("studyMode: completing recognition enqueues no overlays (no KP, badge, celebration)")
     func studyMode_noOverlays() {
         let vm = TracingViewModel(studyDeps())
-        let goodResult = RecognitionResult(predictedLetter: vm.currentLetterName,
-                                           confidence: 0.95,
-                                           topThree: [], isCorrect: true)
-        vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.9, result: goodResult)
+        vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.9)
         #expect(vm.overlayQueue.currentOverlay == nil,
                 "study sessions must end trials with no overlay feedback")
     }

@@ -50,7 +50,7 @@ nonisolated enum StudyProtocol {
 
     /// The protocol revision this build records. Always the last entry
     /// of `history`.
-    static let revision: Int = 38
+    static let revision: Int = 39
 
     static let history: [Revision] = [
         Revision(revision: 1, mergedAtUTC: "2026-10-01 22:33", pullRequest: 21,
@@ -135,5 +135,10 @@ nonisolated enum StudyProtocol {
         // R38-WITHDRAW: merged as PR #174 (79c2d64e, 2026-12-07T09:15:27Z); stamped by the landing seat (audit 2026-12-06 P-05).
         Revision(revision: 38, mergedAtUTC: "2026-12-07 09:15", pullRequest: 174,
                  childFacingChange: "RECORD ONLY, NOTHING A CHILD SEES OR HEARS: withdrawals are counted per arm (lane R38-WITHDRAW, 2026-12-07; audit T-31, option A; docs/DECISIONS.md, R-133, which reverses the arm-less count of R-060). Every arm identically. A child withdrawn and erased on the device (Research Dashboard, 'Teilnahme widerrufen / Daten löschen') is now counted in the arm it was assigned: the arm of its enrolment record, else the live child's assigned arm, else the arm all its sealed phase rows name; when none of these says, the withdrawal is unattributed. Still no id, no time and no subset. EXPORT: the combined CSV/TSV keeps the leading # withdrawals=<N> line (now the total) and follows it with # withdrawals.phoneme=<n>, # withdrawals.spatial=<n> and # withdrawals.silent=<n> (each written, 0 included, whenever N > 0) and # withdrawals.unattributed=<n> (only when non-zero); the JSON's last element keeps withdrawals (the total) and gains withdrawalsByArm {phoneme, spatial, silent, unattributed only when non-zero}. The pooled r34-r37 count, whose arm is unknown, is carried over unchanged as the unattributed bucket (same UserDefaults key), so no withdrawal recorded before r38 is lost or attributed. An export without withdrawals is unchanged. The proctor's explanation text says that the count is kept per sound group. And the revision number."),
+        // COVGAP14-16: mergedAtUTC is the marked placeholder `pendingMerge` until landing; the seat replaces it
+        // with the merge time (UTC, "yyyy-MM-dd HH:mm"). pullRequest is the expected forge number (#189 was the
+        // last merge); the landing seat corrects it if the forge assigns another.
+        Revision(revision: 39, mergedAtUTC: StudyProtocol.pendingMerge, pullRequest: 190,
+                 childFacingChange: "RECORD ONLY, NOTHING A CHILD SEES OR HEARS: dead retrieval and paper-transfer fields leave the export (lanes COVGAP14, COVGAP15 and COVGAP16, 2026-12-14; docs/DECISIONS.md, R-120 follow-ups COVGAP14-16). Every arm identically. No child session has been run under any revision. EXPORT: 1) the letterProgress block (CSV/TSV) loses its last column, retrievalAccuracy, which was always empty: no study path ever recorded a retrieval attempt, and the retrieval prompt chain that could have was deleted (COVGAP14), its data field and writer with it (COVGAP15). 2) The JSON letterProgress object can no longer carry retrievalAttempts (COVGAP15) or paperTransferScore (COVGAP16); neither was ever written in any study build, so no export ever held them. A progress file written by an older build that carries either key still loads. 3) The revision number, 39."),
     ]
 }

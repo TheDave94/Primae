@@ -623,11 +623,13 @@ public final class TracingViewModel {
     var lastFreeWriteStrokeProcess: StrokeProcessMeasures? { freeWriteRecorder.lastStrokeProcess }
     /// Most recent four-dimension Schreibmotorik assessment.
     var lastWritingAssessment: WritingAssessment? { freeWriteRecorder.lastAssessment }
-    /// Last guided-phase score, captured for the "Nachspuren fertig"
-    /// feedback band.
+    /// Last guided-phase score. It was captured for the casual
+    /// "Nachspuren fertig" feedback card, deleted in INTEG-COVGAP14-16
+    /// (last present at bb6f74fc); nothing in the app reads it since.
     var lastGuidedScore: CGFloat? { freeWriteRecorder.lastGuidedScore }
-    /// Normalised freeWrite touch path for the KP overlay.
-    var freeWritePath: [CGPoint] { freeWriteRecorder.path }
+    // `freeWritePath` (the freeWrite touch path for the KP overlay) was
+    // deleted in INTEG-COVGAP14-16 with no caller left (last present at
+    // bb6f74fc); `freeWriteRecorder.path` is unchanged.
     /// Stroke-start indices so the KP overlay can break the polyline
     /// at lifts instead of bridging gaps with phantom diagonals.
     var freeWriteStrokeStartIndices: [Int] { freeWriteRecorder.strokeStartIndices }
@@ -663,13 +665,6 @@ public final class TracingViewModel {
 
     /// Whether the user is tracing the variant stroke form.
     var showingVariant: Bool = false
-    /// Paper-transfer phase enabled (thesis setting).
-    var enablePaperTransfer: Bool = false {
-        didSet {
-            UserDefaults.standard.set(enablePaperTransfer,
-                forKey: "de.flamingistan.primae.enablePaperTransfer")
-        }
-    }
     /// Play the phoneme (/a/) instead of the letter name (/aː/);
     /// falls back to name audio when a letter ships no phoneme set so
     /// the toggle never produces silence.
@@ -717,16 +712,6 @@ public final class TracingViewModel {
                 forKey: StudyBuild.studyModeDefaultsKey)
         }
     }
-    /// Opt-in spaced-retrieval prompts before every Nth letter; off
-    /// by default (research feature, parents enable).
-    var enableRetrievalPrompts: Bool = false {
-        didSet {
-            UserDefaults.standard.set(enableRetrievalPrompts,
-                forKey: "de.flamingistan.primae.enableRetrievalPrompts")
-        }
-    }
-    /// Built once in init; counter persists across runs via UserDefaults.
-    let retrievalScheduler: RetrievalScheduler = RetrievalScheduler()
 
     // MARK: - Recognition state
 
@@ -744,9 +729,8 @@ public final class TracingViewModel {
     /// transitions cancel so late completions are dropped.
     private let recognitionTokens = RecognitionTokenTracker()
 
-    /// Serialised canvas overlay scheduler. Canonical post-freeWrite
-    /// order: kpOverlay → recognitionBadge → paperTransfer →
-    /// celebration.
+    /// Serialised canvas overlay scheduler: a reward badge slots in
+    /// before the celebration.
     let overlayQueue = OverlayQueueManager()
 
     // MARK: - Animation guide state
@@ -979,8 +963,8 @@ public final class TracingViewModel {
     /// Which model and compute units the loaded recognizer runs (R-041):
     /// nil until the warm-up answers, and while the model is unavailable.
     private(set) var recognizerIdentity: RecognizerIdentity?
-    /// Bundled MP3 prompts (phase entries, praise tiers, paper cues,
-    /// retrieval). Falls back to `speech` when missing; dynamic
+    /// Bundled MP3 prompts (phase entries, praise tiers, paper cues).
+    /// Falls back to `speech` when missing; dynamic
     /// per-letter content goes through `speech` directly. `var` for the
     /// same reason as `speech` above.
     private(set) var prompts: any PromptPlaying
@@ -1310,7 +1294,6 @@ public final class TracingViewModel {
             ?? StudyComparisonSettings.configuration(in: deps.comparisonDefaults).allFiveLetters)
         self.letterRepeatCount      = deps.letterRepeatCount.map { max(1, $0) }
             ?? StudyComparisonSettings.configuration(in: deps.comparisonDefaults).letterRepeatCount
-        self.enablePaperTransfer    = deps.enablePaperTransfer
         self.enablePhonemeMode      = deps.enablePhonemeMode
         self.studyMode              = deps.studyMode
         self.participantEnrolled    = deps.participantEnrolled
@@ -1351,7 +1334,6 @@ public final class TracingViewModel {
         effectiveAudio.setRoughnessTuning(depth: Float(deps.dysfluencyRoughnessDepth),
                                           frequencyHz: Float(deps.dysfluencyRoughnessRateHz))
         self.axisDemonstrationEnabled = deps.spatialAxisDemonstration
-        self.enableRetrievalPrompts = deps.enableRetrievalPrompts
         self.letterRecognizer       = deps.letterRecognizer
         // Same studyMode silencing rationale as `haptics` above — and the
         // silent arm hears no speech or prompt in ANY mode (C3-2; in a
@@ -1869,7 +1851,7 @@ public final class TracingViewModel {
         // the observe demonstration — the whole-observe sound (P4), or
         // the 2 s window under the axis-sweep switch. This entry is
         // wired to the Apple Pencil squeeze / double-tap, a VoiceOver
-        // custom action, and the retrieval prompt — none of which the
+        // custom action (and once the retrieval prompt) — none of which the
         // design describes, all of which would add sound-arm-only
         // exposure the silent arm cannot match (its file list is
         // empty), in whatever phase they fire in (`loadAudioFile(
@@ -3010,9 +2992,7 @@ public final class TracingViewModel {
             letter: restart.letter,
             soundArm: restart.soundArm == audioCondition ? restart.soundArm : nil)
         pendingObserveCues += 1
-        prompts.play(
-            ChildSpeechLibrary.phaseEntryPromptKey(.observe),
-            fallbackText: ChildSpeechLibrary.phaseEntry(.observe))
+        prompts.play(.phaseObserve, fallbackText: ChildSpeechLibrary.phaseEntry(.observe))
     }
 
     /// R-026 (audit 2026-10-13, E1-03): the parent area is a
@@ -3098,8 +3078,8 @@ public final class TracingViewModel {
     private var heldPhasePrompt: LearningPhase?
 
     private func speakPhaseEntryPrompt(_ phase: LearningPhase) {
-        prompts.play(ChildSpeechLibrary.phaseEntryPromptKey(phase),
-                     fallbackText: ChildSpeechLibrary.phaseEntry(phase))
+        guard let key = ChildSpeechLibrary.phaseEntryPromptKey(phase) else { return }
+        prompts.play(key, fallbackText: ChildSpeechLibrary.phaseEntry(phase))
     }
 
     private func cancelPendingPhasePrompt() {
@@ -3750,13 +3730,11 @@ public final class TracingViewModel {
             // The accepted production's reading reaches ProgressStore
             // exactly once, through `commitCompletion` →
             // `recordCompletion(recognitionResult:)`; a rejected r25
-            // attempt (or a recognizer-forced retry) is not an attempt
-            // and records none. This used to append here as well, so
+            // attempt is not an attempt and records none. This used to append here as well, so
             // every accepted production counted twice and every rejected
             // one once. A probe's reading stays out of progress because
             // `commitCompletion` skips probes (R-030).
-            self.phaseTransitions.completePostFreeWriteRecognition(
-                score: score, result: result)
+            self.phaseTransitions.completePostFreeWriteRecognition(score: score)
         }
     }
 
@@ -3775,13 +3753,6 @@ public final class TracingViewModel {
     func clearRecognitionForRetry() {
         abortInFlightRecognition()
         lastRecognitionResult = nil
-    }
-
-    /// Record the paper-transfer self-assessment and advance the queue.
-    func submitPaperTransfer(score: Double) {
-        progressStore.recordPaperTransferScore(for: currentLetterName, score: score)
-        refreshProgressMirror()
-        overlayQueue.dismiss()
     }
 
     /// Tap-to-continue completion of the observe phase.
@@ -3875,47 +3846,6 @@ public final class TracingViewModel {
         // (review 2026-09-05).
         lastScheduledLetterPriority = best.priority
         toast("Empfohlen: \(currentLetterName)")
-        // Slot a retrieval prompt ahead of tracing when the scheduler
-        // says it's time and the letter has enough prior completions.
-        if enableRetrievalPrompts {
-            let prog = progressStore.progress(for: best.letter)
-            if retrievalScheduler.shouldPrompt(for: best.letter, progress: prog) {
-                let distractors = retrievalDistractors(for: best.letter, from: available)
-                overlayQueue.enqueue(.retrievalPrompt(letter: best.letter, distractors: distractors))
-            }
-        }
-    }
-
-    /// Pick two distractors. Prefers motor-similarity cluster-mates
-    /// (within ±5 rank) for pedagogical value; falls back to random
-    /// pool members when the pool is small.
-    private func retrievalDistractors(for target: String, from pool: [String]) -> [String] {
-        let candidates = pool.filter { $0 != target }
-        guard !candidates.isEmpty else { return [] }
-        let order = LetterOrderingStrategy.motorSimilarity.orderedLetters()
-        let rank: (String) -> Int = { letter in
-            order.firstIndex(of: letter) ?? Int.max
-        }
-        let targetRank = rank(target)
-        let near = candidates
-            .filter { abs(rank($0) - targetRank) <= 5 }
-            .shuffled()
-            .prefix(2)
-        if near.count == 2 { return Array(near) }
-        return Array(candidates.shuffled().prefix(2))
-    }
-
-    /// Record the retrieval outcome and dismiss the overlay.
-    func submitRetrievalAnswer(letter: String, correct: Bool) {
-        progressStore.recordRetrievalAttempt(letter: letter, correct: correct)
-        refreshProgressMirror()
-        haptics.fire(correct ? .letterCompleted : .offPath)
-        // 0.6 s delay so the colour-coded reveal renders before the
-        // overlay dismisses.
-        Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(600))
-            self?.overlayQueue.dismiss()
-        }
     }
 
     /// The 5-letter pilot stimulus set (uppercase-only in study
@@ -4182,8 +4112,9 @@ public final class TracingViewModel {
         didCompleteCurrentLetter = false
         freeWriteAttempt = 1
         // Preserve lastGuidedScore across clearAll — the guided→
-        // freeWrite path sets it immediately before we get here, and
-        // SchuleWorldView's "Nachspuren fertig" card needs it.
+        // freeWrite path sets it immediately before we get here. (Its
+        // reader, SchuleWorldView's "Nachspuren fertig" card, was deleted
+        // in INTEG-COVGAP14-16.)
         let savedGuidedScore = freeWriteRecorder.lastGuidedScore
         freeWriteRecorder.clearAll()
         freeWriteRecorder.lastGuidedScore = savedGuidedScore
@@ -4739,10 +4670,7 @@ public final class TracingViewModel {
             pendingObserveCues += 1
         }
         if studyObserveCue && playPhaseCue {
-            prompts.play(
-                ChildSpeechLibrary.phaseEntryPromptKey(phaseController.currentPhase),
-                fallbackText: ChildSpeechLibrary.phaseEntry(phaseController.currentPhase)
-            )
+            prompts.play(.phaseObserve, fallbackText: ChildSpeechLibrary.phaseEntry(.observe))
         }
     }
 
@@ -6099,7 +6027,7 @@ extension TracingViewModel {
         glimpseShownSeconds = glimpseShownAt.map { now - $0 }
         glimpseHiddenAt = now
         finalTestStage = .writing
-        prompts.play(ChildSpeechLibrary.phaseEntryPromptKey(.freeWrite), fallbackText: ChildSpeechLibrary.phaseEntry(.freeWrite))
+        prompts.play(.phaseFreeWrite, fallbackText: ChildSpeechLibrary.phaseEntry(.freeWrite))
     }
 
     /// The first accepted touch of a test letter: the latency from the glyph

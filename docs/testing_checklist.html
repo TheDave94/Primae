@@ -313,12 +313,12 @@
 <li class="check"><input class="cb" type="checkbox" id="cb-41"><label for="cb-41">Canvas shows a blank glyph (no ghost letter — the child writes from memory).</label></li>
 <li class="check"><input class="cb" type="checkbox" id="cb-42"><label for="cb-42"><strong>Voiceover</strong> speaks "Und jetzt du alleine."</label></li>
 <li class="check"><input class="cb" type="checkbox" id="cb-43"><label for="cb-43"><strong>Drawing on the canvas</strong> leaves green ink with no rails.</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-44"><label for="cb-44"><strong>After lifting</strong> (no input for ~1.5 s), the <strong>CoreML recognizer</strong> runs and shows a coloured <strong>recognition badge</strong> above the canvas:</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-44"><label for="cb-44"><s><strong>After lifting</strong> (no input for ~1.5 s), the <strong>CoreML recognizer</strong> runs and shows a coloured <strong>recognition badge</strong> above the canvas:</s> <strong>OBSOLETE (COVGAP16; INTEG-COVGAP14-16, 2026-12-14):</strong> the badge and the recognizer-forced retry ("schreib nochmal" on a confident wrong reading) were casual-only and are deleted. A study session shows nothing after a production; the one retry is the r25 attempt check ("Probier's nochmal", at most twice).</label></li>
 <li class="sub">Green + "Du hast ein A geschrieben! 🎉" when correct + confident.</li>
 <li class="sub">Yellow + "Das sieht aus wie ein A — gut gemacht!" when correct + uncertain.</li>
 <li class="sub">Orange + "Das sieht eher nach O aus — schreib nochmal ein A!" when wrong + confident.</li>
 <li class="sub">No badge when confidence is below 0.4.</li>
-<li class="check"><input class="cb" type="checkbox" id="cb-45"><label for="cb-45"><strong>KP overlay</strong> (knowledge-of-performance) appears: dark scrim with the canonical reference stroke (blue) overlaid on the child's path (green). Auto-dismisses after ~3 s.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-45"><label for="cb-45"><s><strong>KP overlay</strong> (knowledge-of-performance) appears: dark scrim with the canonical reference stroke (blue) overlaid on the child's path (green). Auto-dismisses after ~3 s.</s> <strong>OBSOLETE (COVGAP16):</strong> deleted; it never showed in a study session.</label></li>
 </ul>
 
 <h3>4.5 · Letter completion celebration</h3>
@@ -326,8 +326,8 @@
 <ul>
 <li class="check"><input class="cb" type="checkbox" id="cb-46"><label for="cb-46"><s><strong>System success chime</strong> plays the moment the final phase completes.</s> <strong>OBSOLETE since protocol r13 (2026-10-21, 2026-11-01 annotation):</strong> r13 removed sound effects in every arm and <code>playSuccessChime</code> is a no-op in the study build (<code>StudyVoiceoverPromptPlayer</code>, <code>PromptPlayer.swift</code>; the underlying <code>PromptPlayer</code> still carries the old <code>AudioServicesPlaySystemSound(1322)</code> body), so nothing should play; hearing a chime is now the defect.</label></li>
 <li class="sub"><s>If broken: <code>PromptPlayer.swift:playSuccessChime</code> (<code>AudioServicesPlaySystemSound(1322)</code>).</s></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-47"><label for="cb-47"><strong>Voiceover</strong> speaks "Super gemacht!" (regardless of star count).</label></li>
-<li class="check"><input class="cb" type="checkbox" id="cb-48"><label for="cb-48"><strong>Celebration overlay</strong> appears: brand-blue panel with 🎉 + "Geschafft!" + a star row showing N-of-4 filled stars + a paper-coloured <strong>Weiter</strong> sticker button.</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-47"><label for="cb-47"><strong>Voiceover</strong> speaks "Super gemacht!" (regardless of star count). <strong>Study build:</strong> only once, after the last final-test letter (r27); the per-letter "Super gemacht!" and celebration enqueue were casual-only and are deleted (INTEG-COVGAP14-16).</label></li>
+<li class="check"><input class="cb" type="checkbox" id="cb-48"><label for="cb-48"><s><strong>Celebration overlay</strong> appears: brand-blue panel with 🎉 + "Geschafft!" + a star row showing N-of-4 filled stars + a paper-coloured <strong>Weiter</strong> sticker button.</s> <strong>OBSOLETE:</strong> the view was deleted with the casual code (R-120) and nothing enqueues the overlay (INTEG-COVGAP14-16).</label></li>
 <li class="check"><input class="cb" type="checkbox" id="cb-49"><label for="cb-49"><strong>Tapping Weiter</strong> loads the next recommended letter and lands you on its observe phase.</label></li>
 </ul>
 

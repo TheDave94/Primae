@@ -84,7 +84,6 @@ struct TracingDependencies {
     var comparisonDefaults: UserDefaults = .standard
     var schriftArt: SchriftArt
     var letterOrdering: LetterOrderingStrategy
-    var enablePaperTransfer: Bool
     /// Whether freeform writing is exposed in the picker bar.
     /// Play the phoneme instead of the letter name; falls back to
     /// name audio for letters without phoneme recordings.
@@ -231,8 +230,6 @@ struct TracingDependencies {
     /// Sleeps the final test's pause and glimpse out. A seam so a test decides when they end
     /// (the default really sleeps); `FinalTestClock`.
     var finalTestSleep: @MainActor (TimeInterval) async -> Void
-    /// Opt-in spaced-retrieval prompts before every Nth letter.
-    var enableRetrievalPrompts: Bool
     /// CoreML letter recognizer; tests inject a stub.
     var letterRecognizer: LetterRecognizerProtocol
     /// German speech synthesiser; tests inject `NullSpeechSynthesizer`.
@@ -353,9 +350,6 @@ struct TracingDependencies {
             }
             return .motorSimilarity
         }(),
-        enablePaperTransfer: Bool = UserDefaults.standard.bool(
-            forKey: "de.flamingistan.primae.enablePaperTransfer"
-        ),
         enablePhonemeMode: Bool = UserDefaults.standard.bool(
             forKey: "de.flamingistan.primae.enablePhonemeMode"
         ),
@@ -402,9 +396,6 @@ struct TracingDependencies {
         pauseSeconds: Double? = nil,
         glimpseSeconds: Double? = nil,
         finalTestSleep: @escaping @MainActor (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) },
-        enableRetrievalPrompts: Bool = UserDefaults.standard.bool(
-            forKey: "de.flamingistan.primae.enableRetrievalPrompts"
-        ),
         letterRecognizer: LetterRecognizerProtocol = CoreMLLetterRecognizer(),
         speech: SpeechSynthesizing = AVSpeechSpeechSynthesizer(),
         deliveryEnvironment: DeliveryEnvironmentProviding = LiveDeliveryEnvironment(),
@@ -443,7 +434,6 @@ struct TracingDependencies {
         self.comparisonDefaults = comparisonDefaults
         self.schriftArt = schriftArt
         self.letterOrdering = letterOrdering
-        self.enablePaperTransfer = enablePaperTransfer
         self.enablePhonemeMode = enablePhonemeMode
         self.studyMode = studyMode
         self.spokenFeedbackInStudy = spokenFeedbackInStudy
@@ -481,7 +471,6 @@ struct TracingDependencies {
         self.pauseSeconds = pauseSeconds ?? resolved().pauseSeconds
         self.glimpseSeconds = glimpseSeconds ?? resolved().glimpseSeconds
         self.finalTestSleep = finalTestSleep
-        self.enableRetrievalPrompts = enableRetrievalPrompts
         self.letterRecognizer = letterRecognizer
         self.speech = speech
         self.deliveryEnvironment = deliveryEnvironment

@@ -237,10 +237,9 @@ final class StubProgressStore: ProgressStoring {
     func recordCompletion(for letter: String, accuracy: Double,
                           phaseScores: [String: Double]?, speed: Double?,
                           recognitionResult: RecognitionResult?, formAccuracy: Double?) {}
-    // These four are plain protocol requirements with no extension
+    // These three are plain protocol requirements with no extension
     // default, so omitting one is a BUILD error rather than a runtime
     // trap. Opt in to no-op behaviour explicitly, per channel.
-    func recordPaperTransferScore(for letter: String, score: Double) {}
     func recordVariantUsed(for letter: String, variantID: String?) {}
     func recordRecognitionSample(letter: String, result: RecognitionResult) {}
     func resetAll() {}

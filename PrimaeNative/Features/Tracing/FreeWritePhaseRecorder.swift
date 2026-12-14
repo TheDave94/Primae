@@ -54,8 +54,8 @@ final class FreeWritePhaseRecorder {
     var lastSpatialDeviationRaw: CGFloat? { lastStrokeProcess?.spatialDeviationRaw }
     /// Latest 4-dimension Schreibmotorik assessment. Set by `assess`.
     private(set) var lastAssessment: WritingAssessment? = nil
-    /// Captured guided-phase score so the freeWrite chrome can show a
-    /// "Nachspuren fertig" feedback band during the transition. Cleared
+    /// Captured guided-phase score. Its reader, the casual "Nachspuren
+    /// fertig" feedback card, was deleted in INTEG-COVGAP14-16. Cleared
     /// on `clearAll()`.
     var lastGuidedScore: CGFloat? = nil
 

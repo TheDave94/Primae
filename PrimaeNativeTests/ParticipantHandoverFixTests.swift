@@ -41,7 +41,7 @@ fileprivate enum Handover {
         let keys = ["de.flamingistan.primae.participantId", "de.flamingistan.primae.thesisEnrolled",
                     "de.flamingistan.primae.thesisEnrolledAt", "de.flamingistan.primae.thesisConditionOverride",
                     "de.flamingistan.primae.audioConditionOverride", "de.flamingistan.primae.trainedSubsetOverride",
-                    RetrievalScheduler.counterKey, UserDefaultsSetCompletionLedger.key,
+                    UserDefaultsSetCompletionLedger.key,
                     "de.flamingistan.primae.participantActivity"]
         let saved = keys.map { d.object(forKey: $0) }
         defer { for (k, v) in zip(keys, saved) { if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } } }

@@ -146,18 +146,7 @@ import Foundation
         #expect(store.progress(for: "T").speedTrend == [1.5])
     }
 
-    // MARK: - paperTransfer + variant round-trip
-
-    /// Round-trip persistence for `recordPaperTransferScore` — a
-    /// regression that nil'd the field would otherwise ship without
-    /// breaking any test.
-    @Test func recordPaperTransferScore_persistsAndReloads() async {
-        store.recordPaperTransferScore(for: "P", score: 0.5)
-        #expect(store.progress(for: "P").paperTransferScore == 0.5)
-        await store.flush()
-        let reloaded = JSONProgressStore(fileURL: tempURL)
-        #expect(reloaded.progress(for: "P").paperTransferScore == 0.5)
-    }
+    // MARK: - variant round-trip
 
     /// Round-trip for `recordVariantUsed` so a regression that loses
     /// the variant ID after an app restart can't sneak through. nil
@@ -174,6 +163,41 @@ import Foundation
         await reloaded.flush()
         let again = JSONProgressStore(fileURL: tempURL)
         #expect(again.progress(for: "G").lastVariantUsed == nil)
+    }
+
+    /// COVGAP15 deleted `LetterProgress.retrievalAttempts`. A progress file
+    /// written before still carries the key; it must load, with the rest of
+    /// the letter intact, and the store must not refuse to write it.
+    @Test func progressFileWithRetiredRetrievalAttemptsKeyStillLoads() throws {
+        let json = """
+        {"letterProgress":{"A":{"completionCount":3,"bestAccuracy":0.75,\
+        "speedTrend":[0.5],"retrievalAttempts":[true,false,true]}},\
+        "completionDates":[],"schemaVersion":1}
+        """
+        try Data(json.utf8).write(to: tempURL)
+        let loaded = JSONProgressStore(fileURL: tempURL, failureCenter: PersistenceFailureCenter())
+        #expect(loaded.writeRefusal == nil)
+        #expect(loaded.progress(for: "A").completionCount == 3)
+        #expect(loaded.progress(for: "A").bestAccuracy == 0.75)
+        #expect(loaded.progress(for: "A").speedTrend == [0.5])
+    }
+
+    /// COVGAP16 deleted `LetterProgress.paperTransferScore` (never written
+    /// in a study build). A progress file written by an older build may
+    /// still carry the key; it must load, with the rest of the letter
+    /// intact, and the store must not refuse to write it.
+    @Test func progressFileWithRetiredPaperTransferScoreKeyStillLoads() throws {
+        let json = """
+        {"letterProgress":{"P":{"completionCount":2,"bestAccuracy":0.5,\
+        "lastVariantUsed":"open-loop","paperTransferScore":0.5}},\
+        "completionDates":[],"schemaVersion":1}
+        """
+        try Data(json.utf8).write(to: tempURL)
+        let loaded = JSONProgressStore(fileURL: tempURL, failureCenter: PersistenceFailureCenter())
+        #expect(loaded.writeRefusal == nil)
+        #expect(loaded.progress(for: "P").completionCount == 2)
+        #expect(loaded.progress(for: "P").bestAccuracy == 0.5)
+        #expect(loaded.progress(for: "P").lastVariantUsed == "open-loop")
     }
 
     // MARK: - Recognition samples

@@ -7,7 +7,7 @@
 //
 // PromptPlayer is the canonical path for the static recorded phrases;
 // this synthesizer owns the dynamic templated phrases (recognition
-// outcomes, retrieval correction) and acts as the fallback for
+// outcomes) and acts as the fallback for
 // PromptPlayer when an MP3 is missing.
 
 import AVFoundation
@@ -576,45 +576,6 @@ enum ChildSpeechLibrary {
         }
     }
 
-    /// Praise spoken on guided / freeWrite stroke completion. 0-star
-    /// stays warm — "probier nochmal" without judgement.
-    static func praise(starsEarned: Int) -> String {
-        switch starsEarned {
-        case 4: return "Wow, das war perfekt! Super gemacht."
-        case 3: return "Toll gemacht!"
-        case 2: return "Gut gemacht!"
-        case 1: return "Schon gut! Probier's nochmal."
-        default: return "Probier's gleich nochmal."
-        }
-    }
-
-    /// Recognition badge announcement. Corrections use imperative
-    /// phrasing ("schreib nochmal ein A") — a 5-year-old needs a
-    /// concrete next action.
-    static func recognition(_ result: RecognitionResult, expected: String) -> String {
-        if result.isCorrect {
-            if result.confidence > 0.7 {
-                return "Du hast ein \(expected) geschrieben! Super!"
-            } else {
-                return "Das sieht aus wie ein \(expected). Gut gemacht!"
-            }
-        }
-        if result.confidence > 0.7 {
-            return "Das sieht eher nach \(result.predictedLetter) aus. Schreib nochmal ein \(expected)."
-        }
-        // Low-confidence misses stay silent at the badge level. Caller
-        // is expected to gate on confidence before speaking.
-        return ""
-    }
-
-    /// Paper-transfer prompts spoken alongside the matching screen.
-    static let paperTransferShow = "Schau dir den Buchstaben gut an."
-    static let paperTransferWrite = "Jetzt schreibst du den Buchstaben auf Papier."
-    static let paperTransferAssess = "Wie ist dein Buchstabe geworden?"
-
-    /// Spaced-retrieval modal headline — spoken on appear.
-    static let retrievalQuestion = "Welchen Buchstaben hörst du?"
-
     /// Spoken after every letter completes. The on-screen star row
     /// carries the gradation; audio is always a warm "Super gemacht!".
     static let celebration = "Super gemacht!"
@@ -627,11 +588,13 @@ enum ChildSpeechLibrary {
 
     // MARK: - PromptPlayer mapping
 
-    /// Map a learning phase to the PromptKey for its bundled MP3.
-    static func phaseEntryPromptKey(_ phase: LearningPhase) -> PromptPlayer.PromptKey {
+    /// Map a learning phase to the PromptKey for its bundled MP3. nil for
+    /// `.direct`: no session runs it (D5, `LearningPhaseController
+    /// .activePhases`), and its key, which had no take, is deleted (COVGAP15).
+    static func phaseEntryPromptKey(_ phase: LearningPhase) -> PromptPlayer.PromptKey? {
         switch phase {
         case .observe:   return .phaseObserve
-        case .direct:    return .phaseDirect
+        case .direct:    return nil
         case .guided:    return .phaseGuided
         case .freeWrite: return .phaseFreeWrite
         }

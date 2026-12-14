@@ -210,7 +210,6 @@ enum GoldenExportFixture {
         progressA.recognitionAccuracy = [1.0, 0.5, 0.75]
         progressA.speedTrend = [0.5, 0.625]
         progressA.freeformCompletionCount = 2
-        progressA.retrievalAttempts = [true, false, true, true]
 
         return ParticipantExportSource(snapshot: snapshot, participantId: p1,
                                        progress: ["A": progressA], rawTraces: [], enrolledAt: at(0))

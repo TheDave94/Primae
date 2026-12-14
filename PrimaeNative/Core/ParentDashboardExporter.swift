@@ -273,7 +273,9 @@ struct ParentDashboardExporter {
         //                series feeding the automatisation bonus.
         //   freeformCompletionCount — blank-canvas completions tracked
         //                separately from guided mastery.
-        //   retrievalAccuracy — rolling mean of retrievalAttempts (cap 10).
+        // `retrievalAccuracy` REMOVED 2026-12-14 (COVGAP15): its writer
+        // (the retrieval prompt) was deleted by COVGAP14, so it was always
+        // empty. docs/DECISIONS.md, R-120 follow-up.
         // `averageAccuracy` REMOVED 2026-09-16 (supervisor ruling): it
         // mixed arms (`accuracySamples` carries no condition tag) AND
         // mixed phases (fed by `overallScore`, which under the
@@ -281,7 +283,7 @@ struct ParentDashboardExporter {
         // being none of the outcomes Ch.6 defines. It could only mislead
         // an exploratory read of the export. See docs/APP_DOCUMENTATION.md
         // export-schema appendix for the removal note.
-        lines.append(["letter","sessionCount","trend","recognitionSamples","recognitionAvg","speedTrend","freeformCompletionCount","retrievalAccuracy"].joined(separator: sep))
+        lines.append(["letter","sessionCount","trend","recognitionSamples","recognitionAvg","speedTrend","freeformCompletionCount"].joined(separator: sep))
         let sorted = snapshot.letterStats.values.sorted { $0.letter < $1.letter }
         for stat in sorted {
             let tnd = ParentDashboardExporter.fmt6(stat.trend)
@@ -295,12 +297,7 @@ struct ParentDashboardExporter {
                 .map { ParentDashboardExporter.fmt4($0) }
                 .joined(separator: ";")
             let freeformField = prog?.freeformCompletionCount.map { String($0) } ?? ""
-            let retrievalField: String = {
-                guard let attempts = prog?.retrievalAttempts, !attempts.isEmpty else { return "" }
-                let acc = Double(attempts.filter { $0 }.count) / Double(attempts.count)
-                return ParentDashboardExporter.fmt4(acc)
-            }()
-            lines.append(quotedRow([stat.letter, "\(cnt)", tnd, "\(recCount)", recAvg, speedField, freeformField, retrievalField], sep))
+            lines.append(quotedRow([stat.letter, "\(cnt)", tnd, "\(recCount)", recAvg, speedField, freeformField], sep))
         }
         lines.append("")
 

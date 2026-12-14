@@ -20,6 +20,12 @@
 // the star glyphs — remains untestable by construction. What is pinned here
 // is every threshold and every string, which is where a child-visible
 // mistake would actually come from.
+//
+// NO APP CALLER SINCE INTEG-COVGAP14-16. Its one caller, the casual
+// `!studyMode` feedback cards in `SchuleWorldView` (`feedbackCard`,
+// `guidedFeedbackCard`, `formFeedbackCard`), was deleted there (last present
+// at bb6f74fc): a study session shows no post-trial feedback (audit C2). The
+// type and ChildFacingVerdictTests stay until a separate ruling.
 
 import CoreGraphics
 

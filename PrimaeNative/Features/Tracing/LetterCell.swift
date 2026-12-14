@@ -2,7 +2,7 @@ import CoreGraphics
 import Observation
 
 /// One slot in the `SequenceGridController`'s grid: owns its own
-/// `StrokeTracker`, ink path, direct-phase tap set, and audio index so
+/// `StrokeTracker`, ink path and audio index so
 /// per-cell state never leaks across cell transitions. Reference type
 /// (class) so the controller and the VM can share the same cell instance.
 ///
@@ -22,7 +22,8 @@ final class LetterCell: Identifiable {
     var state: State
     let tracker: StrokeTracker
     var activePath: [CGPoint]
-    var freeWritePath: [CGPoint]
+    // `freeWritePath` (set to [] by init, read nowhere) was deleted with
+    // the view model's `freeWritePath` (INTEG-COVGAP14-16; last at bb6f74fc).
     var audioIndex: Int
     var didCommit: Bool
 
@@ -33,7 +34,6 @@ final class LetterCell: Identifiable {
         self.state = index == 0 ? .active : .pending
         self.tracker = StrokeTracker()
         self.activePath = []
-        self.freeWritePath = []
         self.audioIndex = 0
         self.didCommit = false
     }

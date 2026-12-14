@@ -147,19 +147,19 @@ line numbers — line numbers drift, names don't.
 - [ ] Canvas shows a blank glyph (no ghost letter — the child writes from memory).
 - [ ] **Voiceover** speaks "Und jetzt du alleine."
 - [ ] **Drawing on the canvas** leaves green ink with no rails.
-- [ ] **After lifting** (no input for ~1.5 s), the **CoreML recognizer** runs and shows a coloured **recognition badge** above the canvas:
+- [ ] ~~**After lifting** (no input for ~1.5 s), the **CoreML recognizer** runs and shows a coloured **recognition badge** above the canvas:~~ **OBSOLETE (COVGAP16; INTEG-COVGAP14-16, 2026-12-14):** the badge and the recognizer-forced retry ("schreib nochmal" on a confident wrong reading) were casual-only and are deleted. A study session shows nothing after a production; the one retry is the r25 attempt check ("Probier's nochmal", at most twice).
   - Green + "Du hast ein A geschrieben! 🎉" when correct + confident.
   - Yellow + "Das sieht aus wie ein A — gut gemacht!" when correct + uncertain.
   - Orange + "Das sieht eher nach O aus — schreib nochmal ein A!" when wrong + confident.
   - No badge when confidence is below 0.4.
-- [ ] **KP overlay** (knowledge-of-performance) appears: dark scrim with the canonical reference stroke (blue) overlaid on the child's path (green). Auto-dismisses after ~3 s.
+- [ ] ~~**KP overlay** (knowledge-of-performance) appears: dark scrim with the canonical reference stroke (blue) overlaid on the child's path (green). Auto-dismisses after ~3 s.~~ **OBSOLETE (COVGAP16):** deleted; it never showed in a study session.
 
 ### 4.5 · Letter completion celebration
 
 - [ ] ~~**System success chime** plays the moment the final phase completes.~~ **OBSOLETE since protocol r13 (2026-10-21, 2026-11-01 annotation):** r13 removed sound effects in every arm and `playSuccessChime` is a no-op in the study build (`StudyVoiceoverPromptPlayer`, `PromptPlayer.swift`; the underlying `PromptPlayer` still carries the old `AudioServicesPlaySystemSound(1322)` body), so nothing should play; hearing a chime is now the defect.
   - ~~If broken: `PromptPlayer.swift:playSuccessChime` (`AudioServicesPlaySystemSound(1322)`).~~
-- [ ] **Voiceover** speaks "Super gemacht!" (regardless of star count).
-- [ ] **Celebration overlay** appears: brand-blue panel with 🎉 + "Geschafft!" + a star row showing N-of-4 filled stars + a paper-coloured **Weiter** sticker button.
+- [ ] **Voiceover** speaks "Super gemacht!" (regardless of star count). **Study build:** only once, after the last final-test letter (r27); the per-letter "Super gemacht!" and celebration enqueue were casual-only and are deleted (INTEG-COVGAP14-16).
+- [ ] ~~**Celebration overlay** appears: brand-blue panel with 🎉 + "Geschafft!" + a star row showing N-of-4 filled stars + a paper-coloured **Weiter** sticker button.~~ **OBSOLETE:** the view was deleted with the casual code (R-120) and nothing enqueues the overlay (INTEG-COVGAP14-16).
 - [ ] **Tapping Weiter** loads the next recommended letter and lands you on its observe phase.
 
 ---

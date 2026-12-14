@@ -3026,6 +3026,77 @@ revert this lane's commit. Restoration must also drop the names it brings back
 from `REMOVED_SURFACES` and give the casual configuration a way to build
 without `STUDY_BUILD` (see CLAUDE.md, "STUDY_BUILD made unconditional").
 
+**Follow-up, COVGAP14 (2026-12-14; no protocol change).** The spaced-retrieval
+prompt chain that R-120 left behind its view is DELETED as unreachable: the
+parent toggle `enableRetrievalPrompts` (view model, `TracingDependencies`),
+`RetrievalScheduler` and its per-participant counter key (and the counter's
+removal in `startNewParticipant`/`withdrawCurrentParticipant`/
+`restoreParticipant`), `CanvasOverlay.retrievalPrompt`, the view model's
+enqueue block, `retrievalDistractors` and `submitRetrievalAnswer`,
+`HapticEvent.offPath` (fired only by that answer), `PromptKey.retrievalQuestion`
+and `SpeechSynthesizer.retrievalQuestion`. The only enqueue site sat after the
+study-mode early return of `loadRecommendedLetter`, and `studyMode` is `true` in
+every build (`StudyBuild.resolveStudyMode`). KEPT, because the export writes it:
+`LetterProgress.retrievalAttempts`, `ProgressStoring.recordRetrievalAttempt` and
+the CSV column `retrievalAccuracy` (always empty in a study session, now with no
+app caller of the writer). `PromptPlayer.playEffect` lost its `systemFallback`
+parameter, which its only caller passed as `nil`. Last present at `85988e6e`.
+
+**Follow-up, COVGAP15 (2026-12-14; export column removed, nothing a child sees or
+hears changes).** Supervisor ruling: the retrieval DATA chain COVGAP14 kept is
+DELETED too: `LetterProgress.retrievalAttempts`, `ProgressStoring
+.recordRetrievalAttempt` (protocol requirement, default no-op and
+`JSONProgressStore` implementation) and the per-letter CSV column
+`retrievalAccuracy` with its computation. Nothing wrote the field in any build,
+no child session has been run, and no script under `scripts/` or
+`research_data/` reads the column. A progress file carrying the old key still
+loads (the decoder ignores unknown keys; pinned by `ProgressStoreTests`). The
+golden export (`GoldenExportExpected`) changed deliberately; the export has no
+format-version line to bump. Deleted with it, as unreachable in a study session:
+the `PromptKey` cases without a recorded take (`phaseDirect`, `praise0`-`praise4`,
+`paperShow`/`paperWrite`/`paperAssess`), `ChildSpeechLibrary.praise(starsEarned:)`
+and the three paper-transfer phrases; `phaseEntryPromptKey(.direct)` is now
+`nil` (no session runs the direct phase, D5). And the paper-transfer overlay
+chain: `CanvasOverlay.paperTransfer`, its `!studyMode`-gated enqueue, the
+`enablePaperTransfer` toggle (view model, `TracingDependencies`; no UI ever set
+it) and `submitPaperTransfer`. KEPT: `LetterProgress.paperTransferScore` and
+`ProgressStoring.recordPaperTransferScore`, now with no app caller, because the
+JSON export encodes `LetterProgress` (the key is written only when non-nil, so
+never). Last present at `ab35d20c`.
+
+**Follow-up, COVGAP16 (2026-12-14; protocol r39, record only, nothing a child sees
+or hears changes).** Supervisor rulings: COVGAP15's export change is stamped as
+protocol revision 39 (`StudyProtocol`), as r35 and r38 were for record-only export
+changes; the r39 text covers COVGAP14-16. `LetterProgress.paperTransferScore` and
+`ProgressStoring.recordPaperTransferScore` are DELETED (never written in a study
+build; a progress file carrying the key still loads, pinned by `ProgressStoreTests`;
+the golden export is unchanged because the key was never written). The dead
+`!studyMode` branches of `PhaseTransitionCoordinator.celebrateFreeWrite` and
+`requestFreeWriteRetry` are deleted (the KP-overlay and recognition-badge enqueues
+and the spoken "Gut gemacht!"): the app constructs only `TracingDependencies.live`,
+whose `studyMode` is `StudyBuild.resolveStudyMode()`, `true` under the unconditional
+`STUDY_BUILD`, and no test reached those branches. With their last app caller gone,
+`CanvasOverlay.kpOverlay` and `.recognitionBadge` are deleted with their
+`SchuleWorldView` cases, and `ChildSpeechLibrary.recognition(_:expected:)` (no app
+caller) with its test. `REMOVED_SURFACES` (`ios-build.yml`) gains the type and
+member names COVGAP14-16 deleted. Last present at `8e14d425`.
+
+**Follow-up, INTEG-COVGAP14-16 (2026-12-14; nothing a child sees or hears changes,
+nothing the export writes changes).** Supervisor rulings: the rest of the dead
+`!studyMode` code COVGAP16 found is DELETED, each confirmed by grep to have no app
+caller and no test of live behaviour: the recognizer-forced retry in
+`completePostFreeWriteRecognition` (a confident wrong reading; the recognizer's
+reading no longer reaches that function, so its `result:` parameter went too); the
+per-letter `.celebration` enqueue, success chime and "Super gemacht!" of
+`recordSessionCompletion`; the streak/`.rewardCelebration` block of
+`commitCompletion`, and with it `OverlayQueueManager.enqueueBeforeCelebration` and
+`CanvasOverlay.isBlocking` (read only by it); `SchuleWorldView`'s guided and form
+feedback cards (`guidedFeedbackCard`, `formFeedbackCard`, `feedbackCard`); and
+`TracingViewModel.freeWritePath` and `LetterCell.freeWritePath` (no reader). The
+study's retry cue (r25 attempt check) and end-of-set pause are unchanged.
+`FreeWriteFeedback` keeps its tests but has no app caller. `REMOVED_SURFACES` gains
+the six names. Last present at `bb6f74fc`.
+
 ## Re-rate after an interruption or inside a stop fade; atomic slot count (lane AUDIOFIX, 2026-12-06; audit P-06..P-09; recovery-path fix, no change in normal operation)
 
 Source: the Gemini audit of 2026-12-06 (`PRIMAE-AUDIT.md`), each row confirmed against the code at 73f1ac86 before it

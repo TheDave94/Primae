@@ -59,8 +59,9 @@ final class PhaseTransitionCoordinator {
         let wasInGuided = vm.phaseController.currentPhase == .guided
 
         if wasInGuided {
-            // Capture the guided score before the advance so the Schule
-            // world can show a feedback band on the transition.
+            // Capture the guided score before the advance. (The Schule
+            // world's feedback card that showed it was deleted in
+            // INTEG-COVGAP14-16.)
             vm.freeWriteRecorder.lastGuidedScore = score
         }
 
@@ -182,7 +183,7 @@ final class PhaseTransitionCoordinator {
         // stands down; `resetTouchState` cancels it outright.
         vm.didCompleteCurrentLetter = true
         vm.touchDispatcher.resetTouchState()
-        completePostFreeWriteRecognition(score: scoreFreeWrite(), result: nil,
+        completePostFreeWriteRecognition(score: scoreFreeWrite(),
                                          finalizedBy: finalizedBy)
         return true
     }
@@ -436,28 +437,23 @@ final class PhaseTransitionCoordinator {
 
     // MARK: - FreeWrite recognizer-gated completion
 
-    /// Called once the recognizer returns. Routes to retry only when
-    /// the model is *confident the letter is wrong* (orange tier:
-    /// `!isCorrect && confidence > 0.7`); everything else celebrates so
-    /// uncertain models can't lock the child out.
+    /// Called once the recognizer returns (or a finished production is
+    /// closed without it). Retries a rejected attempt (r25), otherwise
+    /// completes the letter.
     func completePostFreeWriteRecognition(score: CGFloat,
-                                          result: RecognitionResult?,
                                           finalizedBy: RowFinalization = .child) {
         guard let vm else { return }
-        // One binding decides and carries the value. The previous shape
-        // computed a Bool from `if let r = result`, then re-unwrapped
-        // `result!` in the branch the Bool guarded — safe, but the flag
-        // was the only reason a force-unwrap was needed at all.
-        //
-        // In a study session the RECOGNIZER never forces a retry: that
-        // would manipulate the time-to-complete outcome and vary trial
-        // counts between children. The recognition sample is still
-        // recorded (passive data). The one retry a study session has is
-        // the r25 geometry attempt check below (at most
-        // `FreeWriteAttemptCheck.maxRetries`, i.e. 2).
-        if let r = result, !vm.studyMode, !r.isCorrect, r.confidence > 0.7 {
-            requestFreeWriteRetry(result: r)
-        } else if shouldRejectAttempt(finalizedBy: finalizedBy) {
+        // The RECOGNIZER never forces a retry: that would manipulate the
+        // time-to-complete outcome and vary trial counts between children.
+        // Its reading is recorded as passive data (`lastRecognitionResult`,
+        // `commitCompletion`). The one retry a study session has is the r25
+        // geometry attempt check below (at most
+        // `FreeWriteAttemptCheck.maxRetries`, i.e. 2). The casual path's
+        // recognizer-forced retry (`!studyMode`, a confident wrong reading)
+        // and the `result:` parameter that fed it were deleted
+        // (INTEG-COVGAP14-16; last present at bb6f74fc): studyMode is true
+        // in every build (`StudyBuild.resolveStudyMode`).
+        if shouldRejectAttempt(finalizedBy: finalizedBy) {
             // r25 (David's ruling 2026-11-15): the study's one retry rule.
             // A non-attempt — scribble, line, shape nowhere near the
             // letter, clearly wrong letter — is recorded as its own row
@@ -468,9 +464,9 @@ final class PhaseTransitionCoordinator {
             // (`result`) never decides it.
             recordRejectedAttempt(score: score)
             vm.freeWriteAttempt += 1
-            requestFreeWriteRetry(result: nil)
+            requestFreeWriteRetry()
         } else {
-            celebrateFreeWrite(score: score, result: result, finalizedBy: finalizedBy)
+            celebrateFreeWrite(score: score, finalizedBy: finalizedBy)
         }
     }
 
@@ -523,42 +519,26 @@ final class PhaseTransitionCoordinator {
     }
 
     private func celebrateFreeWrite(score: CGFloat,
-                                    result: RecognitionResult?,
                                     finalizedBy: RowFinalization) {
         guard let vm else { return }
-        // Study sessions: no KP reference-line overlay (a learning
-        // intervention), no recognition badge, no praise — all arms end
-        // freeWrite identically with no post-trial feedback (audit C2).
-        if !vm.studyMode {
-            vm.overlayQueue.enqueue(.kpOverlay)
-            if let r = result, r.confidence >= 0.4 {
-                vm.overlayQueue.enqueueBeforeCelebration(.recognitionBadge(r))
-            }
-            // Schule freeWrite uses a generic "Gut gemacht!" — letter-naming
-            // feedback ("Du hast ein K geschrieben!") belongs in Werkstatt
-            // where naming what the model saw is the point. Celebration
-            // "Super gemacht!" follows from `recordSessionCompletion`.
-            vm.speech.speak("Gut gemacht!")
-            if vm.enablePaperTransfer {
-                vm.overlayQueue.enqueue(.paperTransfer(letter: vm.currentLetterName))
-            }
-        }
+        // No KP reference-line overlay (a learning intervention), no
+        // recognition badge, no praise: all arms end freeWrite identically
+        // with no post-trial feedback (audit C2). The casual path's
+        // `!studyMode` branch that enqueued them and spoke "Gut gemacht!"
+        // was deleted (COVGAP16; last present at 8e14d425): studyMode is
+        // true in every build (`StudyBuild.resolveStudyMode`).
         // Final-phase advance — sets isLetterSessionComplete but
         // leaves currentPhase at .freeWrite; returns false.
         _ = vm.phaseController.advance(score: score)
         recordSessionCompletion(finalizedBy: finalizedBy)
     }
 
-    private func requestFreeWriteRetry(result: RecognitionResult?) {
+    private func requestFreeWriteRetry() {
         guard let vm else { return }
         vm.didCompleteCurrentLetter = false   // a retry re-opens the production
-        // Visual badge (casual path only) so the child sees what the model
-        // thought; a study session shows no overlay at all (audit C2).
-        // No letter-naming verbal mirror in Schule — that belongs in
-        // Werkstatt. "Probier's nochmal" below is the audio retry cue.
-        if !vm.studyMode, let result, result.confidence >= 0.4 {
-            vm.overlayQueue.enqueue(.recognitionBadge(result))
-        }
+        // A retry shows no overlay (audit C2); "Probier's nochmal" below is
+        // the audio retry cue. (The casual path's recognition badge was
+        // deleted, COVGAP16; last present at 8e14d425.)
         // Reset freeWrite state so the next stroke starts clean.
         vm.clearRecognitionForRetry()
         vm.touchDispatcher.resetTouchState()
@@ -566,9 +546,10 @@ final class PhaseTransitionCoordinator {
         if vm.letters.indices.contains(vm.letterIndex) {
             vm.reloadStrokeCheckpoints(for: vm.letters[vm.letterIndex])
         }
-        // `clearAll` also drops the guided score the Schule world's
-        // transition card reads; a retry is still the same letter's
-        // free writing, so it is carried over.
+        // `clearAll` also drops the guided score; a retry is still the
+        // same letter's free writing, so it is carried over. (Its reader,
+        // the Schule world's transition card, was deleted in
+        // INTEG-COVGAP14-16.)
         let guidedScore = vm.freeWriteRecorder.lastGuidedScore
         vm.freeWriteRecorder.clearAll()
         vm.freeWriteRecorder.lastGuidedScore = guidedScore
@@ -587,21 +568,14 @@ final class PhaseTransitionCoordinator {
         // after the study auto-advance has moved on (no-op unless armed).
         TracingGeometryTestLog.shared.recordCompletion(of: vm)
         #endif
-        // Study sessions: no celebration overlay, chime, or phrase —
-        // the proctor advances via the nav arrows (audit C1/C2). The
-        // chime/prompt calls below are the casual path's per-letter
-        // celebration and are skipped under studyMode on purpose. (This
-        // used to say `prompts` is NullPromptPlayer there; since P3 a study
-        // session's prompts are the real, recorded voiceover.) The study's
-        // one celebration is now at the end of the final test (r27).
-        if !vm.studyMode {
-            vm.overlayQueue.enqueue(.celebration(stars: vm.phaseController.starsEarned))
-            // Same chime + "Super gemacht!" regardless of star count so a
-            // 1-star child still hears genuine encouragement.
-            vm.prompts.playSuccessChime()
-            vm.prompts.play(.celebration,
-                            fallbackText: ChildSpeechLibrary.celebration)
-        } else if vm.currentProbe == nil, vm.isLastLetterOfSet, vm.isFinalPassOfLetter {
+        // No per-letter celebration overlay, chime or phrase (audit C1/C2).
+        // The study's one celebration is at the end of the final test
+        // (r27). The casual path's per-letter `.celebration` enqueue, success
+        // chime and "Super gemacht!" (`!studyMode`) were deleted
+        // (INTEG-COVGAP14-16; last present at bb6f74fc): studyMode is true in
+        // every build (`StudyBuild.resolveStudyMode`). `beginFinalTestPause`
+        // keeps its own studyMode guard.
+        if vm.currentProbe == nil, vm.isLastLetterOfSet, vm.isFinalPassOfLetter {
             // THE END OF THE CHILD'S TRAINING (protocol r27). The one study
             // celebration, "Super gemacht!", used to play here and finish the
             // set. It moves to the end of the FINAL TEST (`finishFinalTest`):
@@ -780,21 +754,10 @@ final class PhaseTransitionCoordinator {
         }
         // The store isn't @Observable; this mirror is the SwiftUI bridge.
         vm.refreshProgressMirror()
-        // Study sessions: no streak accrual, no badge unlock overlays —
-        // reward systems are off so all arms are identical (audit C2).
-        if !vm.studyMode {
-            let newRewards = vm.streakStore.recordSession(
-                date: Date(),
-                lettersCompleted: lettersToRecord,
-                accuracy: accuracy,
-                dailyGoalReached: vm.completionsToday >= vm.dailyGoal   // progress was committed above
-            )
-            // Slot freshly-unlocked badges ahead of the celebration the
-            // child is already expecting.
-            for event in newRewards {
-                vm.overlayQueue.enqueueBeforeCelebration(.rewardCelebration(event))
-            }
-        }
+        // No streak accrual, no badge unlock overlays: reward systems are
+        // off so all arms are identical (audit C2). The casual path's
+        // `!studyMode` streak/`.rewardCelebration` block was deleted
+        // (INTEG-COVGAP14-16; last present at bb6f74fc).
         // `wallClock` includes backgrounded time; `duration` excludes it.
         let wallClock = vm.letterLoadedDate.map { Date().timeIntervalSince($0) }
         let device = vm.detector.effectiveKind.rawValue

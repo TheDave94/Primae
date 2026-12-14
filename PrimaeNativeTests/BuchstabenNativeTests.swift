@@ -344,18 +344,18 @@ import AVFoundation
 
     @Test func overlayQueue_displaysFirstEnqueuedImmediately() {
         let q = OverlayQueueManager()
-        q.enqueue(.kpOverlay)
-        if case .kpOverlay = q.currentOverlay {} else {
-            #expect(Bool(false), "Expected .kpOverlay as current overlay")
+        q.enqueue(.rewardCelebration(.firstLetter))
+        if case .rewardCelebration = q.currentOverlay {} else {
+            #expect(Bool(false), "Expected the reward badge as current overlay")
         }
     }
 
     @Test func overlayQueue_secondOverlayWaitsBehindFirst() {
         let q = OverlayQueueManager()
-        q.enqueue(.kpOverlay)
+        q.enqueue(.rewardCelebration(.firstLetter))
         q.enqueue(.celebration(stars: 3))
         // First overlay still on screen, second is queued.
-        if case .kpOverlay = q.currentOverlay {} else {
+        if case .rewardCelebration = q.currentOverlay {} else {
             #expect(Bool(false), "First overlay must be displayed before second is queued")
         }
         #expect(q.pendingCount == 1)
@@ -363,7 +363,7 @@ import AVFoundation
 
     @Test func overlayQueue_dismissAdvancesToNext() {
         let q = OverlayQueueManager()
-        q.enqueue(.kpOverlay)
+        q.enqueue(.rewardCelebration(.firstLetter))
         q.enqueue(.celebration(stars: 3))
         q.dismiss()
         // After dismissing the head, the queue should advance to the celebration.
@@ -376,7 +376,7 @@ import AVFoundation
     @Test func overlayQueue_resetClearsCurrentAndPending() {
         let q = OverlayQueueManager()
         q.enqueue(.celebration(stars: 3))
-        q.enqueue(.kpOverlay)
+        q.enqueue(.rewardCelebration(.firstLetter))
         q.reset()
         #expect(q.currentOverlay == nil)
         #expect(q.pendingCount == 0)
@@ -537,25 +537,6 @@ struct ChildSpeechLibraryTests {
         let all = LearningPhase.allCases.map { ChildSpeechLibrary.phaseEntry($0) }
         #expect(Set(all).count == all.count,
                 "every phase must get a distinct cue, or a child cannot tell them apart: \(all)")
-    }
-
-    @Test("Praise tier maps to encouraging German phrases")
-    func praiseTier() {
-        #expect(ChildSpeechLibrary.praise(starsEarned: 4).contains("perfekt"))
-        #expect(ChildSpeechLibrary.praise(starsEarned: 3).contains("Toll"))
-        #expect(ChildSpeechLibrary.praise(starsEarned: 0).contains("nochmal"))
-    }
-
-    @Test("Recognition phrase is silent on low-confidence wrong predictions")
-    func recognitionSilentOnLowConfidenceWrong() {
-        let result = RecognitionResult(
-            predictedLetter: "O",
-            confidence: 0.55,        // mid-confidence
-            topThree: [.init(letter: "O", confidence: 0.55)],
-            isCorrect: false          // wrong letter
-        )
-        #expect(ChildSpeechLibrary.recognition(result, expected: "A").isEmpty,
-                "Mid-confidence wrong predictions stay silent so the child isn't confused")
     }
 
     @Test("NullSpeechSynthesizer captures every spoken line")

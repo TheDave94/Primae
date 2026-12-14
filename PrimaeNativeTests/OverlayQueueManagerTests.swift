@@ -1,32 +1,25 @@
 // Coverage for the overlay scheduler that serialises post-freeWrite
-// feedback (KP overlay, recognition badge, paper transfer, celebration).
-// Pins the canonical ordering rules — especially `enqueueBeforeCelebration`
-// which lets a late-arriving CoreML recognition badge slot ahead of an
-// already-queued celebration without resetting the queue.
+// feedback (reward badge, celebration): enqueue order, dismiss, reset and
+// the timed auto-advance. (The KP overlay and the recognition badge were
+// deleted, COVGAP16; the timed, non-blocking role they played in these
+// tests is now played by `.rewardCelebration`. `enqueueBeforeCelebration`
+// and its five ordering tests were deleted with its last caller, the
+// casual streak block of `commitCompletion`, INTEG-COVGAP14-16.)
 
 import Testing
 import Foundation
 @testable import PrimaeNative
 
-private func sampleResult(_ predicted: String = "A",
-                          confidence: CGFloat = 0.9,
-                          isCorrect: Bool = true) -> RecognitionResult {
-    RecognitionResult(
-        predictedLetter: predicted,
-        confidence: confidence,
-        topThree: [.init(letter: predicted, confidence: confidence)],
-        isCorrect: isCorrect
-    )
-}
+/// Two distinct timed, non-blocking overlays.
+private let firstBadge = CanvasOverlay.rewardCelebration(.firstLetter)
+private func badge(_ event: RewardEvent) -> CanvasOverlay { .rewardCelebration(event) }
 
 @Suite(.isolatedDefaults) @MainActor struct OverlayQueueManagerTests {
 
     // MARK: - Default duration table
 
     @Test func defaultDuration_perCase() {
-        #expect(CanvasOverlay.kpOverlay.defaultDuration == 3.0)
-        #expect(CanvasOverlay.recognitionBadge(sampleResult()).defaultDuration == 3.0)
-        #expect(CanvasOverlay.paperTransfer(letter: "A").defaultDuration == nil)
+        #expect(CanvasOverlay.rewardCelebration(.streakWeek).defaultDuration == 2.5)
         #expect(CanvasOverlay.celebration(stars: 3).defaultDuration == nil)
     }
 
@@ -34,130 +27,42 @@ private func sampleResult(_ predicted: String = "A",
 
     @Test func enqueue_intoEmptyQueue_showsImmediately() {
         let q = OverlayQueueManager()
-        q.enqueue(.kpOverlay)
-        #expect(q.currentOverlay == .kpOverlay)
+        q.enqueue(firstBadge)
+        #expect(q.currentOverlay == firstBadge)
         #expect(q.pendingCount == 0)
     }
 
     @Test func enqueue_whileOverlayActive_buffersBehind() {
         let q = OverlayQueueManager()
-        q.enqueue(.kpOverlay)
+        q.enqueue(firstBadge)
         q.enqueue(.celebration(stars: 3))
-        #expect(q.currentOverlay == .kpOverlay)
+        #expect(q.currentOverlay == firstBadge)
         #expect(q.pendingCount == 1)
     }
 
     @Test func enqueue_severalIntoEmptyQueue_firstShownRestQueued() {
         let q = OverlayQueueManager()
-        q.enqueue(.kpOverlay)
-        q.enqueue(.paperTransfer(letter: "B"))
+        q.enqueue(firstBadge)
+        q.enqueue(badge(.dailyGoalMet))
         q.enqueue(.celebration(stars: 2))
-        #expect(q.currentOverlay == .kpOverlay)
+        #expect(q.currentOverlay == firstBadge)
         #expect(q.pendingCount == 2)
-    }
-
-    // MARK: - enqueueBeforeCelebration
-
-    @Test func enqueueBeforeCelebration_inserts_aheadOfQueuedCelebration() {
-        let q = OverlayQueueManager()
-        q.enqueue(.kpOverlay)
-        q.enqueue(.paperTransfer(letter: "B"))
-        q.enqueue(.celebration(stars: 3))
-        // Late-arriving badge must sit ahead of both `paperTransfer` and
-        // `celebration` so the canonical order is preserved
-        // (kpOverlay → recognitionBadge → paperTransfer → celebration).
-        // Inserting only ahead of `celebration` would push the badge past
-        // the paper-transfer self-assessment.
-        q.enqueueBeforeCelebration(.recognitionBadge(sampleResult("B")))
-        #expect(q.currentOverlay == .kpOverlay)
-        q.dismiss()
-        #expect(q.currentOverlay == .recognitionBadge(sampleResult("B")))
-        q.dismiss()
-        #expect(q.currentOverlay == .paperTransfer(letter: "B"))
-        q.dismiss()
-        #expect(q.currentOverlay == .celebration(stars: 3))
-    }
-
-    @Test func enqueueBeforeCelebration_withoutQueuedCelebration_appends() {
-        let q = OverlayQueueManager()
-        q.enqueue(.kpOverlay)
-        q.enqueueBeforeCelebration(.recognitionBadge(sampleResult("C")))
-        #expect(q.currentOverlay == .kpOverlay)
-        q.dismiss()
-        #expect(q.currentOverlay == .recognitionBadge(sampleResult("C")))
-    }
-
-    @Test func enqueueBeforeCelebration_intoEmptyQueue_showsImmediately() {
-        let q = OverlayQueueManager()
-        q.enqueueBeforeCelebration(.recognitionBadge(sampleResult("D")))
-        #expect(q.currentOverlay == .recognitionBadge(sampleResult("D")))
-        #expect(q.pendingCount == 0)
-    }
-
-    /// When CoreML inference finishes after the celebration is already
-    /// the active overlay, the badge must interrupt — push the celebration
-    /// back to position 0 in the queue, become the new currentOverlay,
-    /// and let the queue resume to the celebration after the badge
-    /// auto-advances.
-    @Test func enqueueBeforeCelebration_whenCelebrationAlreadyActive() {
-        let q = OverlayQueueManager()
-        q.enqueue(.celebration(stars: 2))
-        // Celebration is now the active overlay (modal, no auto-advance).
-        #expect(q.currentOverlay == .celebration(stars: 2))
-        q.enqueueBeforeCelebration(.recognitionBadge(sampleResult("Z")))
-        // Badge interrupts — celebration is queued behind it.
-        #expect(q.currentOverlay == .recognitionBadge(sampleResult("Z")))
-        #expect(q.pendingCount == 1)
-        q.dismiss()
-        #expect(q.currentOverlay == .celebration(stars: 2))
-    }
-
-    /// Same interrupt path when paperTransfer is the already-active modal.
-    /// Badge must come ahead of paperTransfer so the canonical
-    /// post-freeWrite order (kpOverlay → recognitionBadge → paperTransfer
-    /// → celebration) is preserved no matter how late inference returns.
-    @Test func enqueueBeforeCelebration_whenPaperTransferAlreadyActive() {
-        let q = OverlayQueueManager()
-        q.enqueue(.paperTransfer(letter: "Z"))
-        #expect(q.currentOverlay == .paperTransfer(letter: "Z"))
-        q.enqueueBeforeCelebration(.recognitionBadge(sampleResult("Z")))
-        #expect(q.currentOverlay == .recognitionBadge(sampleResult("Z")))
-        #expect(q.pendingCount == 1)
-        q.dismiss()
-        #expect(q.currentOverlay == .paperTransfer(letter: "Z"))
-    }
-
-    @Test func enqueueBeforeCelebration_picksFirstCelebrationWhenMany() {
-        let q = OverlayQueueManager()
-        q.enqueue(.kpOverlay)
-        q.enqueue(.celebration(stars: 1))
-        q.enqueue(.celebration(stars: 2)) // unusual but not invalid
-        q.enqueueBeforeCelebration(.recognitionBadge(sampleResult("E")))
-        // Badge should land ahead of the FIRST celebration: order should be
-        // KP → badge → celebration(1) → celebration(2).
-        #expect(q.currentOverlay == .kpOverlay)
-        q.dismiss()
-        #expect(q.currentOverlay == .recognitionBadge(sampleResult("E")))
-        q.dismiss()
-        #expect(q.currentOverlay == .celebration(stars: 1))
-        q.dismiss()
-        #expect(q.currentOverlay == .celebration(stars: 2))
     }
 
     // MARK: - Dismiss
 
     @Test func dismiss_advancesToNextQueued() {
         let q = OverlayQueueManager()
-        q.enqueue(.kpOverlay)
-        q.enqueue(.paperTransfer(letter: "F"))
+        q.enqueue(firstBadge)
+        q.enqueue(.celebration(stars: 1))
         q.dismiss()
-        #expect(q.currentOverlay == .paperTransfer(letter: "F"))
+        #expect(q.currentOverlay == .celebration(stars: 1))
         #expect(q.pendingCount == 0)
     }
 
     @Test func dismiss_drainsToIdleWhenQueueEmpty() {
         let q = OverlayQueueManager()
-        q.enqueue(.kpOverlay)
+        q.enqueue(firstBadge)
         q.dismiss()
         #expect(q.currentOverlay == nil)
         #expect(q.pendingCount == 0)
@@ -174,8 +79,8 @@ private func sampleResult(_ predicted: String = "A",
 
     @Test func reset_clearsActiveAndQueued() {
         let q = OverlayQueueManager()
-        q.enqueue(.kpOverlay)
-        q.enqueue(.paperTransfer(letter: "G"))
+        q.enqueue(firstBadge)
+        q.enqueue(badge(.centuryClub))
         q.enqueue(.celebration(stars: 1))
         q.reset()
         #expect(q.currentOverlay == nil)
@@ -200,7 +105,7 @@ private func sampleResult(_ predicted: String = "A",
         // queue state.
         let fakeSleeper: Sleeper = { _ in await Task.yield() }
         let q = OverlayQueueManager(sleeper: fakeSleeper)
-        q.enqueue(.kpOverlay, duration: 0.05)
+        q.enqueue(firstBadge, duration: 0.05)
         q.enqueue(.celebration(stars: 1))
         // Poll to a deadline rather than yielding a FIXED number of times
         // (2026-09-17). A fixed count is a bet on the scheduler, and the
@@ -225,18 +130,18 @@ private func sampleResult(_ predicted: String = "A",
     }
 
     @Test func modalOverlay_doesNotAutoAdvance() async {
-        // Modal overlays (paperTransfer, celebration) carry nil duration
+        // The modal overlay (celebration) carries nil duration
         // and must wait for an explicit dismiss — no timer should fire.
         // No sleeper involvement at all (the queue skips arming the
         // advance Task when duration is nil), so this stays fully
         // synchronous.
         let q = OverlayQueueManager()
-        q.enqueue(.paperTransfer(letter: "H"))
+        q.enqueue(.celebration(stars: 2))
         q.enqueue(.celebration(stars: 1))
         // A few yields prove the absence of a timer — without an arm,
         // nothing advances regardless of how much we yield.
         for _ in 0..<5 { await Task.yield() }
-        #expect(q.currentOverlay == .paperTransfer(letter: "H"))
+        #expect(q.currentOverlay == .celebration(stars: 2))
         #expect(q.pendingCount == 1)
     }
 }

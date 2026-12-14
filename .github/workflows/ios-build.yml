@@ -1001,6 +1001,12 @@ jobs:
           # the other way round: none of these names may be DECLARED again
           # under PrimaeNative/ or Primae/. Restoring the casual path is a
           # deliberate act that edits this list in the same change.
+          # From RetrievalScheduler on: the dead retrieval, paper-transfer,
+          # KP-overlay and recognition-badge names deleted by COVGAP14
+          # (last present at 85988e6e), COVGAP15 (ab35d20c) and COVGAP16
+          # (8e14d425); from enqueueBeforeCelebration on, the casual
+          # !studyMode leftovers deleted by INTEG-COVGAP14-16 (bb6f74fc);
+          # docs/DECISIONS.md, R-120 follow-ups.
           # -------------------------------------------------------------
           sym_in_bundle() { # $1=bundle $2=pattern -> files whose symbols match
             machos "$1" | while read -r f; do
@@ -1027,7 +1033,44 @@ jobs:
                     PracticeTrendChart
                     variantToggle
                     LocalNotificationScheduler
-                    DailyReminderPolicy"
+                    DailyReminderPolicy
+                    RetrievalScheduler
+                    retrievalScheduler
+                    retrievalCounterKey
+                    enableRetrievalPrompts
+                    retrievalPrompt
+                    retrievalDistractors
+                    submitRetrievalAnswer
+                    offPath
+                    retrievalQuestion
+                    retrievalAttempts
+                    recordRetrievalAttempt
+                    phaseDirect
+                    praise0
+                    praise1
+                    praise2
+                    praise3
+                    praise4
+                    paperShow
+                    paperWrite
+                    paperAssess
+                    paperTransfer
+                    enablePaperTransfer
+                    submitPaperTransfer
+                    paperTransferShow
+                    paperTransferWrite
+                    paperTransferAssess
+                    paperTransferScore
+                    recordPaperTransferScore
+                    kpOverlay
+                    recognitionBadge
+                    isQueueShowingKPOverlay
+                    enqueueBeforeCelebration
+                    isBlocking
+                    feedbackCard
+                    guidedFeedbackCard
+                    formFeedbackCard
+                    freeWritePath"
           if [ "$CFG" = Debug-Study ]; then
             for sym in $REMOVED_SURFACES; do
               decl=$(grep -rnEw --include='*.swift' "(struct|class|enum|protocol|func|var|let|case|actor) +$sym" PrimaeNative Primae || true)

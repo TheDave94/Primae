@@ -2,8 +2,7 @@
 // PrimaeNative
 //
 // Serialises canvas overlays so the child never sees stacked
-// feedback (Fréchet badge + KP diagram + recognition chip +
-// celebration all at once). Each overlay runs for its own duration,
+// feedback (a reward badge and the celebration at once). Each overlay runs for its own duration,
 // then the queue auto-advances. While the queue is empty, the canvas
 // returns to interactive state.
 //
@@ -13,55 +12,32 @@
 import CoreGraphics
 import Foundation
 
-/// One queued canvas overlay. Canonical post-freeWrite order is
-/// `kpOverlay → recognitionBadge → paperTransfer → celebration`; modal
-/// overlays (paperTransfer, celebration, retrievalPrompt) use
-/// `defaultDuration == nil` so they wait for an explicit `.dismiss()`.
+/// One queued canvas overlay. The modal overlay (celebration) uses
+/// `defaultDuration == nil` so it waits for an explicit `.dismiss()`.
+/// (`enqueueBeforeCelebration`, which slotted a reward badge in before the
+/// celebration, was deleted with its last caller, INTEG-COVGAP14-16; last
+/// present at `bb6f74fc`.)
+/// (`.paperTransfer` sat before celebration until COVGAP15 deleted it, last
+/// present at `ab35d20c`; `.kpOverlay` and `.recognitionBadge` led the order
+/// until COVGAP16 deleted them, last present at `8e14d425`.)
 enum CanvasOverlay: Equatable, Sendable {
-    /// KP (Knowledge of Performance) overlay with the reference path
-    /// drawn over the child's trace.
-    case kpOverlay
-    /// CoreML recognition badge when confidence ≥ 0.4.
-    case recognitionBadge(RecognitionResult)
-    /// Paper-transfer self-assessment modal. Modal: no auto-dismiss.
-    case paperTransfer(letter: String)
     /// Phase- / letter-complete celebration. Modal.
     case celebration(stars: Int)
     /// Newly-unlocked achievement (firstLetter, 7-day streak, …).
     /// Auto-advances after 2.5 s so it doesn't block celebration; the
     /// persistent display lives in FortschritteWorldView.
     case rewardCelebration(RewardEvent)
-    /// Spaced-retrieval recognition prompt. Plays the letter's audio
-    /// and shows three candidates; outcome lands on
-    /// `LetterProgress.retrievalAttempts`. Modal.
-    case retrievalPrompt(letter: String, distractors: [String])
-
-    /// Whether an in-flight instance of this overlay is INTERRUPTED by a
-    /// later `enqueueBeforeCelebration` rather than allowed to finish.
-    ///
-    /// Deliberately NOT the same set as "modal" (`defaultDuration == nil`),
-    /// which also contains `.retrievalPrompt`. Retrieval fires pre-trace
-    /// and the interrupting caller runs post-freeWrite, so the two cannot
-    /// be on screen together; naming the concept separately records that
-    /// rather than leaving it to be re-derived from two inline case lists.
-    var isBlocking: Bool {
-        switch self {
-        case .paperTransfer, .celebration:                      return true
-        case .kpOverlay, .recognitionBadge,
-             .rewardCelebration, .retrievalPrompt:              return false
-        }
-    }
 
     /// Default display duration. `nil` means modal — only an explicit
-    /// `.dismiss()` advances the queue.
+    /// `.dismiss()` advances the queue. (The modal set also held
+    /// `.retrievalPrompt` until COVGAP14 deleted it; last present at
+    /// `85988e6e`. `isBlocking` was read only by `enqueueBeforeCelebration`
+    /// and was deleted with it, INTEG-COVGAP14-16; last present at
+    /// `bb6f74fc`.)
     var defaultDuration: TimeInterval? {
         switch self {
-        case .kpOverlay:          return 3.0
-        case .recognitionBadge:   return 3.0
-        case .paperTransfer:      return nil   // modal: wait for child
         case .celebration:        return nil   // modal: wait for child
         case .rewardCelebration:  return 2.5
-        case .retrievalPrompt:    return nil   // modal: wait for child
         }
     }
 }
@@ -105,36 +81,6 @@ final class OverlayQueueManager {
     func enqueue(_ overlay: CanvasOverlay, duration: TimeInterval? = nil) {
         let d = duration ?? overlay.defaultDuration
         queue.append((overlay, d))
-        if currentOverlay == nil {
-            advance()
-        }
-    }
-
-    /// Slot `overlay` into the queue ahead of the first queued
-    /// `.paperTransfer` or `.celebration`, or append if neither is
-    /// queued. Preserves canonical post-freeWrite order even when
-    /// CoreML inference arrives late. If a blocking modal is already
-    /// the active overlay, it is pushed back to queue position 0 and
-    /// the inserted overlay becomes the new current overlay.
-    func enqueueBeforeCelebration(_ overlay: CanvasOverlay,
-                                   duration: TimeInterval? = nil) {
-        let d = duration ?? overlay.defaultDuration
-        // A blocking overlay on screen is interrupted: re-enqueue it at
-        // the front, insert this one ahead of it.
-        if let saved = currentOverlay, saved.isBlocking {
-            advanceTask?.cancel()
-            advanceTask = nil
-            currentOverlay = nil
-            queue.insert((saved, saved.defaultDuration), at: 0)
-            queue.insert((overlay, d), at: 0)
-            advance()
-            return
-        }
-        if let idx = queue.firstIndex(where: { $0.overlay.isBlocking }) {
-            queue.insert((overlay, d), at: idx)
-        } else {
-            queue.append((overlay, d))
-        }
         if currentOverlay == nil {
             advance()
         }

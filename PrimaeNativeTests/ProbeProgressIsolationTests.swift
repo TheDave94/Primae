@@ -19,7 +19,6 @@ private final class RecordingProgressStore: ProgressStoring {
         completions += 1
         if recognitionResult != nil { recognitionsRecorded += 1 }
     }
-    func recordPaperTransferScore(for letter: String, score: Double) {}
     func recordVariantUsed(for letter: String, variantID: String?) {}
     func recordRecognitionSample(letter: String, result: RecognitionResult) {
         samples += 1

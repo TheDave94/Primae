@@ -704,8 +704,7 @@ final class FinalTestRig {
         #expect(rows.count == 1, "expected one final-test row, got \(rows.count)")
         #expect(rows.first?.completed == true, "a final-test letter must be recorded as completed")
         #expect(!rig.prompts.keys.dropFirst(promptsBefore).contains(.retryCue), "a retry cue played")
-        let praise: [PromptPlayer.PromptKey] = [.praise0, .praise1, .praise2, .praise3, .praise4]
-        #expect(Set(rig.prompts.keys.dropFirst(promptsBefore)).isDisjoint(with: praise), "praise was spoken")
+        // No praise either: the praise keys no longer exist (COVGAP15).
         #expect(rig.vm.currentProbe == .finalTest && rig.vm.didCompleteCurrentLetter,
                 "the letter was reopened for another attempt")
     }

@@ -372,8 +372,7 @@ import Foundation
                             "de.flamingistan.primae.thesisConditionOverride",
                             "de.flamingistan.primae.audioConditionOverride",
                             "de.flamingistan.primae.trainedSubsetOverride",
-                            "de.flamingistan.primae.participantActivity",
-                            RetrievalScheduler.counterKey]
+                            "de.flamingistan.primae.participantActivity"]
         for k in identityKeys { defaults.set("v", forKey: k) }
         defaults.set(true, forKey: StudyBuild.studyModeDefaultsKey)
         ParticipantStore.withdrawCurrentParticipant(defaults: defaults)

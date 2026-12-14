@@ -25,7 +25,7 @@ import CoreHaptics
 
     @Test func fire_allEventTypes_recorded() {
         let engine = NullHapticEngine()
-        let all: [HapticEvent] = [.strokeBegan, .strokeCompleted, .letterCompleted, .offPath]
+        let all: [HapticEvent] = [.strokeBegan, .strokeCompleted, .letterCompleted]
         all.forEach { engine.fire($0) }
         #expect(engine.firedEvents == all)
     }
@@ -33,10 +33,10 @@ import CoreHaptics
     @Test func fire_order_preserved() {
         let engine = NullHapticEngine()
         engine.fire(.strokeBegan)
-        engine.fire(.offPath)
+        engine.fire(.letterCompleted)
         engine.fire(.strokeCompleted)
         #expect(engine.firedEvents[0] == .strokeBegan)
-        #expect(engine.firedEvents[1] == .offPath)
+        #expect(engine.firedEvents[1] == .letterCompleted)
         #expect(engine.firedEvents[2] == .strokeCompleted)
     }
 
@@ -68,7 +68,7 @@ import CoreHaptics
 
     @Test func differentCases_notEqual() {
         #expect(HapticEvent.strokeBegan != .strokeCompleted)
-        #expect(HapticEvent.offPath != .letterCompleted)
+        #expect(HapticEvent.strokeCompleted != .letterCompleted)
     }
 }
 
@@ -210,7 +210,7 @@ import CoreHaptics
     func fallsBackWithoutHardware() {
         let fallback = NullHapticEngine()
         let engine = CoreHapticsEngine(fallback: fallback)
-        let all: [HapticEvent] = [.strokeBegan, .strokeCompleted, .letterCompleted, .offPath]
+        let all: [HapticEvent] = [.strokeBegan, .strokeCompleted, .letterCompleted]
         engine.prepare()
         all.forEach { engine.fire($0) }
         #expect(fallback.prepareCallCount == 1)

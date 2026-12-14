@@ -268,7 +268,7 @@ fileprivate typealias Drawing = [[CGPoint]]
     func scribbleIsRejectedAndRecorded() throws {
         try withStudyVM { vm, store, prompts in
             draw(try scribbleFor(vm), into: vm)
-            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.1, result: nil)
+            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.1)
 
             let rows = freeWriteRows(store)
             #expect(rows.count == 1)
@@ -290,7 +290,7 @@ fileprivate typealias Drawing = [[CGPoint]]
     func realLetterAcceptedFirstTime() throws {
         try withStudyVM { vm, store, prompts in
             draw(letter(try #require(vm.strokeTracker.definition)), into: vm)
-            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.9, result: nil)
+            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.9)
             let row = try #require(freeWriteRows(store).only)
             #expect(row.completed && row.freeWriteAttempt == 1 && row.attemptCheckPassed == true)
             #expect(prompts.count(.retryCue) == 0)
@@ -303,7 +303,7 @@ fileprivate typealias Drawing = [[CGPoint]]
         try withStudyVM { vm, store, prompts in
             for _ in 1...(FreeWriteAttemptCheck.maxRetries + 1) {
                 draw(try scribbleFor(vm), into: vm)
-                vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.1, result: nil)
+                vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.1)
             }
             let rows = freeWriteRows(store)
             #expect(rows.map(\.freeWriteAttempt) == [1, 2, 3])
@@ -320,7 +320,7 @@ fileprivate typealias Drawing = [[CGPoint]]
             #expect(vm.startColdProbe(letter: "A", kind: .pretest) == nil)
             vm.phaseController.resume(at: .freeWrite)
             draw(try scribbleFor(vm), into: vm)
-            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.1, result: nil)
+            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.1)
             let row = try #require(freeWriteRows(store).only)
             #expect(row.completed && row.probe == StudyProbe.pretest.rawValue)
             #expect(row.attemptCheckPassed == false && row.freeWriteAttempt == 1)
@@ -332,7 +332,7 @@ fileprivate typealias Drawing = [[CGPoint]]
     func proctorClosedNeverRetries() throws {
         try withStudyVM { vm, store, prompts in
             draw(try scribbleFor(vm), into: vm)
-            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.1, result: nil, finalizedBy: .navigation)
+            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.1, finalizedBy: .navigation)
             let row = try #require(freeWriteRows(store).only)
             #expect(row.completed && row.finalizedBy == RowFinalization.navigation.rawValue)
             #expect(prompts.count(.retryCue) == 0)
@@ -343,7 +343,7 @@ fileprivate typealias Drawing = [[CGPoint]]
     func attemptResetsOnLoad() throws {
         try withStudyVM { vm, _, _ in
             draw(try scribbleFor(vm), into: vm)
-            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.1, result: nil)
+            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.1)
             #expect(vm.freeWriteAttempt == 2)
             vm.loadLetter(name: "F")
             #expect(vm.freeWriteAttempt == 1)
@@ -354,9 +354,9 @@ fileprivate typealias Drawing = [[CGPoint]]
     func completionRateIgnoresRejectedAttempts() throws {
         try withStudyVM { vm, store, _ in
             draw(try scribbleFor(vm), into: vm)
-            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.1, result: nil)
+            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.1)
             draw(letter(try #require(vm.strokeTracker.definition)), into: vm)
-            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.9, result: nil)
+            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.9)
             #expect(freeWriteRows(store).map(\.completed) == [false, true])
             #expect(store.snapshot.phaseCompletionRates[LearningPhase.freeWrite.rawName] == 1.0)
         }
@@ -501,7 +501,7 @@ fileprivate typealias Drawing = [[CGPoint]]
         try withStudyVM { vm, store, _ in
             let calls = countEvaluations(vm)
             draw(letter(try #require(vm.strokeTracker.definition)), into: vm)
-            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.9, result: nil)
+            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.9)
             let row = try #require(freeWriteRows(store).only)
             #expect(row.completed && row.attemptCheckPassed == true && row.attemptCheckScore != nil)
             #expect(calls() == 1, "the check ran \(calls()) times over one production")
@@ -513,7 +513,7 @@ fileprivate typealias Drawing = [[CGPoint]]
         try withStudyVM { vm, store, _ in
             let calls = countEvaluations(vm)
             draw(try scribbleFor(vm), into: vm)
-            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.1, result: nil)
+            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.1)
             let row = try #require(freeWriteRows(store).only)
             #expect(!row.completed && row.attemptCheckPassed == false && row.attemptCheckScore != nil)
             #expect(calls() == 1, "the check ran \(calls()) times over one production")
@@ -525,10 +525,10 @@ fileprivate typealias Drawing = [[CGPoint]]
         try withStudyVM { vm, store, _ in
             let calls = countEvaluations(vm)
             draw(try scribbleFor(vm), into: vm)
-            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.1, result: nil)
+            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.1)
             #expect(calls() == 1)
             draw(letter(try #require(vm.strokeTracker.definition)), into: vm)
-            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.9, result: nil)
+            vm.phaseTransitions.completePostFreeWriteRecognition(score: 0.9)
             #expect(calls() == 2, "the second production was answered with the first one's check")
             let rows = freeWriteRows(store)
             #expect(rows.map(\.attemptCheckPassed) == [false, true])

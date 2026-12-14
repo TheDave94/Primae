@@ -32,6 +32,10 @@
 // after `glimpseRestarts`, empty on every phase row here (the fixture's rows
 // carry no recognizer stamp).
 //
+// COVGAP15 (2026-12-14) EXTENSION, by hand: the per-letter block lost its
+// last column, `retrievalAccuracy` (always empty since COVGAP14 deleted its
+// writer); the fixture's `A` row lost its `0.7500` and `M` row one comma.
+//
 // WHEN IT FAILS: either the export format changed or the fixture did. A change
 // to a column, a row family, a number format, a header or an arm key is exactly
 // what this file exists to flag. If the change is DELIBERATE, replace the
@@ -49,9 +53,9 @@ enum GoldenExportExpected {
 # timezone=Europe/Vienna
 # droppedPreEnrolmentRows=2
 
-letter,sessionCount,trend,recognitionSamples,recognitionAvg,speedTrend,freeformCompletionCount,retrievalAccuracy
-A,2,0.250000,3,0.7500,0.5000;0.6250,2,0.7500
-M,1,0.000000,0,,,,
+letter,sessionCount,trend,recognitionSamples,recognitionAvg,speedTrend,freeformCompletionCount
+A,2,0.250000,3,0.7500,0.5000;0.6250,2
+M,1,0.000000,0,,,
 
 date,recordedAt,durationSeconds,wallClockSeconds,condition,inputDevice,letter,audioCondition,studyMode,probe,participantId,rowId,trainedSubset,comparisonConfiguration,protocolRevision
 2026-10-04,2026-10-04T14:15:10.250Z,125.500,140.250,threePhase,pencil,A,phoneme,true,,00000000-0000-0000-0000-00000000D111,00000000-0000-0000-0000-0000000B0001,AFI,,26
@@ -84,7 +88,7 @@ averageRhythmScore,0.2500
 # timezone=Europe/Vienna
 # droppedPreEnrolmentRows=0
 
-letter,sessionCount,trend,recognitionSamples,recognitionAvg,speedTrend,freeformCompletionCount,retrievalAccuracy
+letter,sessionCount,trend,recognitionSamples,recognitionAvg,speedTrend,freeformCompletionCount
 
 date,recordedAt,durationSeconds,wallClockSeconds,condition,inputDevice,letter,audioCondition,studyMode,probe,participantId,rowId,trainedSubset,comparisonConfiguration,protocolRevision
 
@@ -106,7 +110,7 @@ letterByAudioArm,F,spatial,1,0.8125
 # timezone=Europe/Vienna
 # droppedPreEnrolmentRows=0
 
-letter,sessionCount,trend,recognitionSamples,recognitionAvg,speedTrend,freeformCompletionCount,retrievalAccuracy
+letter,sessionCount,trend,recognitionSamples,recognitionAvg,speedTrend,freeformCompletionCount
 
 date,recordedAt,durationSeconds,wallClockSeconds,condition,inputDevice,letter,audioCondition,studyMode,probe,participantId,rowId,trainedSubset,comparisonConfiguration,protocolRevision
 

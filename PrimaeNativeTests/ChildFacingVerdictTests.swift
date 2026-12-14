@@ -6,6 +6,8 @@
 //
 //   1. the freeWrite score→verdict shown to the child
 //      (`SchuleWorldView.feedbackCard`) — extracted to `FreeWriteFeedback`
+//      (the card, a casual `!studyMode` view, was deleted in
+//      INTEG-COVGAP14-16; `FreeWriteFeedback` has no app caller since)
 //   2. the star TOTAL across letters, independently computed in
 //      `SchuleWorldView.totalStars` and `WorldSwitcherRail.starTotal`,
 //      each with a comment claiming it agreed with the other — extracted

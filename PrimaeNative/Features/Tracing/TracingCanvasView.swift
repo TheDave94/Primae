@@ -295,9 +295,6 @@ struct TracingCanvasView: View {
         .contentShape(Rectangle())
     }
 
-    // COMPILED OUT OF THE STUDY BUILD — see the call site's comment
-    // above (`body`'s `.overlay(Group { ... })` for `.kpOverlay`).
-
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .bottomLeading) {

@@ -24,15 +24,6 @@ public enum HapticEvent: Equatable {
     case strokeCompleted
     /// All strokes completed — letter is done.
     case letterCompleted
-    /// A WRONG answer to the spaced-retrieval prompt: its one use is
-    /// `TracingViewModel.submitRetrievalAnswer(letter:correct:)` with
-    /// `correct == false` (a right answer fires `.letterCompleted`). Not a
-    /// tracing event: no touch path fires it. That method has no app caller
-    /// since the retrieval overlay's view was deleted with the casual code
-    /// (R-120, 2026-11-30), and the prompt is never enqueued in a study
-    /// session (`AuditThirdPassTests.retrievalPromptUnreachableUnderStudy`),
-    /// so no study child feels it.
-    case offPath
 }
 
 // MARK: - Null engine (tests / unsupported devices)
@@ -74,8 +65,6 @@ public final class UIKitHapticEngine: HapticEngineProviding {
             heavy.impactOccurred()
         case .letterCompleted:
             notification.notificationOccurred(.success)
-        case .offPath:
-            light.impactOccurred(intensity: 0.3)
         }
     }
 }
@@ -134,8 +123,6 @@ public final class CoreHapticsEngine: HapticEngineProviding {
                 makeTransient(intensity: 0.8, sharpness: 0.5, relativeTime: 0.12),
                 makeTransient(intensity: 0.6, sharpness: 0.3, relativeTime: 0.24)
             ]
-        case .offPath:
-            events = [makeTransient(intensity: 0.2, sharpness: 0.1)]
         }
         do { return try CHHapticPattern(events: events, parameters: []) } catch { return nil }
     }

@@ -92,6 +92,31 @@ import CoreGraphics
                 "a study session stayed on '\(first)' — the study branch of `loadRecommendedLetter` is the only advance path the study build has, since the celebration overlay that used to call it was deleted with the casual code (R-120)")
     }
 
+    /// The test above only asks that the letter CHANGED, and the scheduler
+    /// path changes it too: with the study branch deleted it stayed green
+    /// (mutation, COVGAP14, 2026-12-14). So pin that the study advance IS the
+    /// fixed order — the same letter `nextLetter()` lands on — and that none
+    /// of the scheduler path's side effects (its "Empfohlen" toast, its
+    /// priority capture) happen in a study session.
+    @Test("in a study session, loadRecommendedLetter is nextLetter, not the scheduler")
+    func studyAdvanceIsTheFixedOrderNotTheScheduler() {
+        let vm = studyVM()
+        vm.startParkedLetter()
+        let twin = studyVM()
+        twin.startParkedLetter()
+        #expect(vm.currentLetterName == twin.currentLetterName, "precondition: same start")
+        twin.nextLetter()
+
+        vm.loadRecommendedLetter()
+
+        #expect(vm.currentLetterName == twin.currentLetterName,
+                "study advance went to '\(vm.currentLetterName)', the fixed order goes to '\(twin.currentLetterName)'")
+        #expect(!(vm.toastMessage ?? "").hasPrefix("Empfohlen"),
+                "a study session showed the scheduler's toast: \(vm.toastMessage ?? "")")
+        #expect(vm.lastScheduledLetterPriority == 0,
+                "a study session captured a scheduler priority: \(vm.lastScheduledLetterPriority)")
+    }
+
     /// The counterpart, and the reason the study branch must stay narrow:
     /// outside study mode this call is the celebration's "Weiter", and it
     /// must NOT take the deterministic path — a casual child's letter order

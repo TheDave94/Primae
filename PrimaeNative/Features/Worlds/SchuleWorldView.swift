@@ -58,11 +58,9 @@ struct SchuleWorldView: View {
             case nil:    EmptyView()
             }
 
-            // Post-freeWrite overlays serialise through the queue
-            // (canonical order: kpOverlay → recognitionBadge →
-            // paperTransfer → celebration). The KP overlay is rendered
-            // inside `TracingCanvasView` to reach canvas geometry;
-            // the modals below sit on top of the world chrome.
+            // Post-freeWrite overlays serialise through the queue (a
+            // reward badge before the celebration); the modals below sit
+            // on top of the world chrome.
             queuedModalOverlay
 
             VStack {
@@ -72,24 +70,11 @@ struct SchuleWorldView: View {
                 if !FinalTestRules.hidesChrome(vm.finalTestStage) {
                     topRow
                 }
-                // Feedback cards are reward-class UI — off in study
-                // sessions so all arms end trials identically (audit C2).
-                if let guided = vm.lastGuidedScore,
-                   vm.learningPhase == .freeWrite, !vm.studyMode {
-                    guidedFeedbackCard(score: guided)
-                        .padding(.top, 8)
-                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-                }
-                if let assessment = vm.lastWritingAssessment,
-                   vm.learningPhase == .freeWrite, !vm.studyMode,
-                   !isQueueShowingKPOverlay {
-                    // Form-accuracy row between KP-overlay dismiss and
-                    // the celebration. The opaque celebration modal
-                    // covers this card when it appears.
-                    formFeedbackCard(score: assessment.formAccuracy)
-                        .padding(.top, 8)
-                        .transition(reduceMotion ? .opacity : .opacity)
-                }
+                // No feedback cards: they are reward-class UI, and all arms
+                // end trials identically (audit C2). The casual path's
+                // `!studyMode` "Nachspuren fertig" / "Selbst geschrieben"
+                // cards were deleted (INTEG-COVGAP14-16; last present at
+                // bb6f74fc): studyMode is true in every build.
                 Spacer()
                 if !FinalTestRules.hidesChrome(vm.finalTestStage) {
                     bottomBar
@@ -193,106 +178,21 @@ struct SchuleWorldView: View {
 
     // MARK: - Queue-driven modal overlays
 
-    /// Renders whichever overlay the queue currently has on top —
-    /// except the KP overlay (rendered inside `TracingCanvasView`).
+    /// Renders whichever overlay the queue currently has on top.
     @ViewBuilder
     private var queuedModalOverlay: some View {
         switch vm.overlayQueue.currentOverlay {
-        case .recognitionBadge, .paperTransfer, .celebration,
-             .rewardCelebration, .retrievalPrompt:
+        case .celebration, .rewardCelebration:
             // The views for these casual overlays were deleted with the
-            // casual code (R-120, 2026-11-30; last at 28748c51). The
-            // enqueue sites of all but `.celebration` are `!studyMode`-
-            // gated, and a queued `.celebration` draws nothing by design
-            // (StudyCleanConfigTests' end-of-set tests), so each renders
-            // `EmptyView()` and the switch stays exhaustive.
-            EmptyView()
-        case .kpOverlay:
-            // Rendered inside `TracingCanvasView` — it needs canvas
-            // geometry and reference-stroke data.
+            // casual code (R-120, 2026-11-30; last at 28748c51). Nothing
+            // in the app enqueues either since INTEG-COVGAP14-16 deleted
+            // the casual `!studyMode` enqueue sites (last at bb6f74fc), so
+            // each renders `EmptyView()` and the switch stays exhaustive.
+            // (`.kpOverlay` and `.recognitionBadge` were deleted, COVGAP16.)
             EmptyView()
         case .none:
             EmptyView()
         }
-    }
-
-    /// True while the queue is showing the KP (Knowledge of
-    /// Performance) overlay — suppresses the inline form-accuracy
-    /// card during that window.
-    private var isQueueShowingKPOverlay: Bool {
-        if case .kpOverlay = vm.overlayQueue.currentOverlay { return true }
-        return false
-    }
-
-    // MARK: - Feedback cards
-
-    private func guidedFeedbackCard(score: CGFloat) -> some View {
-        feedbackCard(
-            title: "Nachspuren fertig",
-            score: score,
-            subtitle: "So gut hast du die Linien getroffen."
-        )
-    }
-
-    private func formFeedbackCard(score: CGFloat) -> some View {
-        feedbackCard(
-            title: "Selbst geschrieben",
-            score: score,
-            subtitle: "So ähnlich war deine Form dem Buchstaben."
-        )
-    }
-
-    /// Verbal feedback band above the canvas after freeWrite.
-    /// Child-facing — never shows numeric metrics; star count +
-    /// colour swatch + short German encouragement only. Numeric
-    /// scores live in the research dashboard and CSV/TSV export.
-    private func feedbackCard(title: String, score: CGFloat, subtitle: String) -> some View {
-        // Every threshold and string lives in `FreeWriteFeedback` so it can
-        // be asserted on — this body returns `some View` and is unreachable
-        // from a test (audit 2026-09-20). The rendering below is unchanged.
-        let feedback = FreeWriteFeedback(score: score)
-        let tint: Color
-        switch feedback.tintBand {
-        case .green:  tint = .green
-        case .yellow: tint = .yellow
-        case .orange: tint = .orange
-        }
-        let starsEarned = feedback.starsEarned
-        let praise = feedback.praise
-        return HStack(spacing: 14) {
-            // Mood swatch — colour conveys quality without a number.
-            ZStack {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(tint.opacity(0.22))
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(tint.opacity(0.55), lineWidth: 1)
-                Image(systemName: feedback.symbolName)
-                    .font(.display(FontSize.md))
-                    .foregroundStyle(tint)
-            }
-            .frame(width: 48, height: 48)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body(FontSize.sm, weight: .bold)).foregroundStyle(Color.ink)
-                Text(praise).font(.body(FontSize.xs, weight: .medium)).foregroundStyle(AppSurface.caption)
-            }
-            Spacer()
-            HStack(spacing: 2) {
-                ForEach(0..<3, id: \.self) { idx in
-                    let filled = idx < starsEarned
-                    Image(systemName: filled ? "star.fill" : "star")
-                        .font(.footnote)
-                        .foregroundStyle(filled ? AppSurface.starGold : Color.starEmpty)
-                }
-            }
-        }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(AppSurface.card, in: RoundedRectangle(cornerRadius: Radii.md))
-        .overlay(RoundedRectangle(cornerRadius: Radii.md).stroke(tint.opacity(0.55), lineWidth: 1))
-        .shadow(color: Color.ink.opacity(0.08), radius: 6, y: 2)
-        .padding(.horizontal, 16)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title): \(praise) \(subtitle)")
     }
 
     // MARK: - Top row (letter pill)

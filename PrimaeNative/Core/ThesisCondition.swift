@@ -197,19 +197,12 @@ enum ParticipantStore {
         UserDefaults.standard.set(id, forKey: activityKey)
     }
 
-    /// Spaced-retrieval counter key (per participant), READ FROM its
-    /// owner rather than mirrored. Reset for a new participant so the
-    /// retrieval cadence restarts; a divergence here would leave a fresh
-    /// enrollee inheriting the previous child's cadence, silently.
-    private static let retrievalCounterKey = RetrievalScheduler.counterKey
-
     /// Resets participant IDENTITY for a fresh enrollee on a shared study
     /// device, returning the new UUID. Generates a new `participantId`
     /// (which re-derives BOTH arm axes via their independent UUID-modulo
     /// bytes — `ThesisCondition` on byte 0, `PilotAudioCondition` on byte
     /// 15), clears both researcher overrides (so the new UUID isn't
-    /// pinned to a forced arm), re-enrols with a fresh `enrolledAt` = now,
-    /// and clears the per-participant retrieval counter.
+    /// pinned to a forced arm), and re-enrols with a fresh `enrolledAt` = now.
     ///
     /// Device/parent config (studyMode, schriftArt, weights, toggles) is
     /// deliberately untouched — only participant-scoped identity resets.
@@ -234,21 +227,19 @@ enum ParticipantStore {
         // Re-enrol with a fresh timestamp at the reset instant.
         UserDefaults.standard.set(true, forKey: enrolledKey)
         UserDefaults.standard.set(Date(), forKey: enrolledAtKey)
-        // Restart the spaced-retrieval cadence for the new participant.
-        UserDefaults.standard.removeObject(forKey: retrievalCounterKey)
         return new
     }
 
     /// Withdrawal of the child on the device (R-060): removes the
     /// participant IDENTITY, so the device stands as a fresh install does —
     /// not enrolled, no id, no enrolment instant, no assignment overrides,
-    /// no activity mark, no retrieval counter. The next "Nächstes Kind"
+    /// no activity mark. The next "Nächstes Kind"
     /// enrols a new child from there (`startNewParticipant`). The data
     /// stores are wiped by the caller first. `defaults` is injectable so a
     /// test never touches the app's own keys.
     static func withdrawCurrentParticipant(defaults: UserDefaults = .standard) {
         for k in [key, enrolledKey, enrolledAtKey, conditionOverrideKey, audioConditionOverrideKey,
-                  trainedSubsetOverrideKey, activityKey, retrievalCounterKey] {
+                  trainedSubsetOverrideKey, activityKey] {
             defaults.removeObject(forKey: k)
         }
     }
@@ -292,7 +283,6 @@ enum ParticipantStore {
         if !sameParticipant {
             UserDefaults.standard.set(Date(), forKey: enrolledAtKey)
         }
-        UserDefaults.standard.removeObject(forKey: retrievalCounterKey)
         return restored
     }
 }

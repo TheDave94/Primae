@@ -291,22 +291,12 @@ fileprivate final class ThirdPassRecordingStore: ParentDashboardStoring {
         #expect(InkStyle.width(forPressure: 1) == 22, "pencil, full pressure")
     }
 
-    // MARK: - Retrieval prompt cannot fire in a study session (C1-3, 2026-09-05)
+    // MARK: - Retrieval prompt (C1-3, 2026-09-05) — DELETED (COVGAP14)
 
-    @Test("the spaced-retrieval prompt is unreachable in a study session even when the parent toggle is on")
-    func retrievalPromptUnreachableUnderStudy() {
-        var deps = TracingDependencies.stub
-        deps.studyMode = true
-        deps.enableRetrievalPrompts = true
-        let vm = TracingViewModel(deps)
-        vm.canvasSize = canvas
-        #expect(vm.enableRetrievalPrompts, "precondition: the toggle is on")
-        vm.loadRecommendedLetter()   // the only enqueue site sits behind the studyMode early return
-        var sawPrompt = false
-        if case .retrievalPrompt = vm.overlayQueue.currentOverlay { sawPrompt = true }
-        #expect(!sawPrompt && vm.overlayQueue.pendingCount == 0,
-                "no retrieval prompt may be queued in a study session; current=\(String(describing: vm.overlayQueue.currentOverlay)) pending=\(vm.overlayQueue.pendingCount)")
-    }
+    // `retrievalPromptUnreachableUnderStudy` pinned that the spaced-retrieval
+    // prompt could not be queued in a study session. COVGAP14 deleted the
+    // whole prompt chain (toggle, scheduler, overlay case, answer handler;
+    // last present at `85988e6e`), so there is no prompt left to queue.
 
     // MARK: - Spatial arm precondition (C1-6, 2026-09-05)
 

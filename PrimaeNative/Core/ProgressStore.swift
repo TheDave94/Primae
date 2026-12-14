@@ -46,8 +46,6 @@ struct LetterProgress: Codable, Equatable {
     /// Last 5 session writing speeds (checkpoints/second). nil before
     /// speed tracking was introduced.
     var speedTrend: [Double]?
-    /// Most recent paper-transfer self-assessment score (1.0 / 0.5 / 0.0).
-    var paperTransferScore: Double?
     /// Variant ID used in the most recent completed session (e.g.
     /// "variant"). nil when the standard form was used.
     var lastVariantUsed: String?
@@ -69,9 +67,6 @@ struct LetterProgress: Codable, Equatable {
     /// (`ParentDashboardExporter`, "freeformCompletionCount"), filled from
     /// progress stored before.
     var freeformCompletionCount: Int?
-    /// Rolling log of retrieval-practice outcomes (`true` = correct).
-    /// Capped at 10 entries (latest).
-    var retrievalAttempts: [Bool]?
     /// Last 10 freeWrite `WritingAssessment.formAccuracy` readings for
     /// this letter (2026-09-04 — see the fix note on `recordCompletion`).
     /// This is the ONLY historical signal that genuinely means
@@ -112,15 +107,11 @@ protocol ProgressStoring {
                           speed: Double?,
                           recognitionResult: RecognitionResult?,
                           formAccuracy: Double?)
-    func recordPaperTransferScore(for letter: String, score: Double)
     func recordVariantUsed(for letter: String, variantID: String?)
     /// Append a recognition confidence sample without incrementing
     /// counters — used when a recognizer result lands after the
     /// completion record was already committed.
     func recordRecognitionSample(letter: String, result: RecognitionResult)
-    /// Record one retrieval-practice outcome. Capped at 10 entries.
-    /// Default extension is a no-op so mocks stay conforming.
-    func recordRetrievalAttempt(letter: String, correct: Bool)
     func resetAll()
     var allProgress: [String: LetterProgress] { get }
     /// Total letters completed across all sessions.
@@ -142,8 +133,6 @@ extension ProgressStoring {
     /// In-memory doubles have nothing on disk to fail (P-03).
     var wipeFailure: String? { nil }
     var completionsToday: Int { 0 }
-
-    func recordRetrievalAttempt(letter: String, correct: Bool) {}
 
     func recordCompletion(for letter: String, accuracy: Double) {
         recordCompletion(for: letter, accuracy: accuracy,
@@ -256,8 +245,8 @@ public final class JSONProgressStore: ProgressStoring {
     /// Per-letter writing-speed series retained for the automatisation
     /// bonus and the `speedTrend` export column.
     private static let speedTrendCap = 50
-    /// Rolling window shared by the three per-letter research channels
-    /// (retrieval attempts, recognition accuracy, recognition samples).
+    /// Rolling window shared by the per-letter research channels
+    /// (recognition accuracy, recognition samples, form-accuracy history).
     /// Exported, so this is a research parameter rather than an
     /// implementation detail — change it and the CSV changes meaning.
     private static let rollingChannelCap = 10
@@ -340,20 +329,6 @@ public final class JSONProgressStore: ProgressStoring {
         save()
     }
 
-    /// Retrieval-practice outcome (correct ↔ wrong). Capped at 10.
-    func recordRetrievalAttempt(letter: String, correct: Bool) {
-        let key = Self.canonicalKey(letter)
-        var p = store.letterProgress[key] ?? LetterProgress()
-        var attempts = p.retrievalAttempts ?? []
-        attempts.append(correct)
-        if attempts.count > Self.rollingChannelCap {
-            attempts.removeFirst(attempts.count - Self.rollingChannelCap)
-        }
-        p.retrievalAttempts = attempts
-        store.letterProgress[key] = p
-        save()
-    }
-
     /// Append a recognition reading to a LetterProgress' rolling
     /// history. Maintains both `recognitionAccuracy` (legacy) and
     /// `recognitionSamples`, each capped at 10. Centralised so the
@@ -378,14 +353,6 @@ public final class JSONProgressStore: ProgressStoring {
             samples.removeFirst(samples.count - Self.rollingChannelCap)
         }
         p.recognitionSamples = samples
-    }
-
-    func recordPaperTransferScore(for letter: String, score: Double) {
-        let key = Self.canonicalKey(letter)
-        var p = store.letterProgress[key] ?? LetterProgress()
-        p.paperTransferScore = score
-        store.letterProgress[key] = p
-        save()
     }
 
     func recordVariantUsed(for letter: String, variantID: String?) {

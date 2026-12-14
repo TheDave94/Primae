@@ -124,7 +124,6 @@ import CoreGraphics
         "de.flamingistan.primae.thesisConditionOverride",
         "de.flamingistan.primae.audioConditionOverride",
         "de.flamingistan.primae.trainedSubsetOverride",
-        RetrievalScheduler.counterKey,
     ]
     private func withRestoredIdentity(_ body: () async -> Void) async {
         let saved = Self.identityKeys.map { UserDefaults.standard.object(forKey: $0) }

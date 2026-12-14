@@ -46,10 +46,10 @@ final class NullPromptPlayer: PromptPlaying {
 ///
 /// What passes, by construction rather than by call-site discipline:
 ///   - `play(key:)` for the phrases in `studySpokenKeys` — the phase-entry
-///     prompts and the end-of-set phrase — in every arm alike. The
-///     score-dependent praise tiers, paper-transfer and retrieval phrases
-///     are not in the set, so no arm hears them in a study session (the
-///     praise tiers were unreachable there before this, too).
+///     prompts and the end-of-set phrase — in every arm alike. (The
+///     score-dependent praise tiers and paper-transfer phrases this set
+///     once kept out were deleted, COVGAP15; every key now has a take, so
+///     the set equals `PromptKey.allCases` and the guard stays as a guard.)
 ///   - The non-speech effects (stroke tick, success chime) are
 ///     dropped in EVERY arm (protocol r13, David 2026-10-21): they are
 ///     supplementary auditory feedback that, since r4, only the phoneme and
@@ -61,8 +61,8 @@ final class NullPromptPlayer: PromptPlaying {
 @MainActor
 final class StudyVoiceoverPromptPlayer: PromptPlaying {
     /// The phrases a study child can hear, identical in every arm. Exactly
-    /// the recorded set (`RecordedPromptSet.requiredKeys`): `.phaseDirect`
-    /// has no take and the direct phase is cut (D5), so it is not here.
+    /// the recorded set (`RecordedPromptSet.requiredKeys`). The direct
+    /// phase is cut (D5) and its key, which had no take, is deleted.
     static let studySpokenKeys: Set<PromptPlayer.PromptKey> = [
         .phaseObserve, .phaseGuided, .phaseFreeWrite,
         .retryCue, .celebration,
@@ -89,21 +89,14 @@ final class PromptPlayer: PromptPlaying {
 
     /// Stable identifiers for pre-recorded phrases. Raw value is the
     /// filename stem in `Resources/Prompts/<key>.mp3` — keep in sync
-    /// with the PROMPTS table in `scripts/generate_prompts.py`.
+    /// with the PROMPTS table in `scripts/generate_prompts.py`. Every case
+    /// has a take: the keys without one (`phase_direct`, `praise_0`…`4`,
+    /// `paper_show`/`_write`/`_assess`) were deleted as unreachable in a
+    /// study session (COVGAP15, 2026-12-14; last present at `ab35d20c`).
     enum PromptKey: String, CaseIterable {
         case phaseObserve   = "phase_observe"
-        case phaseDirect    = "phase_direct"
         case phaseGuided    = "phase_guided"
         case phaseFreeWrite = "phase_freewrite"
-        case praise4 = "praise_4"
-        case praise3 = "praise_3"
-        case praise2 = "praise_2"
-        case praise1 = "praise_1"
-        case praise0 = "praise_0"
-        case paperShow   = "paper_show"
-        case paperWrite  = "paper_write"
-        case paperAssess = "paper_assess"
-        case retrievalQuestion = "retrieval_question"
         case celebration = "celebration"
         /// "Probier's nochmal." — the off-path retry cue (protocol r9).
         case retryCue = "retry_cue"
@@ -276,29 +269,25 @@ final class PromptPlayer: PromptPlaying {
 
     /// Beat played when StrokeTracker flips a stroke to complete.
     func playStrokeTick() {
-        playEffect(name: "tick_stroke", systemFallback: nil)
+        playEffect(name: "tick_stroke")
     }
 
-    /// Lazy effect playback: load + cache on first call. Falls back
-    /// to `systemFallback` when the asset isn't bundled; pass nil to
-    /// skip silently.
-    private func playEffect(name: String, systemFallback: SystemSoundID?) {
+    /// Lazy effect playback: load + cache on first call. An effect that
+    /// isn't bundled is skipped silently, and remembered as missing so the
+    /// bundle is not searched again on every call.
+    private func playEffect(name: String) {
         if let p = effectPlayers[name] {
             let box = RecordedPlayback.Player(p)
             RecordedPlayback.perform { box.player.currentTime = 0; box.player.play() }
             return
         }
-        if missingEffects.contains(name) {
-            if let id = systemFallback { AudioServicesPlaySystemSound(id) }
-            return
-        }
+        if missingEffects.contains(name) { return }
         if let p = loadEffectPlayer(name: name) {
             effectPlayers[name] = p
             let box = RecordedPlayback.Player(p)
             RecordedPlayback.perform { box.player.play() }
         } else {
             missingEffects.insert(name)
-            if let id = systemFallback { AudioServicesPlaySystemSound(id) }
         }
     }
 
@@ -312,7 +301,7 @@ final class PromptPlayer: PromptPlaying {
     private func loadEffectPlayer(name: String) -> AVAudioPlayer? {
         guard let url = PrimaeBundle.resourceURL(firstOf: Self.effectLayouts(name)),
               let p = try? AVAudioPlayer(contentsOf: url) else {
-            log.info("\(name, privacy: .public).wav not bundled — falling back to system sound.")
+            log.info("\(name, privacy: .public).wav not bundled — skipped silently.")
             return nil
         }
         let box = RecordedPlayback.Player(p)

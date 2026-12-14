@@ -307,8 +307,8 @@ import CryptoKit
 
     // MARK: - Effect sounds
 
-    /// `tick_stroke` passes `systemFallback: nil`, so its absence is
-    /// inaudible and unlogged past a single `log.info`.
+    /// `PromptPlayer.playEffect` has no fallback: a missing `tick_stroke`
+    /// is skipped silently, logged once by `log.info`.
     @Test("every effect sound PromptPlayer plays is bundled")
     func effectSoundsResolve() {
         let effects = ["tick_stroke"]
@@ -316,7 +316,7 @@ import CryptoKit
             !Self.resolvesInPackageBundle(firstOf: PromptPlayer.effectLayouts($0))
         }
         #expect(missing.isEmpty,
-                "effect sounds not bundled: \(missing.joined(separator: ", ")) — these degrade to system chimes or silence")
+                "effect sounds not bundled: \(missing.joined(separator: ", ")) — these play as silence")
     }
 
     // MARK: - Spoken prompts
