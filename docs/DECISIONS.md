@@ -3217,6 +3217,52 @@ nothing stops the voice during the hold). After, same instrument: free-writing l
 (== 0.100, mutation-checked RED at 0.050), `StrokeEnvelopeTests.theLetterEndFadeIsShortAndRaisedCosine`. Captures:
 `/tmp/claude-501/r40cap/{before,after}/` (removed from the iPad by `R20CaptureCleanupDeviceTests`).
 
+## NOEXCL — no letter-knowledge exclusion; task is the recorded baseline (David's ruling 2026-12-15)
+
+**Ruling.** David was asked "keep excluding children above the threshold, or drop the exclusion and use the task as a
+recorded baseline?" and answered: "Actually I was more thinking in the lines of drop the exclusion and use the task as a
+recorded baseline. But this has to be discussed with my supervisors". Then: "Make it a decision but I will discuss it with
+my supervisors who will most likely agree because we can't afford to discard subjects".
+
+So no child is excluded for letter knowledge. Every enrolled child who starts is a participant. The r40 letter-knowledge
+task (APP_DOCUMENTATION 3.0; export Appendix B, Section 6) is the recorded baseline. The provisional "two of five"
+eligibility threshold, which existed only in the thesis (ch. 2, ch. 6, THESIS_FRAMING §7 item 11), is withdrawn. David
+will discuss the ruling with his supervisors; he expects them to agree.
+
+**Analysis (the seat's choice under David's delegation of the model, 2026-11-26, thesis ledger T4; not David's).**
+- One pre-specified covariate of the letter in the primary model: the letter's result at the task, with three levels.
+  Named correctly is `correct`. Not named correctly is `incorrect`, `noName` or `notTapped`. Not recorded is a task
+  `skipped`, or a tapped tile the skip left unmarked (empty `judgement`). Not recorded is a missing-indicator level, so a
+  child whose task was skipped stays in the model. EMA/CHMP/295050/2013 §6.5 says leaving such patients out "is not
+  considered acceptable in general" and asks for the handling to be fixed at planning. The guideline names no method;
+  the missing-indicator level is the seat's choice.
+- Timing, disclosed in ch. 6. The task runs after allocation (the arm is derived at enrolment) but before any
+  arm-specific sound, and it is identical in every arm, so the arm cannot yet have affected the child's answers. It is
+  not a baseline covariate in the guideline's strict sense (§1: "measured or observed before randomisation"). The
+  guideline keeps post-randomisation variables out because they are "potentially affected by the treatment"; that
+  ground does not reach the answers. The researcher who judges the names knows the arm, which is a reported limitation.
+- The existing sensitivity analysis stays: the primary analysis without the productions of letters named correctly at
+  the task. New: a sixth sensitivity analysis, the primary model without the covariate, with any adjusted/unadjusted
+  discrepancy discussed (guideline, Executive summary).
+- The descriptive baseline by arm uses the number of letters named correctly at the task (in the export from r40).
+  Age is still the researcher's note.
+- The thesis progression criterion "share of screened children who are eligible" becomes "children whose
+  letter-knowledge task is completed, not skipped" (≥ 90 / 75–89 / < 75 %). A skipped task leaves the covariate missing.
+
+**No app change.** Nothing in the app implements an exclusion threshold. The r40 task holds training only until it is
+ended or skipped, whatever the marks. The only code that counts `correct` judgements is the research dashboard's status
+line (`ResearchDashboardView.letterKnowledgeStatus`). Grep at c48c6b11, for
+`eligib|exclusion|floor.?screen|Schwelle|exclude(d)? (the )?child` over `PrimaeNative`, `Primae` and `PrimaeUITests`
+(`*.swift`), found only `BackupExclusion` (iCloud backup), the audio-threshold settings labels
+(`Rückwärts-Schwelle`, `Bewegungsschwelle`) and `ParentAreaView`'s backup exclusions. The same grep over `docs`,
+`research_data` and `CLAUDE.md` found only `research_data/phase2b_gates/g4_design.md:743` ("junction-eligible endpoints",
+the bake). No doc described the exclusion (STUDY_DEVICE_DRYRUN 1b and APP_DOCUMENTATION 3.0 already describe the task
+without one). So there is no protocol revision and no device run.
+
+**Thesis.** master-thesis branch `t3/noexcl-thesis`: ch. 2 (§2.4 ceiling and covariate paragraphs), ch. 6
+(Participants, baseline, model, sensitivity analyses, progression table, allocation, final test), ch. 7 (limits),
+THESIS_FRAMING, thesis ledger T4 (amendment), THESIS_STATUS.
+
 ## Related separate workstreams (not the Primae freeze)
 
 **Listening study — a SEPARATE app David will build.** Not a Primae mode. Tests non-phoneme sounds; out of scope for the Primae freeze.
