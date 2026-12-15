@@ -576,7 +576,14 @@ final class PhaseTransitionCoordinator {
             // Nothing is chimed, drawn or enqueued here any more: the pause is
             // a state transition, the view and the timers belong to the view
             // model (`beginFinalTestPause`).
-            vm.beginFinalTestPause()
+            //
+            // r40: the finished letter is HELD first, like every training
+            // letter (David 2026-12-14), and the pause begins when the hold
+            // ends. The set is marked complete NOW, durably, as
+            // `beginFinalTestPause` would: a relaunch during the hold must
+            // not reopen training either.
+            vm.markTrainingSetComplete()
+            vm.beginLetterHold(then: .finalTestPause)
         }
         let accuracy = Double(vm.phaseController.overallScore)
         let now = CACurrentMediaTime()

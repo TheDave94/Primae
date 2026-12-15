@@ -656,6 +656,9 @@ struct DashboardSnapshot: nonisolated Encodable, Decodable, Equatable {
     var sessionDurations: [SessionDurationRecord] = []
     var phaseSessionRecords: [PhaseSessionRecord] = []
     var schemaVersion: Int? = dashboardSchemaVersion
+    /// The letter-knowledge task (protocol r40), nil until the child did
+    /// something in it. Absent from every file written before r40.
+    var letterKnowledge: LetterKnowledgeRecord?
 
     init(letterStats: [String: LetterAccuracyStat] = [:],
          sessionDurations: [SessionDurationRecord] = [],
@@ -710,6 +713,14 @@ struct DashboardSnapshot: nonisolated Encodable, Decodable, Equatable {
             phaseSessionRecords = []
         }
         schemaVersion = try? c.decode(Int.self, forKey: .schemaVersion)
+        // r40. Absent before r40; a malformed value is logged and dropped
+        // rather than throwing the rows into quarantine with it.
+        if c.contains(.letterKnowledge) {
+            letterKnowledge = try? c.decode(LetterKnowledgeRecord.self, forKey: .letterKnowledge)
+            if letterKnowledge == nil {
+                storePersistenceLogger.error("DashboardSnapshot: letterKnowledge undecodable — dropped; phase rows are kept.")
+            }
+        }
     }
 
     /// Convenience: top 5 letters by average accuracy descending.
@@ -924,6 +935,8 @@ protocol ParentDashboardStoring {
     /// after the wipe, and a deferred write let a kill in between relaunch
     /// the outgoing child's rows under the new id.
     func reset()
+    /// r40: stores (replaces) the live child's letter-knowledge task.
+    func recordLetterKnowledge(_ record: LetterKnowledgeRecord)
     /// Await any pending background write. See ProgressStoring.flush().
     /// Why the last wipe (`reset()`) did NOT put the empty state on disk —
     /// a write refusal, an encode failure or an I/O error — or nil when it
@@ -937,6 +950,9 @@ protocol ParentDashboardStoring {
 extension ParentDashboardStoring {
     /// In-memory doubles have nothing on disk to fail (P-03).
     var wipeFailure: String? { nil }
+    /// In-memory doubles keep no letter-knowledge task (r40); the JSON store
+    /// overrides this.
+    func recordLetterKnowledge(_ record: LetterKnowledgeRecord) {}
     /// Forwarding default for the r6 variant — see the requirement. Drops
     /// `spatialDeviationRaw`; the JSON store overrides this.
     func recordPhaseSession(letter: String, phase: String, completed: Bool, score: Double, schedulerPriority: Double, condition: ThesisCondition, audioCondition: PilotAudioCondition, assessment: WritingAssessment?, recognition: RecognitionSample?, inputDevice: String?, rawTraceID: UUID?, trainedSubset: String?, phaseDurationSeconds: Double?, frechetDistance: Double?, checkpointCoverage: Double?, spatialDeviation: Double?, strokeCount: Int?, strokeOrder: String?, reversedStrokeCount: Int?, studyMode: Bool?, probe: String?, comparisonConfiguration: String?, spatialDeviationRaw: Double?) {
@@ -1282,6 +1298,11 @@ final class JSONParentDashboardStore: ParentDashboardStoring {
     func reset() {
         snapshot = DashboardSnapshot()
         persistNow()
+    }
+
+    func recordLetterKnowledge(_ record: LetterKnowledgeRecord) {
+        snapshot.letterKnowledge = record
+        persist()
     }
 
     // MARK: Private

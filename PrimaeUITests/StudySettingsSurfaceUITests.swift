@@ -78,6 +78,7 @@ final class StudySettingsSurfaceUITests: XCTestCase {
         XCTAssertTrue(app.enrolNextChildViaRail(), "a child must be enrolled through the rail")
 
         var last: TracingHookSnapshot?
+        LetterKnowledgeFlow.complete(app, required: false)   // r40: the task comes first
         if let s = LetterTracer.waitForSnapshot(app, timeout: 10, last: &last, where: { _ in true }), s.parked {
             let observe = app.descendants(matching: .any)["Beobachtungsphase"]
             if observe.waitForExistence(timeout: 5) { observe.tap() }

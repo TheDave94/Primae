@@ -371,6 +371,7 @@ final class StudyAdvanceProbeUITests: XCTestCase {
         // (SchuleWorldView.swift:461-464). Without this tap the app reaches
         // the letter but never asks the engine to play anything: the first
         // evidence pull showed seven LOAD lines and ZERO play requests.
+        LetterKnowledgeFlow.complete(app, required: false)   // r40: the task comes first
         let observeArea = element(label: "Beobachtungsphase", in: app)
         XCTAssertTrue(observeArea.waitForExistence(timeout: 12),
                       "the observe area must be present to start the parked session")
@@ -512,6 +513,7 @@ final class StudyAdvanceProbeUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 5),
                       "enrolling must ask for confirmation")
         confirm.tap()
+        LetterKnowledgeFlow.complete(app, required: true)   // r40: the task comes first
 
         // The start-gate must actually clear, or the override Pickers stay
         // hidden and this helper has silently done nothing.
@@ -676,6 +678,7 @@ final class MeasuredAudioUITests: XCTestCase {
         // MEASURED 2026-11-02 on the iPad: without this tap the readout
         // never appeared in 18 s, because there was nothing to measure.
         // The test used to rely on the pre-r14 un-parked start.
+        XCTAssertTrue(LetterKnowledgeFlow.complete(app, required: true))   // r40: the task comes first
         let observePill = app.descendants(matching: .any)["Beobachtungsphase"]
         XCTAssertTrue(observePill.waitUntilHittable(timeout: 10),
                       "the parked first letter must offer the observe pill")
@@ -768,6 +771,7 @@ final class MeasuredAudioUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["newChildReadyToast"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Studie kann nicht starten"].waitForNonExistence(timeout: 15))
         var last: TracingHookSnapshot?
+        LetterKnowledgeFlow.complete(app, required: true)   // r40: the task comes first
         if let s = LetterTracer.waitForSnapshot(app, timeout: 10, last: &last, where: { _ in true }), s.parked {
             let observe = app.descendants(matching: .any)["Beobachtungsphase"]
             if observe.waitForExistence(timeout: 5) { observe.tap() }

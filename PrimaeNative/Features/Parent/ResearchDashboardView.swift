@@ -13,6 +13,7 @@ struct ResearchDashboardView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showClearCalibrationConfirm = false
     @State private var showRepinVoiceConfirm = false
+    @State private var showSkipLetterKnowledgeConfirm = false
     /// Live headphone-route check for the spatial arm (read-only session
     /// query — never touches AudioEngine). Refreshed on route changes.
     @State private var headphonesConnected = ResearchDashboardView.headphoneRouteActive()
@@ -81,6 +82,7 @@ struct ResearchDashboardView: View {
                 schreibmotorikSection
                 recognitionSection
                 conditionSection
+                letterKnowledgeSection
                 // The proctor's probe buttons (pretest, post-test, delayed) are
                 // gone from the study build (protocol r27): the final test
                 // runs by itself at the end of the session, so the study
@@ -742,6 +744,46 @@ struct ResearchDashboardView: View {
     }
 
     // MARK: - Final test (protocol r27)
+
+    /// The letter-knowledge task (protocol r40): its state for the live
+    /// child, the proctor's spoken instruction, and the skip. The skip is
+    /// recorded (`skipped` in the export), never silent.
+    private var letterKnowledgeSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionHeader(title: "Buchstabenkenntnis",
+                          subtitle: "Vor allem anderen, einmal je Kind; die Studienleitung bewertet den genannten Namen")
+            Text("Anweisung (laut sprechen): „\(LetterKnowledgeTask.proctorScript)“")
+                .font(.caption)
+                .foregroundStyle(Color.inkSoft)
+            Text(Self.letterKnowledgeStatus(vm.letterKnowledge, pending: vm.letterKnowledgePending))
+                .font(.system(.caption, design: .monospaced))
+                .textSelection(.enabled)
+                .accessibilityIdentifier("letterKnowledgeStatus")
+            if vm.letterKnowledgePending {
+                Button("Aufgabe überspringen") { showSkipLetterKnowledgeConfirm = true }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("letterKnowledgeSkip")
+                    .accessibilityHint("Nur für Studienleitung. Das Training beginnt ohne die Aufgabe; der Export vermerkt sie als übersprungen.")
+                    .confirmationDialog("Buchstabenkenntnis überspringen?",
+                                        isPresented: $showSkipLetterKnowledgeConfirm,
+                                        titleVisibility: .visible) {
+                        Button("Überspringen", role: .destructive) { vm.skipLetterKnowledgeTask() }
+                        Button("Abbrechen", role: .cancel) {}
+                    } message: {
+                        Text("Bisher Angetipptes und Bewertetes bleibt erhalten. Im Export steht skipped = true.")
+                    }
+            }
+        }
+    }
+
+    /// The task's one-line state for the proctor.
+    static func letterKnowledgeStatus(_ record: LetterKnowledgeRecord?, pending: Bool) -> String {
+        guard let record else { return pending ? "Offen (noch nicht gezeigt)" : "Nicht erforderlich" }
+        let tapped = record.entries.filter(\.tapped).count
+        let correct = record.entries.filter { $0.judgement == .correct }.count
+        let state = record.skipped ? "Übersprungen" : record.endedAt != nil ? "Beendet" : "Läuft"
+        return "\(state): \(tapped) von \(record.entries.count) angetippt, \(correct) richtig benannt"
+    }
 
     /// The closing part of a session, described once and read-only. It
     /// replaces the five probe buttons and their Vortest / Post-Test /

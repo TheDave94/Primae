@@ -160,6 +160,11 @@ class AccessibilityAuditUITests: XCTestCase {
         // cold pretests come next). The full-screen "Beobachtungsphase"
         // element is the observe screen; audit it, then tap it to start
         // the letter, as the proctor does after the pretests.
+        // r40: the letter-knowledge task comes first; audit it, then do it.
+        XCTAssertTrue(app.descendants(matching: .any)["letterKnowledgeTask"].waitForExistence(timeout: 12),
+                      "enrolment must show the letter-knowledge task first")
+        try audit(app, screen: "02b-letter-knowledge")
+        XCTAssertTrue(LetterKnowledgeFlow.complete(app))
         let observe = element(label: "Beobachtungsphase", in: app)
         XCTAssertTrue(observe.waitForExistence(timeout: 12),
                       "enrolment must leave the parked observe screen up")

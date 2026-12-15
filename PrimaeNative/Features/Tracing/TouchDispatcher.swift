@@ -188,6 +188,8 @@ final class TouchDispatcher {
         // The final test (r27) takes no touch while its glyph is on screen
         // (the child looks, not traces) nor during the pause and the intro.
         guard FinalTestRules.acceptsTouch(vm.finalTestStage) else { return }
+        // r40: the finished letter on screen during the hold takes no ink.
+        guard !vm.letterHoldActive else { return }
 
         // Re-touch cancels a pending freeWrite auto-advance.
         freeWriteAutoAdvanceTask?.cancel()

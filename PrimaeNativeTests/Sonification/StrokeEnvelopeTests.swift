@@ -74,7 +74,7 @@ import Foundation
         return (rms(close - 4 * win, 4 * win), (0..<24).map { rms(close + $0 * win, win) })
     }
 
-    /// Mutation: `closeRaisedCosine` storing `frames * 8` (a 0.4 s fade) - RED (the sound is still there at 60 ms).
+    /// Mutation: `closeRaisedCosine` storing `frames * 8` - RED (the sound is still there after the fade length).
     @Test func theLetterEndFadeIsShortAndRaisedCosine() throws {
         let frames = UInt32(SoundEnvelope.letterEndFadeSeconds * Self.sr)
         let (steady, w) = try windowsAfterLetterEndClose(frames: frames)

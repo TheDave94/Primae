@@ -150,6 +150,7 @@ final class SessionInterruptionUITests: XCTestCase {
         ]
         app.launch()
         XCTAssertTrue(app.enrolNextChildViaRail(), "the child must be enrolled")
+        LetterKnowledgeFlow.complete(app)   // r40: the task comes first
         var last: TracingHookSnapshot?
         let snap = LetterTracer.waitForSnapshot(app, timeout: 15, last: &last, where: { _ in true })
         XCTAssertNotNil(snap, "the tracing screen never published its geometry")

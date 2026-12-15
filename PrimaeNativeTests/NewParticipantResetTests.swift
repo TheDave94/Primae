@@ -327,6 +327,40 @@ import CoreGraphics
         }
     }
 
+    /// r40 (R-059 widened): the letter-knowledge task is activity. A child
+    /// who tapped a tile and was then superseded is sealed and exported with
+    /// no phase rows; a child who was only SHOWN the task is still a phantom.
+    @Test("a child who did only the letter-knowledge task is sealed; one only shown it is not")
+    func letterKnowledgeOnlyChildIsSealed() async {
+        await withRestoredStateAsync {
+            let (dashboard, archiveDir) = makeRealStores()
+            defer { try? FileManager.default.removeItem(at: archiveDir) }
+            let archive = JSONParticipantArchiveStore(directoryURL: archiveDir)
+            var deps = TracingDependencies.stub
+                .with(dashboardStore: dashboard)
+                .with(participantArchive: archive)
+                .with(studyMode: true)
+            deps.requiresLetterKnowledgeTask = true
+            let vm = TracingViewModel(deps)
+
+            let shownOnly = ParticipantStore.participantId
+            vm.letterKnowledgeTaskAppeared()
+            let tapper = vm.resetForNewParticipant()
+            vm.letterKnowledgeTaskAppeared()
+            vm.letterKnowledgeTileTapped("A")
+            let current = vm.resetForNewParticipant()
+            await archive.flush()
+
+            let sealed = archive.archivedParticipants.map(\.participantId)
+            #expect(!sealed.contains(shownOnly), "a child only shown the task was sealed")
+            #expect(sealed.contains(tapper), "a child who tapped a tile was not sealed")
+            #expect(archive.archivedParticipants.first { $0.participantId == tapper }?
+                .snapshot.letterKnowledge?.entries.first { $0.letter == "A" }?.tapOrder == 1)
+            #expect(!vm.allParticipantExportSources.map(\.participantId).contains(current),
+                    "the fresh current child is an export source before doing anything")
+        }
+    }
+
     /// THE COLD-START PATH — the one the suite never had.
     ///
     /// A study iPad is launched with no participant, so `sessionBlockReason`

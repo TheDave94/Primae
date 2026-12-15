@@ -633,7 +633,44 @@ struct ParentDashboardExporter {
             lines.append(["averagePressureControl", ParentDashboardExporter.fmt4(dims.pressure)].joined(separator: sep))
             lines.append(["averageRhythmScore", ParentDashboardExporter.fmt4(dims.rhythm)].joined(separator: sep))
         }
+        // r40: the letter-knowledge task, last in the child's block, one row
+        // per study letter in tile order. Written only when the child did it
+        // (or the proctor skipped it); a block without it is unchanged.
+        if let task = letterKnowledge(of: snapshot, participantId: participantId) {
+            lines.append("")
+            lines += letterKnowledgeRows(task, separator: sep)
+        }
         return lines.joined(separator: "\n").data(using: .utf8) ?? Data()
+    }
+
+    /// The letter-knowledge task of `participantId`'s block (r40), or nil
+    /// when the block has none or the record names another child.
+    static func letterKnowledge(of snapshot: DashboardSnapshot, participantId: UUID) -> LetterKnowledgeRecord? {
+        guard let task = snapshot.letterKnowledge, task.participantId == participantId else { return nil }
+        return task
+    }
+
+    /// The task's section: its header (`LetterKnowledgeTask.columns`) and
+    /// one row per letter, in tile order. `tapped` is true/false; `tapOrder`
+    /// and `tapOffsetSeconds` are empty for an untapped tile; `judgement` is
+    /// correct / incorrect / noName / notTapped (empty only for a tapped tile
+    /// left unjudged when the proctor skipped); `taskEndedAt` is the end or
+    /// the skip.
+    static func letterKnowledgeRows(_ task: LetterKnowledgeRecord, separator sep: String) -> [String] {
+        var lines = [LetterKnowledgeTask.columns.joined(separator: sep)]
+        for e in task.entries {
+            lines.append(quotedRow([
+                "letterKnowledge", e.letter, String(e.tilePosition), String(e.tapped),
+                e.tapOrder.map(String.init) ?? "",
+                e.tapOffsetSeconds.map { ParentDashboardExporter.fmt3($0) } ?? "",
+                e.judgement?.rawValue ?? "",
+                ParentDashboardExporter.isoTimestamp(task.startedAt),
+                task.endedAt.map { ParentDashboardExporter.isoTimestamp($0) } ?? "",
+                String(task.skipped),
+                String(task.protocolRevision),
+            ], sep))
+        }
+        return lines
     }
 
     /// A visually unambiguous separator between one participant's CSV/TSV
@@ -1019,6 +1056,8 @@ struct ParentDashboardExporter {
         /// Rows not attributed to this child (B3, r16) — the CSV's
         /// `# droppedPreEnrolmentRows=` line.
         let droppedPreEnrolmentRows: Int
+        /// The letter-knowledge task (r40); absent when the child has none.
+        let letterKnowledge: LetterKnowledgeRecord?
 
         init(snapshot: DashboardSnapshot,
              participantId: UUID,
@@ -1029,6 +1068,7 @@ struct ParentDashboardExporter {
             self.participantId = participantId.uuidString
             self.enrolledAt = enrolledAt
             self.droppedPreEnrolmentRows = droppedPreEnrolmentRows
+            letterKnowledge = ParentDashboardExporter.letterKnowledge(of: snapshot, participantId: participantId)
             letterStats = snapshot.letterStats
             sessionDurations = snapshot.sessionDurations
             phaseSessionRecords = snapshot.phaseSessionRecords

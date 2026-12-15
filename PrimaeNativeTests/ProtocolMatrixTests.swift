@@ -1156,7 +1156,9 @@ enum WritingPass: String, CaseIterable, CustomTestStringConvertible {
         // Mutation: `requestLetterEndIdle` calling `request(.idle, immediate: true)` without the fade - RED.
         #expect(audio.letterEndStopFades == [SoundEnvelope.letterEndFadeSeconds],
                 "the letter's end did not stop with the short fade: \(audio.letterEndStopFades) events \(audio.events.suffix(8))")
-        #expect(SoundEnvelope.letterEndFadeSeconds <= 0.08 && SoundEnvelope.letterEndFadeSeconds < SoundEnvelope.fadeOutSeconds / 4)
+        // r40: 100 ms (was 50 ms); still a short fade at the endpoint, no longer than a quarter of the stop fade.
+        #expect(SoundEnvelope.letterEndFadeSeconds == 0.100)
+        #expect(SoundEnvelope.letterEndFadeSeconds <= SoundEnvelope.fadeOutSeconds / 4)
         var p = CGPoint(x: 10, y: 10)
         for _ in 0..<5 { p.x += 5; vm.updateTouch(at: p, t: t + 0.05, canvasSize: canvas) }
         #expect(!audio.isPlaying, "the sound came back after the letter ended")

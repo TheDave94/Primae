@@ -25,6 +25,18 @@ struct SchuleWorldView: View {
                 // the one line the proctor must read to unblock the study.
                 description: Text(failure).foregroundStyle(.primary)
             )
+        } else if vm.letterKnowledgePending {
+            // r40: the letter-knowledge task comes before anything else; the
+            // canvas (and the parked first letter) waits until the proctor
+            // ends or skips it. The rail stays reachable beside it.
+            // The rail's "new child ready" toast shows over the task too:
+            // enrolment lands here first, and without it the proctor had no
+            // confirmation at all (MeasuredAudioUITests, iPad, 2026-12-14).
+            ZStack {
+                LetterKnowledgeTaskView()
+                toastLayer
+            }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: vm.toastMessage)
         } else if vm.visibleLetterNames.isEmpty {
             ContentUnavailableView(
                 "Buchstaben nicht geladen",
@@ -103,30 +115,7 @@ struct SchuleWorldView: View {
                     .zIndex(40)
             }
 
-            if let toast = vm.toastMessage {
-                VStack {
-                    Text(toast)
-                        .font(.body(FontSize.base, weight: .semibold))
-                        .foregroundStyle(Color.ink)
-                        .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(AppSurface.card, in: Capsule())
-                        .overlay(Capsule().stroke(AppSurface.cardEdge, lineWidth: 1))
-                        .shadow(color: Color.ink.opacity(0.10), radius: 6, y: 2)
-                        // Identifier only — no new visible text for the
-                        // child. Lets a UI test tell the "new child ready"
-                        // toast from any other (#61 removed its alert).
-                        .accessibilityIdentifier(NextParticipantCopy.toastIdentifier(for: toast))
-                        .padding(.top, 80)
-                    Spacer()
-                }
-                // Opacity only, no scale: mid-transition the scale shrank the
-                // capsule under its text, and the U10 audit caught the toast in
-                // that state as "Text clipped" (iPad, 2026-11-24, screen 05;
-                // waiting the toast out cleared it, so the cause was the
-                // transition, not the toast's layout).
-                .transition(.opacity)
-                .zIndex(50)   // above the end-of-session screen (zIndex 40)
-            }
+            toastLayer
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: vm.toastMessage)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: vm.finalTestStage)
@@ -162,10 +151,46 @@ struct SchuleWorldView: View {
         //
         // A cold probe does NOT advance (protocol r7): the decision lives
         // in `advanceAfterCompletedStudyLetter`, where it can be tested.
+        //
+        // r40: a finished TRAINING letter is first held on screen, silent and
+        // touch-free, for the researcher setting (2-5 s, default 2), then the
+        // advance runs (`beginLetterHold`, timed in the view model).
         .onChange(of: vm.isPhaseSessionComplete) { _, complete in
             guard complete else { return }
             vm.advanceAfterCompletedStudyLetter()
         }
+        }
+    }
+
+    // MARK: - Toast
+
+    /// The transient toast (the rail's "new child ready" confirmation among
+    /// them), shared by the canvas and the r40 letter-knowledge task screen.
+    @ViewBuilder
+    private var toastLayer: some View {
+        if let toast = vm.toastMessage {
+            VStack {
+                Text(toast)
+                    .font(.body(FontSize.base, weight: .semibold))
+                    .foregroundStyle(Color.ink)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(AppSurface.card, in: Capsule())
+                    .overlay(Capsule().stroke(AppSurface.cardEdge, lineWidth: 1))
+                    .shadow(color: Color.ink.opacity(0.10), radius: 6, y: 2)
+                    // Identifier only — no new visible text for the
+                    // child. Lets a UI test tell the "new child ready"
+                    // toast from any other (#61 removed its alert).
+                    .accessibilityIdentifier(NextParticipantCopy.toastIdentifier(for: toast))
+                    .padding(.top, 80)
+                Spacer()
+            }
+            // Opacity only, no scale: mid-transition the scale shrank the
+            // capsule under its text, and the U10 audit caught the toast in
+            // that state as "Text clipped" (iPad, 2026-11-24, screen 05;
+            // waiting the toast out cleared it, so the cause was the
+            // transition, not the toast's layout).
+            .transition(.opacity)
+            .zIndex(50)   // above the end-of-session screen (zIndex 40)
         }
     }
 

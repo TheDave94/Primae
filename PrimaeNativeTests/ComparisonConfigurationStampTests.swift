@@ -310,11 +310,12 @@ private final class StampCapturingStore: ParentDashboardStoring {
             dysfluencyRoughnessDepth: 0.6,
             dysfluencyRoughnessRateHz: 60,
             pauseSeconds: 60,           // r27: 45 is the default
-            glimpseSeconds: 1.5)        // r27: 3.0 is the default
+            glimpseSeconds: 1.5,        // r27: 3.0 is the default
+            letterHoldSeconds: 4.0)     // r40: 2.0 is the default
 
         let storedFields = Mirror(reflecting: all).children.compactMap(\.label)
-        #expect(storedFields.count == 27,
-                "the configuration struct now has \(storedFields.count) stored switches, not 27 — the field count in StudyComparisonSettings, and every count derived from it, has moved")
+        #expect(storedFields.count == 28,
+                "the configuration struct now has \(storedFields.count) stored switches, not 28 — the field count in StudyComparisonSettings, and every count derived from it, has moved")
 
         let entries = (all.nonDefaultStamp ?? "").split(separator: ";").map(String.init)
         #expect(entries.count == storedFields.count,

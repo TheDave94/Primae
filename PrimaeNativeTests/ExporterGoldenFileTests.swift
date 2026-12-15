@@ -94,6 +94,13 @@ import Foundation
                 "golden has no row with a fitted shear")
         #expect(golden.contains(",false,,,,,,,\n"), "golden has no row that delivered no arm sound (silent arm / probe)")
         #expect(golden.contains(",\"-,0\","), "golden has no quoted stroke order that starts with a dash")
+        // r40: the letter-knowledge section, with every judgement state.
+        #expect(golden.contains(LetterKnowledgeTask.columns.joined(separator: ",") + "\n"),
+                "golden has no letter-knowledge section")
+        for state in ["correct", "noName", "notTapped"] {
+            #expect(lines.contains { $0.hasPrefix("letterKnowledge,") && $0.contains(",\(state),") },
+                    "golden has no letter-knowledge row judged \(state)")
+        }
         #expect(!lines.contains { $0.hasPrefix("letterByArm,M,") },
                 "golden's only M row is a cold probe: it must not have a per-letter training mean")
     }

@@ -73,6 +73,8 @@ import Foundation
                    write: { $0.set($1, forKey: S.soundGateRadiusFactorKey) }, read: { $0.soundGateRadiusFactor }),
             picker("Ton-Trigger: Bewegung", D.soundGateVelocityFloor, default: S.soundGateVelocityFloorDefault,
                    write: { $0.set($1, forKey: S.soundGateVelocityFloorKey) }, read: { $0.soundGateVelocityFloor }),
+            picker("Pause nach einem Buchstaben", D.letterHoldSeconds, default: S.letterHoldSecondsDefault,
+                   write: { $0.set($1, forKey: S.letterHoldSecondsKey) }, read: { $0.letterHoldSeconds }),
         ]
     }
 
@@ -163,9 +165,10 @@ import Foundation
             }
             if !marked.isEmpty { markedPickers += 1 }
         }
-        // The two trigger pickers carry the marker today; a rename of the
-        // marker word would otherwise turn the loop above into a no-op.
-        #expect(markedPickers == 2, "expected exactly the two trigger pickers to mark their default, found \(markedPickers)")
+        // The two trigger pickers and the r40 letter hold carry the marker
+        // today; a rename of the marker word would otherwise turn the loop
+        // above into a no-op.
+        #expect(markedPickers == 3, "expected exactly the two trigger pickers and the letter hold to mark their default, found \(markedPickers)")
     }
 
     // MARK: - Steppers
@@ -202,6 +205,23 @@ import Foundation
             #expect(abs(last - probe.domain.range.upperBound) < 1e-9,
                     "\(probe.name): \(probe.domain.range) is not a whole number of \(probe.domain.step) steps, so its top is unreachable")
         }
+    }
+
+    /// r40 (David 2026-12-14: "make it selectable from 2-5 seconds in
+    /// settings"): the letter hold's picker offers exactly 2.0 to 5.0 in
+    /// half-second steps, with 2.0 marked as the default.
+    @Test("the letter-hold picker offers 2.0-5.0 s in 0.5 s steps, default 2.0 marked")
+    func letterHoldPickerIsTwoToFiveSeconds() {
+        let options = ComparisonControlDomains.letterHoldSeconds
+        #expect(options.map(\.value) == [2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0])
+        #expect(options.first?.label == "2,0 s (Vorgabe)")
+        #expect(options.filter { $0.label.contains(ComparisonControlDomains.defaultMarker) }.count == 1)
+        #expect(S.letterHoldSecondsDefault == 2.0)
+        let box = ThrowawayDefaults()
+        box.defaults.set(9.0, forKey: S.letterHoldSecondsKey)
+        #expect(S.configuration(in: box.defaults).letterHoldSeconds == 5.0, "a stored 9 s must clamp to 5 s")
+        box.defaults.set(0.5, forKey: S.letterHoldSecondsKey)
+        #expect(S.configuration(in: box.defaults).letterHoldSeconds == 2.0, "a stored 0.5 s must clamp to 2 s")
     }
 
     // MARK: - Labels

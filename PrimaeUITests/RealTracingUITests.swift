@@ -176,6 +176,7 @@ final class RealTracingUITests: XCTestCase {
         // A parked launch letter starts on the proctor's tap on the
         // observe area; an unparked one is already running.
         var last: TracingHookSnapshot?
+        LetterKnowledgeFlow.complete(app, required: true)   // r40: the task comes first
         if let s = LetterTracer.waitForSnapshot(app, timeout: 10, last: &last, where: { _ in true }), s.parked {
             let observe = app.descendants(matching: .any)["Beobachtungsphase"]
             if observe.waitForExistence(timeout: 5) { observe.tap() }

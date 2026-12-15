@@ -100,6 +100,7 @@ final class SceneResizeUITests: XCTestCase {
         XCTAssertFalse(prompt.exists, "the turn prompt stayed after turning to landscape")
         attach("P2-\(arm)-turned-landscape-prompt-gone")
         // A relaunch parks the session until the proctor starts observe.
+        LetterKnowledgeFlow.complete(app, required: false)   // r40: the task comes first
         if let s = LetterTracer.snapshot(app), s.parked {
             let observe = app.descendants(matching: .any)["Beobachtungsphase"]
             if observe.waitForExistence(timeout: 5) { observe.tap() }
@@ -140,6 +141,7 @@ final class SceneResizeUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.enrolNextChildViaRail(), "the child must be enrolled through the rail")
         var last: TracingHookSnapshot?
+        LetterKnowledgeFlow.complete(app, required: false)   // r40: the task comes first
         if let s = LetterTracer.waitForSnapshot(app, timeout: 10, last: &last, where: { _ in true }), s.parked {
             let observe = app.descendants(matching: .any)["Beobachtungsphase"]
             if observe.waitForExistence(timeout: 5) { observe.tap() }

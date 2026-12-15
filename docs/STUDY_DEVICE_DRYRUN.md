@@ -170,6 +170,33 @@ does and does not establish.
    arm sound before its own Vortest. The Vortests themselves are gone
    since r27, see Section 3.)
 
+
+### 1b · Letter-knowledge task (protocol r40, before anything else)
+
+Right after enrolment, before the first letter, the child sees the
+**five study letters (I L F A M) as large tiles** in an order shuffled
+for that child. The app plays no sound and shows no text for the child.
+**Read the instruction aloud, word for word:**
+
+> **„Welche Buchstaben kennst du schon? Tippe sie an und sag, wie sie heißen."**
+
+- When the child taps a tile it lifts and gets a blue ring. That is all:
+  no tick, no sound, no verdict.
+- After each tap, your marks appear at the **bottom right** (small and
+  grey, with the tapped letter next to them): ✓ said the right name,
+  ✗ said a wrong name, – said no name. Mark every tapped tile. To
+  change a mark, tap the tile again and choose a different mark.
+- When every tapped tile has a mark, a grey ⏭ appears at the **top
+  right**. **Press and hold it** (about one second) to finish. Tiles the
+  child did not tap are recorded as not tapped.
+- The training letter (parked, Section 4) cannot start until the task
+  is finished. If the child cannot or will not do it, open the parent
+  area → Research dashboard → **"Buchstabenkenntnis" → "Aufgabe
+  überspringen"** and confirm. The skip is recorded.
+- The task runs once per child. A relaunch partway through brings it
+  back with the taps already made. A child who only saw the task (no
+  tap, not finished, not skipped) is not a participant.
+
 ---
 
 ## 2 · Force the arm for this run
@@ -389,12 +416,16 @@ final test, which follows by itself (Section 5).**
 **End of training (protocol r27).** When the LAST trained letter's
 FreeWrite is recorded in training (`PhaseTransitionCoordinator`,
 `} else if vm.currentProbe == nil, vm.isLastLetterOfSet, vm.isFinalPassOfLetter {`,
-which calls `vm.beginFinalTestPause()`):
+which marks the set complete and calls `vm.beginLetterHold(then: .finalTestPause)`; the pause follows the hold):
 - **Nothing is said and nothing chimes, in any arm.** "Super gemacht!"
   no longer plays here (r27: it moved to the end of the final test);
   no chime in any arm since r13.
-- **The pause starts at once** (Section 5). The set is marked complete
-  at this point, so a relaunch during the pause or the final test does
+- **The finished letter stays on screen first** for the letter hold
+  (protocol r40; Vergleichsmodus "Pause nach einem Buchstaben", 2.0 s
+  by default, 2.0–5.0 s). It is silent and does not respond to touch.
+  The same hold follows EVERY training letter before the next one
+  loads. **Then the pause starts** (Section 5). The set is marked complete
+  when the last letter finishes, before the hold, so a relaunch during the pause or the final test does
   not reopen training (a test cut short is not resumed).
 
 ---

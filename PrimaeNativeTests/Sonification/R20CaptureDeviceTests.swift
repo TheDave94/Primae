@@ -38,6 +38,8 @@ nonisolated final class R20StereoRecorder: @unchecked Sendable {
     init() { l.reserveCapacity(48000 * 12); r.reserveCapacity(48000 * 12) }
     /// Frames the tap actually delivered (left channel; the right is appended in step).
     var frameCount: Int { lock.withLock { l.count } }
+    /// The left channel as recorded (r40 letter-end measure).
+    var left: [Float] { lock.withLock { l } }
     /// Largest absolute sample over both channels: 0 means the engine handed the mixer silence or nothing.
     var peak: Float {
         lock.withLock {
@@ -243,6 +245,124 @@ nonisolated struct R20PenScript {
     }
 }
 
+/// r40 (seat 110, A): the sound at the END of a letter, measured at the main mixer. David, 2026-12-14: "after I hit the
+/// endpoint of a letter the sound cuts off abruptly, give it a short fadeout otherwise it sounds weird". The pen traces I's
+/// stroke from its start through its END (the R20 scripts stop at 97 %, so no letter ever ended there) and rests 0.6 s before
+/// the lift; `phase` says where (guided: the completion path; freeWrite: the letter-end latch). `.observe` lets the observe
+/// demonstration run to its end instead. Prints the fall: level before it, and the time from -3 dB to -20/-40/-60 dB.
+@MainActor enum R20LetterEndRig {
+    enum Where: String { case observe, guided, freeWrite }
+
+    /// 5 ms RMS windows of the left channel.
+    nonisolated static func rms(_ x: [Float], sr: Double, window: Double = 0.005) -> [Float] {
+        let w = max(1, Int(sr * window))
+        return stride(from: 0, to: x.count - w, by: w).map { i in
+            var a: Float = 0
+            for k in i..<(i + w) { a += x[k] * x[k] }
+            return (a / Float(w)).squareRoot()
+        }
+    }
+
+    /// The LAST fall in the capture: from the last window at or above -3 dB of the level before it (the median of the 300 ms
+    /// before that window) to the first window below -20/-40/-60 dB after it, in ms.
+    nonisolated static func lastFall(_ x: [Float], sr: Double) -> String {
+        let r = rms(x, sr: sr)
+        guard let lastLoud = r.lastIndex(where: { $0 > 1e-4 }) else { return "silent" }
+        let preRange = max(0, lastLoud - 160)..<max(1, lastLoud - 100)
+        let pre = r[preRange].sorted()
+        let level = pre.isEmpty ? r[lastLoud] : pre[pre.count / 2]
+        guard level > 0 else { return "no level" }
+        let db = { (v: Float) in 20 * log10(max(v, 1e-9) / level) }
+        guard let top = (0...lastLoud).last(where: { db(r[$0]) >= -3 }) else { return "no -3 dB window" }
+        func after(_ d: Float) -> String {
+            guard let i = (top..<r.count).first(where: { db(r[$0]) < d }) else { return "never" }
+            return String(format: "%.0f", Double(i - top) * 5)
+        }
+        // The largest sample step inside the fall, against the largest step in the 300 ms before it.
+        let a = top * Int(sr * 0.005), b = min(x.count - 1, a + Int(sr * 0.3))
+        let p0 = max(1, a - Int(sr * 0.3))
+        var stepFall: Float = 0, stepPre: Float = 0
+        for i in (a + 1)...b { stepFall = max(stepFall, abs(x[i] - x[i - 1])) }
+        for i in p0..<a { stepPre = max(stepPre, abs(x[i] - x[i - 1])) }
+        return String(format: "level %.1f dBFS at %.3f s; -3 dB -> -20 dB %@ ms, -40 dB %@ ms, -60 dB %@ ms; max step fall %.4f vs before %.4f",
+                      20 * log10(level), Double(top) * 0.005, after(-20), after(-40), after(-60), stepFall, stepPre)
+    }
+
+    static func capture(_ place: Where, arm: PilotAudioCondition, tag: String) async throws {
+        let box = ThrowawayDefaults()
+        let host = SoundEnvelope.makeHostEngine()
+        let voice = LiveSonificationAudio.production(host: host, fadeOutSeconds: SoundEnvelope.fadeOutSeconds)
+        let output = try XCTUnwrap(Mirror(reflecting: voice).descendant("output") as? SourceNodeOutput)
+        let av = try XCTUnwrap(output.node.engine, "the live node is not attached to the host's graph")
+        let rec = R20StereoRecorder()
+        av.stop()
+        let mixer = av.mainMixerNode
+        try mixer.installAudioTap(onBus: 0, bufferSize: 512, format: mixer.outputFormat(forBus: 0)) { [rec] b, _ in rec.append(b) }
+        output.startIfNeeded()
+        await host.startGate.settle()
+        XCTAssertTrue(av.isRunning, "letter end \(place) \(arm): the host engine is not running")
+        defer { mixer.removeTap(onBus: 0); av.stop() }
+
+        var deps = TracingDependencies.stubReading(comparisonDefaults: box.defaults).with(audio: voice)
+        deps.repo = LetterRepository(resources: BundleLetterResourceProvider(), cache: NullLetterCache())
+        deps.studyMode = true
+        deps.thesisCondition = .threePhase
+        deps.audioCondition = arm
+        deps.trainedSubset = TrainedLetterSubset.allSubsets.first { $0.letters.contains("I") } ?? TrainedLetterSubset.allSubsets[0]
+        let observe = place == .observe
+        deps.observeCueFallbackSeconds = observe ? 0.2 : 3600
+        deps.observeCueEndToPresentationSeconds = observe ? 0.2 : 3600
+        deps.soundGatingEnabled = false
+        let vm = TracingViewModel(deps)
+        vm.canvasSize = R20CaptureRig.canvas
+        vm.loadLetter(name: "I")
+        if let file = vm.activeAudioFiles(for: vm.letters[vm.letterIndex]).first {
+            var ready = false
+            voice.whenRendererReady(forFile: file) { ready = true }
+            for _ in 0..<1200 where !ready { try? await Task.sleep(for: .milliseconds(100)) }
+            XCTAssertTrue(ready, "letter end \(place) \(arm): the renderer for \(file) was not ready within 120 s")
+        }
+        if observe {
+            // The demonstration runs on its own; record until it leaves observe (or 20 s), then 1.5 s more.
+            for _ in 0..<200 where vm.learningPhase == .observe { try? await Task.sleep(for: .milliseconds(100)) }
+            try? await Task.sleep(for: .seconds(1.5))
+        } else {
+            vm.phaseController.resume(at: place == .guided ? .guided : .freeWrite)
+            try? await Task.sleep(for: .seconds(1.0))
+            let cell = vm.grid.activeCell.frame
+            let fr = (cell.width > 0 && cell.height > 0) ? cell : CGRect(origin: .zero, size: R20CaptureRig.canvas)
+            let cps = vm.strokeTracker.definition?.strokes.first?.checkpoints ?? []
+            let path = cps.map { CGPoint(x: fr.minX + CGFloat($0.x) * fr.width, y: fr.minY + CGFloat($0.y) * fr.height) }
+            XCTAssertGreaterThan(path.count, 1, "no stroke to trace")
+            // Every checkpoint in order at about 80 pt/s, then 0.6 s at rest on the end, then the lift.
+            var pts: [CGPoint] = []
+            for i in 1..<path.count {
+                let d = hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y)
+                let n = max(1, Int(d / 0.66))
+                for k in 0..<n { let f = CGFloat(k) / CGFloat(n); pts.append(CGPoint(x: path[i - 1].x + f * (path[i].x - path[i - 1].x), y: path[i - 1].y + f * (path[i].y - path[i - 1].y))) }
+            }
+            pts.append(path.last!)
+            vm.beginTouch(at: pts[0], t: CACurrentMediaTime())
+            for p in pts.dropFirst() {
+                try? await Task.sleep(for: .milliseconds(8))
+                vm.updateTouch(at: p, t: CACurrentMediaTime(), canvasSize: R20CaptureRig.canvas)
+            }
+            for _ in 0..<60 {
+                try? await Task.sleep(for: .milliseconds(10))
+                vm.updateTouch(at: path.last!, t: CACurrentMediaTime(), canvasSize: R20CaptureRig.canvas)
+            }
+            vm.endTouch()
+            try? await Task.sleep(for: .seconds(1.5))
+        }
+        XCTAssertGreaterThan(rec.peak, 0.001, "letter end \(place) \(arm): the capture is silent")
+        try FileManager.default.createDirectory(at: R20CaptureRig.directory, withIntermediateDirectories: true)
+        let name = "letterEnd_\(tag)_\(arm)_\(place.rawValue)"
+        try rec.writeFloatWAV(to: R20CaptureRig.directory.appendingPathComponent(name + ".wav"))
+        let left = rec.left
+        print("R40 LETTER END \(name) frames=\(rec.frameCount) peak=\(rec.peak): \(lastFall(left, sr: rec.sr))")
+    }
+}
+
 final class R20CaptureDeviceTests: XCTestCase {
     override func setUpWithError() throws {
         try r20RequireDevice()
@@ -253,6 +373,12 @@ final class R20CaptureDeviceTests: XCTestCase {
     @MainActor func testCap_3_pressure() async throws { for a in [PilotAudioCondition.phoneme, .spatial] { try await R20CaptureRig.capture(.pressure, arm: a) } }
     @MainActor func testCap_4_roughness() async throws { for a in [PilotAudioCondition.phoneme, .spatial] { try await R20CaptureRig.capture(.roughness, arm: a) } }
     @MainActor func testCap_5_all() async throws { for a in [PilotAudioCondition.phoneme, .spatial] { try await R20CaptureRig.capture(.all, arm: a) } }
+    /// r40 (A): the letter's end, in both sound arms, where it can end: the observe demonstration, guided, free-writing.
+    @MainActor func testCap_6_letterEnd() async throws {
+        for a in [PilotAudioCondition.phoneme, .spatial] {
+            for w in [R20LetterEndRig.Where.observe, .guided, .freeWrite] { try await R20LetterEndRig.capture(w, arm: a, tag: "now") }
+        }
+    }
 }
 
 /// Offline kernel renders in the iPad's call sizes (235/236 frames), written as mono float WAVs next to the captures: the step changes

@@ -388,6 +388,12 @@ struct TracingGeometryTestHookView: View {
         dict["pauseView"] = FinalTestRules.showsPause(stage)
         dict["endScreen"] = vm.sessionEndScreenPresented
         dict["check"] = vm.showsFinalTestCheck
+        // r40: the letter-knowledge rows as the combined export writes them (the real exporter over the real sources).
+        if vm.letterKnowledge != nil {
+            let csv = String(decoding: ParentDashboardExporter.combinedDelimitedData(
+                participants: vm.allParticipantExportSources, separator: ","), as: UTF8.self)
+            dict["letterKnowledgeRows"] = csv.components(separatedBy: "\n").filter { $0.hasPrefix("letterKnowledge,") }
+        }
         for (k, v) in TracingSessionTimeline.shared.json { dict[k] = v }
         for (k, v) in TracingInkDrawProbe.shared.json { dict[k] = v }
         guard let data = try? JSONSerialization.data(withJSONObject: dict, options: [.sortedKeys]),

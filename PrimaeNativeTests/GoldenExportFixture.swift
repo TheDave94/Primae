@@ -187,7 +187,7 @@ enum GoldenExportFixture {
             rowId: UUID(uuidString: "00000000-0000-0000-0000-0000000A0007")!,
             context: PhaseRowContext(finalizedBy: .child, probeAttempt: 1, freeWriteAttempt: 1)))
 
-        let snapshot = DashboardSnapshot(
+        var snapshot = DashboardSnapshot(
             letterStats: [
                 "A": LetterAccuracyStat(letter: "A", accuracySamples: [0.5, 0.75]),
                 "M": LetterAccuracyStat(letter: "M", accuracySamples: [0.25]),
@@ -205,6 +205,16 @@ enum GoldenExportFixture {
                                       rowId: UUID(uuidString: "00000000-0000-0000-0000-0000000B0001")!),
             ],
             phaseSessionRecords: records)
+        // r40: the letter-knowledge task, ended: two tapped tiles (one
+        // re-judged), the rest notTapped.
+        var task = LetterKnowledgeRecord.start(participantId: p1, at: at(1), protocolRevision: 40)
+        task.tap("M", at: at(4.5))
+        task.tap("A", at: at(9.25))
+        task.judge("M", .incorrect)
+        task.judge("M", .noName)
+        task.judge("A", .correct)
+        task.end(at: at(20))
+        snapshot.letterKnowledge = task
 
         var progressA = LetterProgress()
         progressA.recognitionAccuracy = [1.0, 0.5, 0.75]

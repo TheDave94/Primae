@@ -82,6 +82,13 @@ averageTempoConsistency,0.5000
 averagePressureControl,1.0000
 averageRhythmScore,0.2500
 
+letterKnowledge,letter,tilePosition,tapped,tapOrder,tapOffsetSeconds,judgement,taskStartedAt,taskEndedAt,skipped,protocolRevision
+letterKnowledge,A,1,true,2,8.250,correct,2026-10-04T14:13:21.250Z,2026-10-04T14:13:40.250Z,false,40
+letterKnowledge,F,2,false,,,notTapped,2026-10-04T14:13:21.250Z,2026-10-04T14:13:40.250Z,false,40
+letterKnowledge,I,3,false,,,notTapped,2026-10-04T14:13:21.250Z,2026-10-04T14:13:40.250Z,false,40
+letterKnowledge,L,4,false,,,notTapped,2026-10-04T14:13:21.250Z,2026-10-04T14:13:40.250Z,false,40
+letterKnowledge,M,5,true,1,3.500,noName,2026-10-04T14:13:21.250Z,2026-10-04T14:13:40.250Z,false,40
+
 # ==================== next participant ====================
 
 # participantId=00000000-0000-0000-0000-00000000D112

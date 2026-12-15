@@ -75,6 +75,8 @@ struct TracingHookSnapshot: Decodable {
     let completed: [CompletedLetter]
     /// The main mixer's latest buffer peak (linear), present only under `-popCapture` (FOLLOWUP-r31, R-072).
     let mixerPeak: Double?
+    /// r40: the combined export's letter-knowledge lines (header first), present once the child has a task record.
+    let letterKnowledgeRows: [String]?
 
     var checkpointsHit: Int {
         zip(strokes, progress).reduce(0) { acc, pair in

@@ -424,6 +424,9 @@ public final class TracingViewModel {
         // shows the task only - the pause, the plain glyph, then an empty
         // canvas - so nothing is drawn over it (r27).
         if finalTestStage != .inactive { return nil }
+        // r40: no cue while the finished letter is held - the child is not
+        // invited to write, and the canvas takes no touch.
+        if letterHoldActive { return nil }
         switch learningPhase {
         case .observe:              return .watch
         case .direct, .guided, .freeWrite: return .act
@@ -887,6 +890,37 @@ public final class TracingViewModel {
     @ObservationIgnored let pauseSecondsSetting: Double
     @ObservationIgnored let glimpseSecondsSetting: Double
     @ObservationIgnored private let finalTestSleep: @MainActor (TimeInterval) async -> Void
+    /// THE LETTER HOLD (protocol r40, David 2026-12-14). True while a
+    /// finished training letter stays on screen, with the child's ink,
+    /// before the next letter loads (or the pause begins): silent, touch-free,
+    /// no turn cue, identical in every arm. See `beginLetterHold`.
+    private(set) var letterHoldActive = false
+    /// What follows the hold: the next trained letter, or the final test's
+    /// pause after the last one.
+    @ObservationIgnored private var letterHoldFollowUp: LetterHoldFollowUp = .nextLetter
+    @ObservationIgnored private var letterHoldTask: Task<Void, Never>?
+    /// Bumped whenever the hold's timer is replaced or dropped, so a late
+    /// timer is ignored (the final test's pattern).
+    @ObservationIgnored private var letterHoldGeneration = 0
+    /// Interruptions: the hold keeps what is left of it (like the pause).
+    @ObservationIgnored private var letterHoldRemaining: TimeInterval = 0
+    @ObservationIgnored private var letterHoldStartedAt: TimeInterval?
+    /// The researcher setting in force (captured at init) and the sleep seam.
+    @ObservationIgnored let letterHoldSecondsSetting: Double
+    @ObservationIgnored private let letterHoldSleep: @MainActor (TimeInterval) async -> Void
+    /// r40: whether this session runs the letter-knowledge task first.
+    @ObservationIgnored let requiresLetterKnowledgeTask: Bool
+    /// r40: the live child's letter-knowledge task, as far as it has gone
+    /// (nil until the task screen first shows for this child).
+    private(set) var letterKnowledge: LetterKnowledgeRecord?
+    /// r40: the tile the proctor's marks judge (the child's last tap).
+    private(set) var letterKnowledgeFocus: String?
+    /// r40: the live child is exempt from the task because they already
+    /// have rows or a sealed block (a child who trained before r40, or a
+    /// restored child): the task runs BEFORE anything else, never after.
+    private var letterKnowledgeExempt = false
+    /// r40: the wall clock the task's times are read from (a seam for tests).
+    @ObservationIgnored var letterKnowledgeNow: () -> Date = { Date() }
     /// In-flight pre-task sound-arm demonstration (see
     /// `PreTaskDemonstration` and `armPreTaskDemonstration`). Cancelled
     /// on every fresh letter load and the moment a real touch begins
@@ -1290,6 +1324,9 @@ public final class TracingViewModel {
         self.pauseSecondsSetting    = deps.pauseSeconds
         self.glimpseSecondsSetting  = deps.glimpseSeconds
         self.finalTestSleep         = deps.finalTestSleep
+        self.letterHoldSecondsSetting = deps.letterHoldSeconds
+        self.letterHoldSleep        = deps.letterHoldSleep
+        self.requiresLetterKnowledgeTask = deps.requiresLetterKnowledgeTask
         self.demonstrationsOncePerCondition = deps.oncePerCondition
         // Through the seam, not `StudyComparisonSettings.observePasses`: same
         // once-per-VM capture, but a parallel test can drive it without writing
@@ -1479,7 +1516,8 @@ public final class TracingViewModel {
             dysfluencyRoughnessDepth: deps.dysfluencyRoughnessDepth,
             dysfluencyRoughnessRateHz: deps.dysfluencyRoughnessRateHz,
             pauseSeconds: deps.pauseSeconds,
-            glimpseSeconds: deps.glimpseSeconds
+            glimpseSeconds: deps.glimpseSeconds,
+            letterHoldSeconds: deps.letterHoldSeconds
         ).nonDefaultStamp
         pb.onIsPlayingChanged = { [weak self] in self?.isPlaying = $0 }
         pb.reloadBeforePlay   = { [weak self] in self?.reloadActiveAudioFile() }
@@ -1564,6 +1602,9 @@ public final class TracingViewModel {
            setCompletion.isSetComplete(for: ParticipantStore.participantId) {
             awaitingNextParticipant = true
         }
+        // r40: a child enrolled before this launch may still owe the
+        // letter-knowledge task (or be part-way through it).
+        refreshLetterKnowledgeGate()
         // Warm the recognizer now, not on the first child's first lift
         // (R-034): a cold CoreML load took 32–60 s on CI simulators, and
         // trial 1 then waited on it.
@@ -2858,6 +2899,8 @@ public final class TracingViewModel {
         quietWindowHeld = touchDispatcher.holdFreeWriteAutoAdvance() || quietWindowHeld
         // r27: the final test's pause, intro and glimpse stop with the session.
         holdFinalTestForInterruption()
+        // r40: so does the letter hold; it keeps what is left of it.
+        holdLetterHoldForInterruption()
         holdObserveForInterruption()
         holdPhasePromptForInterruption()
         if let start = letterLoadTime {
@@ -2887,6 +2930,9 @@ public final class TracingViewModel {
         // letter is on screen and is complete, and that must not stop the
         // pause from resuming.
         resumeFinalTestAfterInterruption()
+        // r40: the letter hold too, before the same guard (the held letter is
+        // complete by definition).
+        resumeLetterHoldAfterInterruption()
         // A session that may not run (relaunch block, failed write) or a
         // closed letter resumes nothing — no clock, no quiet window, no
         // cue (review of batch C, item 1). A finished production left
@@ -3060,6 +3106,8 @@ public final class TracingViewModel {
     private var heldPhasePrompt: LearningPhase?
 
     private func speakPhaseEntryPrompt(_ phase: LearningPhase) {
+        // r40: the letter hold is silent; a phase cue still pending for the finished letter is dropped.
+        guard !letterHoldActive else { return }
         guard let key = ChildSpeechLibrary.phaseEntryPromptKey(phase) else { return }
         prompts.play(key, fallbackText: ChildSpeechLibrary.phaseEntry(phase))
     }
@@ -3795,7 +3843,11 @@ public final class TracingViewModel {
         // neither goes through the chevron's `nextLetter()`.
         if currentProbe == .finalTest { advanceFinalTest(); return }
         guard currentProbe == nil, finalTestStage == .inactive else { return }
-        loadRecommendedLetter()
+        // r40: the finished letter stays on screen for the hold, then the
+        // existing advance runs. A hold already running (the last letter's,
+        // begun by the recording path) is not doubled.
+        guard !letterHoldActive else { return }
+        beginLetterHold(then: .nextLetter)
     }
 
     /// Load the spaced-repetition-recommended letter.
@@ -4160,6 +4212,10 @@ public final class TracingViewModel {
     /// export (`allParticipantExportSources`), so the two cannot drift.
     static func participantDidAnything(_ snapshot: DashboardSnapshot) -> Bool {
         !snapshot.phaseSessionRecords.isEmpty || !snapshot.sessionDurations.isEmpty
+            // r40: a child who did only the letter-knowledge task (a tap, an
+            // end or a skip) is a participant; one who was only SHOWN it is
+            // not (`LetterKnowledgeRecord.isActivity`).
+            || snapshot.letterKnowledge?.isActivity == true
     }
     /// Every enrolment on this device, oldest first — exported as its own
     /// block, never as participants (`ParentDashboardExporter
@@ -4350,6 +4406,9 @@ public final class TracingViewModel {
 
     private func load(letter: LetterAsset, playPhaseCue: Bool = true, parked: Bool = false) {
         launchParked = parked
+        // r40: any letter load ends a letter hold (its own advance clears it
+        // first; a proctor's load or a new child's parked letter drops it).
+        cancelLetterHold()
         // Any letter load (a post-test probe, a proctor jump) ends the
         // end-of-session screen; it is not shown again for this child.
         sessionEndScreenPresented = false
@@ -5217,6 +5276,8 @@ public final class TracingViewModel {
         // which a kindergarten queue with one proctor and one iPad
         // cannot absorb between children.
         reapplyParticipantIdentity()
+        // r40: the incoming child starts with the letter-knowledge task.
+        refreshLetterKnowledgeGate()
         // A model that failed (or never finished) is tried again for the
         // incoming child (R-034).
         if studyMode, recognizerAvailable != true {
@@ -5410,6 +5471,7 @@ public final class TracingViewModel {
         sessionEndScreenPresented = false
         sessionEndScreenShownToThisChild = false
         cancelFinalTest()
+        cancelLetterHold()
         // DURABLE BEFORE THE IDENTITY SWITCH (B-21, audit 2026-11-01). Each
         // `reset` below has its empty state on disk when it returns, and
         // both callers write the new identity only after this function — so
@@ -5821,7 +5883,9 @@ extension TracingViewModel {
     /// finished and the device waits for the next child: no chevron, no
     /// random letter, no parked-letter start.
     var studyNavigationHeld: Bool {
-        awaitingNextParticipant || finalTestStage != .inactive
+        awaitingNextParticipant || finalTestStage != .inactive || letterHoldActive
+            // r40: nothing starts before the letter-knowledge task is done.
+            || letterKnowledgePending
     }
 
     /// True while the pause, the intro or a test letter is up.
@@ -5855,6 +5919,14 @@ extension TracingViewModel {
     /// (R-033) instead of a second training pass under the same id. The cost
     /// is that a test cut short by a relaunch is not resumed; its missing
     /// rows are visible in the export.
+    /// Marks the training set complete for the live child, durably (R-033).
+    /// The end of training (r40: at the START of the last letter's hold, so
+    /// a relaunch during the hold does not reopen training either).
+    func markTrainingSetComplete() {
+        guard studyMode else { return }
+        setCompletion.markSetComplete(for: ParticipantStore.participantId)
+    }
+
     func beginFinalTestPause() {
         guard studyMode, finalTestStage == .inactive else { return }
         finalTestLetters = FinalTestRules.letters(trainingOrder: visibleLetterNames)
@@ -6129,5 +6201,194 @@ extension TracingViewModel {
         finalTestIntroHeld = false
         finalTestGlimpseHeld = false
         finalTestGlimpseCut = false
+    }
+}
+
+// MARK: - The letter hold (protocol r40)
+
+/// What runs when a letter hold ends.
+enum LetterHoldFollowUp: Equatable {
+    /// The existing study advance (`loadRecommendedLetter`).
+    case nextLetter
+    /// The final test's silent pause, after the last training letter.
+    case finalTestPause
+}
+
+extension TracingViewModel {
+
+    /// Hold the finished training letter on screen for `letterHoldSeconds`,
+    /// then run `followUp` (David 2026-12-14). Until r39 the next letter
+    /// loaded the instant free writing completed. The hold is SILENT: nothing
+    /// is played or spoken for it, and the canvas takes no touch
+    /// (`TouchDispatcher.beginTouch`), so every arm sees the same frame.
+    ///
+    /// A hold that begins under a cover (the letter completed as the scene
+    /// went inactive) starts counting when the cover lifts; an interruption
+    /// keeps what is left of it (`holdLetterHoldForInterruption`), so it can
+    /// neither advance twice nor lose its advance.
+    func beginLetterHold(then followUp: LetterHoldFollowUp) {
+        guard studyMode else { runLetterHoldFollowUp(followUp); return }
+        letterHoldFollowUp = followUp
+        letterHoldActive = true
+        cancelPendingPhasePrompt()   // silent: no cue of the finished letter speaks into the hold
+        runLetterHold(seconds: letterHoldSecondsSetting)
+    }
+
+    private func runLetterHold(seconds: TimeInterval) {
+        letterHoldRemaining = seconds
+        letterHoldStartedAt = nil
+        letterHoldGeneration &+= 1
+        letterHoldTask?.cancel(); letterHoldTask = nil
+        guard activeInterruptions.isEmpty else { return }
+        letterHoldStartedAt = mediaClock()
+        let generation = letterHoldGeneration
+        let sleep = letterHoldSleep
+        letterHoldTask = Task { @MainActor [weak self] in
+            await sleep(seconds)
+            guard !Task.isCancelled, let self, self.letterHoldGeneration == generation,
+                  self.letterHoldActive else { return }
+            self.endLetterHold()
+        }
+    }
+
+    /// The hold is over: clear it FIRST (the advance refuses while
+    /// `studyNavigationHeld`), then run what follows it, once.
+    func endLetterHold() {
+        guard letterHoldActive else { return }
+        let followUp = letterHoldFollowUp
+        letterHoldActive = false
+        letterHoldTask = nil
+        letterHoldStartedAt = nil
+        letterHoldRemaining = 0
+        letterHoldGeneration &+= 1
+        runLetterHoldFollowUp(followUp)
+    }
+
+    private func runLetterHoldFollowUp(_ followUp: LetterHoldFollowUp) {
+        switch followUp {
+        case .nextLetter:     loadRecommendedLetter()
+        case .finalTestPause: beginFinalTestPause()
+        }
+    }
+
+    /// Drops a hold without running what follows it: a letter load, a new
+    /// child, a wipe.
+    func cancelLetterHold() {
+        letterHoldTask?.cancel(); letterHoldTask = nil
+        letterHoldGeneration &+= 1
+        letterHoldActive = false
+        letterHoldStartedAt = nil
+        letterHoldRemaining = 0
+    }
+
+    /// The session is suspended: the hold's timer stops and keeps what is
+    /// left of it.
+    func holdLetterHoldForInterruption() {
+        guard letterHoldActive else { return }
+        if let started = letterHoldStartedAt {
+            letterHoldRemaining = max(0, letterHoldRemaining - (mediaClock() - started))
+            letterHoldStartedAt = nil
+        }
+        letterHoldGeneration &+= 1
+        letterHoldTask?.cancel(); letterHoldTask = nil
+    }
+
+    /// The last cover lifted: the hold runs out its remaining time. A session
+    /// that may not run stays frozen.
+    func resumeLetterHoldAfterInterruption() {
+        guard letterHoldActive, letterHoldTask == nil, sessionBlockReason == nil else { return }
+        runLetterHold(seconds: letterHoldRemaining)
+    }
+}
+
+// MARK: - The letter-knowledge task (protocol r40)
+
+extension TracingViewModel {
+
+    /// The task is due: a study session, an enrolled child who has not ended
+    /// or skipped it and has done nothing else yet. While it is due the Schule
+    /// world shows the task instead of the canvas, and nothing else starts
+    /// (`studyNavigationHeld`: no parked letter, no chevron).
+    var letterKnowledgePending: Bool {
+        requiresLetterKnowledgeTask && studyMode && participantEnrolled
+            && !letterKnowledgeExempt && !(letterKnowledge?.isFinished ?? false)
+    }
+
+    /// Whether the proctor's end mark may be offered: every tapped tile has
+    /// a judgement.
+    var letterKnowledgeCanEnd: Bool { letterKnowledge?.canEnd ?? false }
+
+    /// Re-reads the live child's task from the store: at launch and when a
+    /// new child is enrolled. A child with rows or a sealed block is exempt.
+    func refreshLetterKnowledgeGate() {
+        letterKnowledgeFocus = nil
+        guard studyMode, participantEnrolled else {
+            letterKnowledge = nil
+            letterKnowledgeExempt = false
+            return
+        }
+        let id = ParticipantStore.participantId
+        let snapshot = dashboardStore.snapshot
+        let stored = snapshot.letterKnowledge.flatMap { $0.participantId == id ? $0 : nil }
+        letterKnowledge = stored
+        letterKnowledgeExempt = stored == nil
+            && (!snapshot.phaseSessionRecords.isEmpty
+                || participantArchive.archivedParticipants.contains { $0.participantId == id })
+        // The screen's tiles come from the record, so a due task always has one in memory. The view's `onAppear` alone
+        // was not enough: an enrolment refreshes the gate AFTER the screen is up, and the screen came back empty
+        // (measured on the iPad, r40 UI test). Still not stored until the child or the proctor does something.
+        if letterKnowledge == nil, letterKnowledgePending {
+            letterKnowledge = .start(participantId: id, at: letterKnowledgeNow(), protocolRevision: StudyProtocol.revision)
+        }
+    }
+
+    /// The task screen is on screen: its clock starts at the first showing.
+    /// Nothing is stored until the child (or the proctor) does something.
+    func letterKnowledgeTaskAppeared() {
+        guard letterKnowledgePending, letterKnowledge == nil else { return }
+        letterKnowledge = .start(participantId: ParticipantStore.participantId,
+                                 at: letterKnowledgeNow(), protocolRevision: StudyProtocol.revision)
+    }
+
+    /// The child tapped a tile: selected (first tap numbered), and the
+    /// proctor's marks now judge it.
+    func letterKnowledgeTileTapped(_ letter: String) {
+        guard letterKnowledgePending else { return }
+        if letterKnowledge == nil { letterKnowledgeTaskAppeared() }
+        guard var record = letterKnowledge, record.tap(letter, at: letterKnowledgeNow()) else { return }
+        letterKnowledge = record
+        letterKnowledgeFocus = letter
+        noteParticipantActivity()
+        dashboardStore.recordLetterKnowledge(record)
+    }
+
+    /// The proctor judged the focused tile (re-judging replaces).
+    func letterKnowledgeJudge(_ judgement: LetterKnowledgeJudgement) {
+        guard letterKnowledgePending, let focus = letterKnowledgeFocus,
+              var record = letterKnowledge, record.judge(focus, judgement) else { return }
+        letterKnowledge = record
+        dashboardStore.recordLetterKnowledge(record)
+    }
+
+    /// The proctor ends the task; training may start (the parked letter).
+    func endLetterKnowledgeTask() {
+        guard letterKnowledgePending, var record = letterKnowledge,
+              record.end(at: letterKnowledgeNow()) else { return }
+        letterKnowledge = record
+        letterKnowledgeFocus = nil
+        noteParticipantActivity()
+        dashboardStore.recordLetterKnowledge(record)
+    }
+
+    /// The proctor skips the task (Research area). Recorded as skipped.
+    func skipLetterKnowledgeTask() {
+        guard letterKnowledgePending else { return }
+        if letterKnowledge == nil { letterKnowledgeTaskAppeared() }
+        guard var record = letterKnowledge else { return }
+        record.skip(at: letterKnowledgeNow())
+        letterKnowledge = record
+        letterKnowledgeFocus = nil
+        noteParticipantActivity()
+        dashboardStore.recordLetterKnowledge(record)
     }
 }

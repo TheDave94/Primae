@@ -316,6 +316,12 @@ ProgressStore.recordRecognitionSample
 
 ## 3. Learning pipeline — detailed
 
+### 3.0 Letter-knowledge task and letter hold (protocol r40)
+
+**Letter-knowledge task (before anything else, once per enrolled child).** `SchuleWorldView` shows `LetterKnowledgeTaskView` while `TracingViewModel.letterKnowledgePending` is true. The five study letters are shown as large tiles drawn by `PrimaeLetterRenderer`, in an order fixed per child by participant-UUID bytes 12 and 13 (`LetterKnowledgeTask.tileOrder`). The app plays no sound and shows no text for the child. The proctor reads the script aloud: **„Welche Buchstaben kennst du schon? Tippe sie an und sag, wie sie heißen."** (`LetterKnowledgeTask.proctorScript`). A tap lifts the tile and rings it, with no verdict. Small grey proctor marks at the bottom right (✓ correct, ✗ incorrect, – no name; a tile can be re-marked) judge the last-tapped tile. Once every tapped tile is marked, a grey end control at the top right finishes the task on a long press; untapped tiles become `notTapped`. Until the task ends, `studyNavigationHeld` holds the parked first letter, the chevrons and the probes. The proctor can skip it from the research dashboard ("Buchstabenkenntnis" → "Aufgabe überspringen"), and the skip is recorded. A child who already has phase rows or a sealed block (restored, or enrolled before r40) is exempt. The record (`LetterKnowledgeRecord`) lives in the child's `DashboardSnapshot` and is exported as Appendix B, Section 6.
+
+**Letter hold.** When a training letter completes, the finished letter stays on screen with the child's ink for `letterHoldSeconds` (Vergleichsmodus "Pause nach einem Buchstaben"; 2.0 s by default, 2.0–5.0 s in 0.5 s steps, stamped in `comparisonConfiguration` when not at the default). Then the advance runs: the next letter loads, or the final test's pause begins after the last letter. The hold is silent in every arm (no arm sound, prompt or TTS), takes no touch, and holds the chevrons. An interruption pauses it and keeps the remaining time, so the advance runs once. Cold probes are unchanged. The timing is `TracingViewModel.beginLetterHold(then:)`, through the `letterHoldSleep` seam.
+
 ### 3.1 Phase: Observe (Anschauen)
 
 **What the child sees and does**
@@ -2935,6 +2941,26 @@ re-derivable offline — see §6.4.2.
 `letterByArm,<letter>,<arm>,<sampleCount>,<averageScore>` — derived from `phaseSessionRecords` so between-arm letter-level analyses have a clean source.
 
 Audio-axis twin: `letterByAudioArm,<letter>,<audioArm>,<sampleCount>,<averageScore>` (own sub-header row), same derivation keyed on `audioCondition`.
+
+## Section 6 — Letter-knowledge task (protocol r40)
+
+Written at the END of a participant's block, after an empty line, only when the child has a task record (a block without one is unchanged). It has its own header row, and every data row starts with the tag `letterKnowledge`. There is one row per study letter (I L F A M) in the order of the tiles as the child saw them:
+
+`letterKnowledge,letter,tilePosition,tapped,tapOrder,tapOffsetSeconds,judgement,taskStartedAt,taskEndedAt,skipped,protocolRevision`
+
+| Column | Meaning |
+|---|---|
+| `letter` | The study letter on the tile. |
+| `tilePosition` | 1-5, left to right. The order is shuffled per child, fixed by participant-UUID bytes 12 and 13 (`LetterKnowledgeTask.tileOrder`; bytes 0, 9 and 15 carry the assignments). |
+| `tapped` | `true` once the child tapped the tile. |
+| `tapOrder` | 1 for the first tile tapped, 2 for the second, and so on. Empty if the tile was not tapped. A repeat tap changes nothing. |
+| `tapOffsetSeconds` | Seconds from the task's start to the first tap on this tile. Empty if the tile was not tapped. |
+| `judgement` | The proctor's mark: `correct`, `incorrect` or `noName` (re-marking is allowed and the last mark counts). An untapped tile is `notTapped`. The field is empty only for a tapped tile left unmarked when the proctor skipped. |
+| `taskStartedAt` / `taskEndedAt` | When the task screen first appeared, and when the proctor ended or skipped it. |
+| `skipped` | `true` if the proctor skipped the task from the research dashboard. |
+| `protocolRevision` | The revision the task ran under (40 or later). |
+
+The record survives the proctor's "Nächstes Kind" sealing: it is part of the child's `DashboardSnapshot` and so reaches `primae_progress_ALL_…` for archived and current children alike. A child who tapped a tile, or whose task the proctor ended or skipped, counts as a participant (`participantDidAnything`) even with no phase rows. A child who was only shown the task does not. In the JSON export the record is the participant's `letterKnowledge` object, absent when there is none.
 
 ## JSON export
 

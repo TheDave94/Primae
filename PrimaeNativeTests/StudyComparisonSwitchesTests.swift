@@ -327,7 +327,7 @@ import UIKit
                             "distanceToneFarCutoffHz", "directionMuteBackwardCosine",
                             "pressureLoudnessEnabled", "pressureLoudnessRangeDB",
                             "dysfluencyRoughness", "dysfluencyRoughnessDepth", "dysfluencyRoughnessRateHz",
-                            "pauseSeconds", "glimpseSeconds"],
+                            "pauseSeconds", "glimpseSeconds", "letterHoldSeconds"],
                 "the session did not resolve every omitted switch from the store: \(stamp)")
         #expect(stamp.contains("spatialAxisDemonstration=true"),
                 "spatialAxisDemonstration's default argument did not read the store")

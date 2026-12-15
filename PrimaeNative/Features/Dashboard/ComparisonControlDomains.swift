@@ -83,6 +83,17 @@ enum ComparisonControlDomains {
         ComparisonOption(label: "66 pt/s", value: 66.0),
     ]
 
+    /// "Pause nach einem Buchstaben", seconds (r40): the finished letter
+    /// stays on screen this long before the next one. 2.0-5.0 in 0.5 steps.
+    static let letterHoldSeconds: [ComparisonOption<Double>] =
+        stride(from: StudyComparisonSettings.letterHoldSecondsRange.lowerBound,
+               through: StudyComparisonSettings.letterHoldSecondsRange.upperBound, by: 0.5).map { value in
+            let text = String(format: "%.1f s", value).replacingOccurrences(of: ".", with: ",")
+            return ComparisonOption(label: value == StudyComparisonSettings.letterHoldSecondsDefault
+                                        ? "\(text) (\(defaultMarker))" : text,
+                                    value: value)
+        }
+
     /// The word a picker label uses to mark the default option.
     static let defaultMarker = "Vorgabe"
 

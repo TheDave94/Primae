@@ -86,6 +86,7 @@ final class StudyDryRunUITests: XCTestCase {
             // Enrolment leaves the first letter parked on its observe screen
             // (R-007); the proctor starts it with a tap.
             var last: TracingHookSnapshot?
+            LetterKnowledgeFlow.complete(app, required: false)   // r40: the task comes first
             if let s = LetterTracer.waitForSnapshot(app, timeout: 10, last: &last, where: { _ in true }), s.parked {
                 let observe = element(label: "Beobachtungsphase", in: app)
                 if observe.waitForExistence(timeout: 5) { observe.tap() }

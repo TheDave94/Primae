@@ -3164,6 +3164,59 @@ the export writes.
 TRIAGE / ROADMAP: no row in `docs/audit/TRIAGE-2026-11-18.md` or `docs/ROADMAP.md` named any of P-01..P-16 (grep for the
 symbols each row names), so none is closed by this entry; the audit's own rows are closed by the table above.
 
+## r40 — letter hold, letter-knowledge task, letter-end fade (David's rulings 2026-12-14; lane R40; protocol r40, PR 192)
+
+**1. Letter hold.** David: "make it selectable from 2-5 seconds in settings". When a training letter completes, the finished
+letter stays on screen with the child's ink for `letterHoldSeconds` before the existing advance runs. The setting is in the
+Vergleichsmodus panel ("Pause nach einem Buchstaben"): 2.0-5.0 s in 0.5 s steps, 2.0 s by default ("(Vorgabe)"), and it is
+stamped as `letterHoldSeconds=<s>` in `comparisonConfiguration` when it is not at the default. The hold is silent in every
+arm (no arm sound, prompt or TTS), ignores touches and holds the chevrons. It also follows the LAST training letter, before
+the final test's pause; the set is marked complete when that letter finishes, so a relaunch during the hold does not
+reopen training. Cold probes are unchanged. An interruption pauses the hold and keeps the remaining time; the advance runs
+exactly once (`LetterHoldTests.interruptionKeepsTheRest`, `noDoubleHold`). Timing: `TracingViewModel.beginLetterHold(then:)`
+through the injectable `letterHoldSleep` seam.
+
+**2. Letter-knowledge task.** David: "the 5 study letters and I will judge if they said the right letter name. Also this
+comes before anything else". Once per enrolled child, before the first letter, the five study letters (I L F A M) are
+shown as large tiles drawn by `PrimaeLetterRenderer`. The order is shuffled per child and fixed by participant-UUID bytes
+12 and 13 (a Lehmer index over the 120 orders; bytes 0, 9 and 15 carry the assignments, 6 and 8 are fixed by the UUID
+version), and the export records it. The app plays no sound and shows no text for the child. The adult reads the script
+„Welche Buchstaben kennst du schon? Tippe sie an und sag, wie sie heißen." A tap lifts the tile, with no verdict. Discreet
+proctor marks (correct / incorrect / no name; re-marking allowed) judge each tapped tile, and a discreet end control
+(long press) finishes the task once every tapped tile is marked; untapped tiles are `notTapped`. Training and probes do
+not start until the task ends or the proctor skips it from the research dashboard (recorded as `skipped`). Export: a
+per-child section, one row per letter (APP_DOCUMENTATION Appendix B, Section 6), in the combined `primae_progress_ALL_`
+file for archived and current children. A child who tapped a tile, or whose task was ended or skipped, counts as having
+done something (`participantDidAnything`, R-059 widened), so a task-only child is sealed and exported; a child who was
+only shown the task is still not a participant. A child with phase rows or a sealed block (restored, or enrolled before
+r40) is exempt and is not sent back to the task. The rail's "new child ready" toast is shown over the task screen too
+(it was drawn only over the canvas, so a rail enrolment, which now lands on the task, confirmed nothing; found by
+`MeasuredAudioUITests` on the iPad, pinned by `LetterKnowledgeUITests` in every arm).
+
+**3. Letter-end fade.** David: "after I hit the endpoint of a letter the sound cuts off abruptly, give it a short
+fadeout otherwise it sounds weird" (relayed by supervisor seat 110). Diagnosed by measurement first: a new device
+instrument (`R20CaptureDeviceTests.testCap_6_letterEnd`, `R20LetterEndRig`) traces I's stroke through its end on the
+iPad, in both sound arms, with the production voice on the real graph, and records the main mixer. It covers three
+endings: the observe demonstration's end, guided completion, and the free-writing letter end. Before (5 ms RMS, re the
+level just before):
+
+| Where | Phoneme -3 -> -40 dB | Spatial -3 -> -40 dB | Path |
+|---|---|---|---|
+| Observe end | 190 ms | 190 ms | the 0.4 s linear stop fade |
+| Guided end | 200 ms | 185 ms | the 0.4 s linear stop fade |
+| Free-writing letter end | **35 ms** | **30 ms** | the ENV3 letter-end raised cosine, 50 ms (`requestLetterEndIdle`) |
+
+So the cut David heard is the free-writing letter end. The ENV3 sweep (2026-11-05) chose 50 ms as the shortest fade
+that kept its splatter within ~2 dB of each sound's own roughness, but in level it plunges from -13 to -41 dB in about
+10 ms. `SoundEnvelope.letterEndFadeSeconds` is now **100 ms**, same raised cosine (zero slope at both ends). The sound
+still stops "at once" at the endpoint, in a quarter of the stop fade, and long before the r40 hold ends (at least 2 s;
+nothing stops the voice during the hold). After, same instrument: free-writing letter end -3 -> -40 dB in **65 ms**
+(phoneme) and **60 ms** (spatial); largest sample step in the last 60 ms 0.039 -> 0.021 (phoneme) and 0.0073 -> 0.0052
+(spatial). Observe and guided ends are unchanged (195 ms). Identical in both sound arms; the silent arm plays nothing.
+`AudioEngine.swift` and the kernel are not touched, only the constant. Pins: `ProtocolMatrixTests.theLastStrokeEndsTheSoundAtOnce`
+(== 0.100, mutation-checked RED at 0.050), `StrokeEnvelopeTests.theLetterEndFadeIsShortAndRaisedCosine`. Captures:
+`/tmp/claude-501/r40cap/{before,after}/` (removed from the iPad by `R20CaptureCleanupDeviceTests`).
+
 ## Related separate workstreams (not the Primae freeze)
 
 **Listening study — a SEPARATE app David will build.** Not a Primae mode. Tests non-phoneme sounds; out of scope for the Primae freeze.

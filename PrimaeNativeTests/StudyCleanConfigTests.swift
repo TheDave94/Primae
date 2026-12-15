@@ -371,7 +371,8 @@ fileprivate final class RecordingDashboardStore: ParentDashboardStoring {
         vm.advanceLearningPhase()
         vm.advanceLearningPhase()
         vm.advanceLearningPhase()
-        await settle()
+        // r40: the pause follows the letter hold, which runs on a task.
+        await settle { vm.finalTestStage == .pause }
 
         #expect(vm.finalTestStage == .pause,
                 "finishing the child's LAST trained letter starts the final test's pause (r27); got \(vm.finalTestStage)")
@@ -492,6 +493,8 @@ fileprivate final class RecordingDashboardStore: ParentDashboardStoring {
         await settle { vm.isPhaseSessionComplete }
         #expect(vm.isPhaseSessionComplete && vm.currentProbe == nil, "precondition: a training pass completed")
         vm.advanceAfterCompletedStudyLetter()
+        // r40: the advance runs after the letter hold (instant in the stub).
+        await settle { vm.currentLetterName == pool[1] }
         #expect(vm.currentLetterName == pool[1], "a completed training letter must advance to \(pool[1]); got \(vm.currentLetterName)")
     }
 

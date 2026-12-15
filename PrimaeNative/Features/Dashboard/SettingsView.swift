@@ -17,6 +17,7 @@ struct SettingsView: View {
     @State private var comparisonPresentationSpacing: Double = StudyComparisonSettings.presentationSpacingSeconds
     @State private var finalTestPauseSeconds: Double = StudyComparisonSettings.pauseSeconds
     @State private var finalTestGlimpseSeconds: Double = StudyComparisonSettings.glimpseSeconds
+    @State private var comparisonLetterHoldSeconds: Double = StudyComparisonSettings.letterHoldSeconds
     @State private var comparisonGuidedDotsVisible: Bool = StudyComparisonSettings.guidedDotsVisible
     @State private var comparisonPanning: Bool = StudyComparisonSettings.panningEnabled
     @State private var comparisonRateCoupling: Bool = StudyComparisonSettings.rateCoupling
@@ -468,6 +469,22 @@ struct SettingsView: View {
                     }
                     .accessibilityHint(ComparisonSwitchHints.presentationSpacing)
 
+                    // r40: the finished letter stays on screen, silent and
+                    // touch-free, before the next one (David 2026-12-14).
+                    Picker("Pause nach einem Buchstaben", selection: Binding(
+                        get: { comparisonLetterHoldSeconds },
+                        set: {
+                            comparisonLetterHoldSeconds = $0
+                            StudyComparisonSettings.letterHoldSeconds = $0
+                            vm.markComparisonSettingChanged()
+                        })) {
+                        ForEach(ComparisonControlDomains.letterHoldSeconds, id: \.value) { option in
+                            Text(option.label).tag(option.value)
+                        }
+                    }
+                    .accessibilityIdentifier("letter-hold-picker")
+                    .accessibilityHint("Wie lange der fertig geschriebene Buchstabe mit der Schrift des Kindes stehen bleibt, bevor der nächste kommt: 2 bis 5 Sekunden in Schritten von 0,5. Still, ohne Berührung, in jedem Arm gleich. 2 Sekunden ist die Vorgabe.")
+
                     // TRIGGER BOUNDARIES (2026-09-17). The supervisor's note
                     // was a noun phrase, so these two rows do double duty:
                     // at their defaults they READ OUT the boundaries the
@@ -540,6 +557,7 @@ struct SettingsView: View {
                         comparisonPresentationSpacing = StudyComparisonSettings.presentationSpacingSeconds
                         finalTestPauseSeconds = StudyComparisonSettings.pauseSeconds
                         finalTestGlimpseSeconds = StudyComparisonSettings.glimpseSeconds
+                        comparisonLetterHoldSeconds = StudyComparisonSettings.letterHoldSeconds
                         comparisonTriggerRadiusFactor = StudyComparisonSettings.soundGateRadiusFactor
                         comparisonTriggerVelocityFloor = StudyComparisonSettings.soundGateVelocityFloor
                         if changed { vm.markComparisonSettingChanged() }

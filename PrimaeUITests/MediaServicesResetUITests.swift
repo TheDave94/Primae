@@ -33,6 +33,7 @@ final class MediaServicesResetUITests: XCTestCase {
         ]
         app.launch()
         XCTAssertTrue(app.enrolNextChildViaRail(), "the child must be enrolled")
+        LetterKnowledgeFlow.complete(app)   // r40: the task comes first
         var last: TracingHookSnapshot?
         XCTAssertNotNil(LetterTracer.waitForSnapshot(app, timeout: 15, last: &last, where: { _ in true }),
                         "the tracing screen never published its geometry")

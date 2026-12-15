@@ -229,6 +229,16 @@ struct TracingDependencies {
     /// Sleeps the final test's pause and glimpse out. A seam so a test decides when they end
     /// (the default really sleeps); `FinalTestClock`.
     var finalTestSleep: @MainActor (TimeInterval) async -> Void
+    /// r40: `StudyComparisonSettings.letterHoldSeconds`, captured at construction (same rule as above):
+    /// how long a finished training letter stays on screen before the next one.
+    var letterHoldSeconds: Double
+    /// r40: sleeps the letter hold out. Its own seam, apart from `finalTestSleep`, so a test of the
+    /// final test does not have to release a hold first (the default really sleeps).
+    var letterHoldSleep: @MainActor (TimeInterval) async -> Void
+    /// r40: whether a study session runs the letter-knowledge task before anything else
+    /// (`LetterKnowledgeTask`). On in production; a unit-test fixture turns it off unless the test is
+    /// about the task, as it turns `requiresHeadphones` off.
+    var requiresLetterKnowledgeTask: Bool
     /// CoreML letter recognizer; tests inject a stub.
     var letterRecognizer: LetterRecognizerProtocol
     /// German speech synthesiser; tests inject `NullSpeechSynthesizer`.
@@ -394,6 +404,9 @@ struct TracingDependencies {
         pauseSeconds: Double? = nil,
         glimpseSeconds: Double? = nil,
         finalTestSleep: @escaping @MainActor (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) },
+        letterHoldSeconds: Double? = nil,
+        letterHoldSleep: @escaping @MainActor (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) },
+        requiresLetterKnowledgeTask: Bool = true,
         letterRecognizer: LetterRecognizerProtocol = CoreMLLetterRecognizer(),
         speech: SpeechSynthesizing = AVSpeechSpeechSynthesizer(),
         deliveryEnvironment: DeliveryEnvironmentProviding = LiveDeliveryEnvironment(),
@@ -468,6 +481,9 @@ struct TracingDependencies {
         self.pauseSeconds = pauseSeconds ?? resolved().pauseSeconds
         self.glimpseSeconds = glimpseSeconds ?? resolved().glimpseSeconds
         self.finalTestSleep = finalTestSleep
+        self.letterHoldSeconds = letterHoldSeconds ?? resolved().letterHoldSeconds
+        self.letterHoldSleep = letterHoldSleep
+        self.requiresLetterKnowledgeTask = requiresLetterKnowledgeTask
         self.letterRecognizer = letterRecognizer
         self.speech = speech
         self.deliveryEnvironment = deliveryEnvironment

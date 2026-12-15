@@ -25,7 +25,12 @@ enum SoundEnvelope {
     /// ENV3 (2026-11-05, David: "fade immediately on end point of letters"): the fade when the letter's LAST stroke reaches its
     /// end, a raised cosine. Chosen by the 30/50/80 ms sweep (env3/fadesweep.txt, ENV3.md). The stall / hold-expiry stop keeps
     /// `fadeOutSeconds`.
-    static let letterEndFadeSeconds: TimeInterval = 0.050
+    /// r40 (2026-12-14, David: "after I hit the endpoint of a letter the sound cuts off abruptly, give it a short fadeout
+    /// otherwise it sounds weird"): 50 ms -> 100 ms, same raised cosine. Measured on the iPad's main mixer at 50 ms, the
+    /// free-writing letter end fell -3 -> -40 dB in 30-35 ms (the guided and observe ends take the 0.4 s stop fade, ~190 ms);
+    /// at 100 ms -6 -> -40 dB takes 44 ms instead of 22, still a quarter of the stop fade and over long before the r40
+    /// letter hold (docs/DECISIONS.md, r40).
+    static let letterEndFadeSeconds: TimeInterval = 0.100
     /// After a LIFT the sound keeps playing this long; a re-touch inside
     /// the hold cancels the stop, so the sound does not cut between
     /// strokes. Was 0 (a lift stopped at once). From protocol r17 (RULINGS

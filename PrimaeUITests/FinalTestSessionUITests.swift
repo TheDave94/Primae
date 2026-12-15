@@ -85,6 +85,7 @@ final class FinalTestSessionUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["newChildReadyToast"].waitForExistence(timeout: 5),
                       "[\(arm)] the ready toast must appear once the child is enrolled")
         var last: TracingHookSnapshot?
+        LetterKnowledgeFlow.complete(app, required: true)   // r40: the task comes first
         if let s = LetterTracer.waitForSnapshot(app, timeout: 10, last: &last, where: { _ in true }), s.parked {
             let observe = app.descendants(matching: .any)["Beobachtungsphase"]
             if observe.waitForExistence(timeout: 5) { observe.tap() }

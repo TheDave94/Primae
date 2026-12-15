@@ -480,6 +480,16 @@ extension TracingDependencies {
             // r27: the final test's two timings, pinned like every switch above.
             pauseSeconds:         StudyComparisonSettings.pauseSecondsDefault,
             glimpseSeconds:       StudyComparisonSettings.glimpseSecondsDefault,
+            // r40: the letter hold, pinned like every switch above. Its sleep
+            // returns at once, so a test that completes a training letter sees
+            // the advance (or the pause) one main-actor hop later, not after
+            // two real seconds; `LetterHoldTests` injects a manual clock.
+            letterHoldSeconds:    StudyComparisonSettings.letterHoldSecondsDefault,
+            letterHoldSleep:      { _ in },
+            // r40: off, like `requiresHeadphones` below, so the many study
+            // fixtures that start the parked letter are not held at the
+            // letter-knowledge task; `LetterKnowledgeTaskTests` turns it on.
+            requiresLetterKnowledgeTask: false,
             letterRecognizer:     StubLetterRecognizer(),
             speech:               NullSpeechSynthesizer(),
             // Batch D: a fixed environment, no sentinel file and a fixed

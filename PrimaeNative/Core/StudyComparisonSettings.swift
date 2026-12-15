@@ -309,6 +309,22 @@ enum StudyComparisonSettings {
         set { UserDefaults.standard.set(newValue, forKey: glimpseSecondsKey) }
     }
 
+    // MARK: - The hold after a completed letter (protocol r40)
+
+    /// Seconds the finished training letter, with the child's ink, stays on
+    /// screen after free writing completes, silent and touch-free, before the
+    /// next letter loads (or, after the last letter, the pause begins): 2.0-5.0,
+    /// step 0.5, default 2.0 (David 2026-12-14: "make it selectable from 2-5
+    /// seconds in settings"). Every arm identically. Until r39 the next letter
+    /// loaded the instant free writing completed. The clamp is the domain's.
+    static let letterHoldSecondsKey = prefix + "letterHoldSeconds"
+    static let letterHoldSecondsDefault: Double = 2.0
+    static let letterHoldSecondsRange: ClosedRange<Double> = 2.0...5.0
+    static var letterHoldSeconds: Double {
+        get { configuration(in: .standard).letterHoldSeconds }
+        set { UserDefaults.standard.set(newValue, forKey: letterHoldSecondsKey) }
+    }
+
     static let spatialAxisDemonstrationKey = prefix + "spatialAxisDemonstration"
     static let spatialAxisDemonstrationDefault: Bool = false
     static var spatialAxisDemonstration: Bool {
@@ -571,7 +587,7 @@ enum StudyComparisonSettings {
                     distanceToneFarLevelDBKey, distanceToneFarCutoffHzKey, directionMuteBackwardCosineKey,
                     pressureLoudnessEnabledKey, pressureLoudnessRangeDBKey,
                     dysfluencyRoughnessKey, dysfluencyRoughnessDepthKey, dysfluencyRoughnessRateHzKey,
-                    pauseSecondsKey, glimpseSecondsKey] {
+                    pauseSecondsKey, glimpseSecondsKey, letterHoldSecondsKey] {
             defaults.removeObject(forKey: key)
         }
         return configuration(in: defaults) != before
@@ -627,7 +643,9 @@ enum StudyComparisonSettings {
             pauseSeconds: min(pauseSecondsRange.upperBound, max(pauseSecondsRange.lowerBound,
                 doubleValue(pauseSecondsKey, default: pauseSecondsDefault, in: defaults))),
             glimpseSeconds: min(glimpseSecondsRange.upperBound, max(glimpseSecondsRange.lowerBound,
-                doubleValue(glimpseSecondsKey, default: glimpseSecondsDefault, in: defaults)))
+                doubleValue(glimpseSecondsKey, default: glimpseSecondsDefault, in: defaults))),
+            letterHoldSeconds: min(letterHoldSecondsRange.upperBound, max(letterHoldSecondsRange.lowerBound,
+                doubleValue(letterHoldSecondsKey, default: letterHoldSecondsDefault, in: defaults)))
         )
     }
 
@@ -723,6 +741,8 @@ struct StudyComparisonConfiguration: Equatable {
     /// r27; appended last so every earlier stamp keeps its field order.
     var pauseSeconds: Double = StudyComparisonSettings.pauseSecondsDefault
     var glimpseSeconds: Double = StudyComparisonSettings.glimpseSecondsDefault
+    /// r40; appended last so every earlier stamp keeps its field order.
+    var letterHoldSeconds: Double = StudyComparisonSettings.letterHoldSecondsDefault
 
     /// Every field at its production default — the PILOT configuration,
     /// and the value a `PhaseSessionRecord` written before this type
@@ -825,6 +845,9 @@ struct StudyComparisonConfiguration: Equatable {
         }
         if glimpseSeconds != Self.defaults.glimpseSeconds {
             entries.append("glimpseSeconds=\(glimpseSeconds)")
+        }
+        if letterHoldSeconds != Self.defaults.letterHoldSeconds {
+            entries.append("letterHoldSeconds=\(letterHoldSeconds)")
         }
         return entries.isEmpty ? nil : entries.joined(separator: ";")
     }

@@ -271,7 +271,7 @@ final class AudioEngineRenderPinTests: XCTestCase {
         print("KERNELFIX letter-end re-touch: gap \(gapMS) ms; after: loudest 20 ms bin \(level) dB re before, "
               + "audible \(rec.audibleSeconds(from: atReTouch)) s of \(Double(rec.count - atReTouch) / rec.sampleRate) s; "
               + "isPlaying=\(voice.isPlaying)")
-        XCTAssertTrue(gapMS > 5 && gapMS < 45, "precondition: the re-touch must land inside the 50 ms fade, after a render (\(gapMS) ms)")
+        XCTAssertTrue(gapMS > 5 && gapMS < 45, "precondition: the re-touch must land inside the letter-end fade, after a render (\(gapMS) ms)")
         XCTAssertTrue(voice.isPlaying)
         XCTAssertTrue(back, "the re-touch inside the letter-end fade is silent on the real graph")
         XCTAssertGreaterThan(level, -3, "the re-touch came back \(level) dB quieter")
