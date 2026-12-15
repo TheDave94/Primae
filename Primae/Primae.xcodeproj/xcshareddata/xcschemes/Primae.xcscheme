@@ -10,7 +10,7 @@
             ActionType = "Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
             <ActionContent
                title = "Project-settings drift tripwire + build provenance gate"
-               scriptText = "if [ &quot;${ACTION:-}&quot; = &quot;clean&quot; ]; then&#10;  exit 0&#10;fi&#10;python3 &quot;${SRCROOT}/../scripts/check_project_invariants.py&quot; --autofix&#10;">
+               scriptText = "if [ &quot;${ACTION:-}&quot; = &quot;clean&quot; ]; then&#10;  exit 0&#10;fi&#10;# Xcode exports every build setting here, including SWIFT_DEBUG_INFORMATION_FORMAT and&#10;# SWIFT_DEBUG_INFORMATION_VERSION. The macOS Swift runtime reads SWIFT_DEBUG_* as its own&#10;# debug switches and warns &quot;unknown environment variable&quot; in every process that loads it&#10;# (git, python3, xcrun). They are build settings, not runtime switches: drop them.&#10;for v in $(env | sed -n &apos;s/^\(SWIFT_DEBUG_[A-Za-z0-9_]*\)=.*/\1/p&apos;); do unset &quot;$v&quot;; done&#10;python3 &quot;${SRCROOT}/../scripts/check_project_invariants.py&quot; --autofix&#10;">
                <EnvironmentBuildable>
                   <BuildableReference
                      BuildableIdentifier = "primary"
