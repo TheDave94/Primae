@@ -80,6 +80,43 @@ import SwiftUI
         #expect(rig.vm.lifecycleCounters.observeRestarts == 1)
     }
 
+    /// PARKED-AUTOSTART (reported 2026-11-24 after a visit to the Clock
+    /// app): the waiting launch letter must still wait after a real round
+    /// trip, i.e. `.inactive` and `.background` before the `.active`.
+    /// `StudyLaunchTests.studyLaunchIsParked` sends a bare `.active`, which
+    /// ends no interruption and so never runs the resume path.
+    @Test("a parked launch letter stays parked after a trip to another app or the parent area",
+          arguments: [PilotAudioCondition.phoneme, .spatial, .silent])
+    func parkedLetterStaysParkedAfterAReturn(arm: PilotAudioCondition) async {
+        // A short cue fallback: a presentation armed by mistake shows itself.
+        let rig = LifecycleRig(arm: arm, fallback: 0.05) { deps in
+            deps.trainedSubset = TrainedLetterSubset.allSubsets.first { $0.letters.contains("A") }!
+        }
+        #expect(rig.vm.launchParked && rig.vm.learningPhase == .observe, "precondition: a parked launch")
+
+        await rig.vm.scenePhaseDidChange(to: .inactive)?.value
+        await rig.vm.scenePhaseDidChange(to: .background)?.value
+        await rig.vm.scenePhaseDidChange(to: .inactive)?.value
+        await rig.vm.scenePhaseDidChange(to: .active)?.value
+        rig.vm.parentAreaDidOpen()
+        rig.vm.parentAreaDidClose()
+        try? await Task.sleep(for: .milliseconds(300))
+
+        #expect(rig.vm.lifecycleCounters.interruptions == 2, "precondition: both interruptions were real")
+        #expect(rig.vm.launchParked, "\(arm): the return started the parked letter")
+        #expect(rig.vm.animation.armedStrokes == nil, "\(arm): the observe animation started without a tap")
+        #expect(!rig.vm.debugObservePresentationPending)
+        #expect(rig.prompts.count(.phaseObserve) == 0, "\(arm): the observe cue was spoken without a tap")
+        #expect(rig.audio.playCount == 0, "\(arm): sound without a tap: \(rig.audio.events)")
+        #expect(rig.vm.debugLetterLoadTime == nil, "\(arm): active time accrues on a parked letter")
+
+        // Control: the tap still starts it, so the checks above can fail.
+        rig.vm.startParkedLetter()
+        await rig.waitUntil { rig.vm.animation.armedStrokes != nil }
+        #expect(!rig.vm.launchParked && rig.vm.animation.armedStrokes != nil)
+        #expect(rig.prompts.count(.phaseObserve) == 1)
+    }
+
     @Test("an interruption outside observe restarts nothing")
     func noRestartOutsideObserve() async {
         let rig = LifecycleRig()
