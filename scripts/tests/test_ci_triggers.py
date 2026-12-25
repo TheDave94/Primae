@@ -1,8 +1,8 @@
 """The branches and paths that start CI on the GitHub mirror.
 
 A landing branch whose name matches no `push` pattern gets no run, and the
-board stays green until main breaks. That happened four times, once per rename
-(feat, fix, test, worktree; see the note in ios-build.yml).
+board stays green until main breaks. That happened five times, once per rename
+(feat, fix, test, worktree, cc; see the note in ios-build.yml).
 
 Pure standard library. Run: python3 scripts/tests/test_ci_triggers.py
 """
@@ -52,7 +52,8 @@ class CITriggerTests(unittest.TestCase):
     def test_landing_branches_start_both_workflows(self):
         # Branches that were really pushed, one or more per naming period.
         for name in ("ios-build.yml", "bake-gates.yml"):
-            for branch in ("main", "worktree-cifix-sign", "test/r088-cadence",
+            for branch in ("main", "cc/seat-sup-dryrun-render",
+                           "worktree-cifix-sign", "test/r088-cadence",
                            "fix/recognizer-cache-offpool", "feat/r27-protocol"):
                 with self.subTest(workflow=name, branch=branch):
                     self.assertTrue(
