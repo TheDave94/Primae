@@ -129,6 +129,7 @@ SwiftUI port of the Primae design tokens (see [`design-system/`](../design-syste
 | `LetterAnimationGuide.swift` | Per-stroke animation timing model. |
 | `CalibrationStore.swift` | Per-letter user-calibrated stroke persistence. |
 | `FinalTest.swift` | Protocol r27: the session's closing pause + final test as plain values (`FinalTestStage`: inactive / pause / intro / glimpse / writing; `FinalTestRules`). §3.5. |
+| `LetterKnowledgeTask.swift` | Protocol r40: the letter-knowledge task as plain values (`LetterKnowledgeRecord`, `LetterKnowledgeEntry`, `LetterKnowledgeJudgement`; per-child tile order, export columns, proctor script). §3.0. |
 | `PitchCoupling.swift` | Pen height → pitch: `PitchScope` (off / spatialOnly / both) and the span in cents. The study's defaults come from `StudyComparisonSettings` (r26: `.both`, 1200 cents). §7.2. |
 
 #### `Features/Tracing/`
@@ -142,6 +143,7 @@ SwiftUI port of the Primae design tokens (see [`design-system/`](../design-syste
 | `TracingCanvasView.swift` | SwiftUI Canvas: glyph + ghost + ink. Pencil + finger UIKit overlays. |
 | `FreeWritePhaseRecorder.swift` | Owns the four freeWrite buffers + session timing + Schreibmotorik scoring. Two `assess` overloads: single-cell (with optional `cellFrame` for pencil layouts, C-5) and multi-cell `assess(cellReferences:)` that partitions points by frame and averages per-letter scores for word mode (W-26). |
 | `PhaseDotIndicator.swift` | Phase progress visuals. |
+| `LetterKnowledgeTaskView.swift` | The r40 letter-knowledge task screen, shown by `SchuleWorldView` instead of the canvas while the task is due. §3.0. |
 | `PlaybackController.swift` / `AnimationGuideController.swift` / `TransientMessagePresenter.swift` | Per-VM controllers built via factories. |
 | `InputModeDetector.swift` / `InputPreset.swift` | Finger / pencil hysteresis. |
 | `LetterCell.swift` / `SequenceGridController.swift` / `GridLayoutCalculator.swift` / `TracingSequence.swift` | Word-mode grid. |
@@ -535,8 +537,9 @@ ProgressStore.recordRecognitionSample
 - `phaseController.advance(...)` returns false — last phase. In the
   casual app the celebration overlay shows; "Weiter" loads the next
   recommended letter via the LetterScheduler. In a study session the
-  next trained letter follows; after the third, the session continues
-  with the pause and the final test (§3.5).
+  finished letter is first held on screen (r40, §3.0); then the next
+  trained letter follows, or, after the third, the pause and the final
+  test (§3.5).
 
 ### 3.5 Study session close: silent pause and final test (protocol r27)
 
@@ -544,8 +547,10 @@ From r27 one study session is: training (the three trained letters in
 the study's order, observe → guided → freeWrite, each with its arm's
 sound), a silent pause, then a final test from memory
 (`Core/FinalTest.swift`, `FinalTestStage`; docs/DECISIONS.md r27).
+From r40 the letter-knowledge task comes before the training, and every
+training letter is followed by the letter hold (§3.0).
 
-- **Pause.** After the third training letter a silent full-screen bubble
+- **Pause.** After the third training letter (from r40, after its hold) a silent full-screen bubble
   field (`FinalTestPauseView`; a touched bubble pops; no sound, text,
   letters or score) for `pauseSeconds`: 30-60 s, 5 s steps, default 45 s
   (`StudyComparisonSettings.pauseSecondsDefault`). "Super gemacht!" no
@@ -1703,6 +1708,8 @@ Additional sections in the export:
   audio-axis twin `letterByAudioArm` follows.
 * The four average-Schreibmotorik-dimension rows when ≥ 1 freeWrite
   sample exists.
+* From r40 the letter-knowledge task, last in the block, one row per study
+  letter, when the child has a task record (Appendix B, Section 6).
 
 The first line of every file (in the combined export: of every
 participant block) is `# participantId=<UUID>` so a
@@ -1716,8 +1723,9 @@ membership (Appendix B, "Which rows a block holds").
 **The export the parent area offers is the combined one**
 (`primae_progress_ALL_<date>_<time>_all<N>.<csv|tsv|json>`;
 `ParentAreaView.export(format:)`): one block per archived participant
-plus the live one, the live one only if it has a phase row or a session
-duration (`TracingViewModel.allParticipantExportSources`,
+plus the live one, the live one only if it has a phase row, a session
+duration or (r40) activity in the letter-knowledge task: a tap, its end
+or its skip (`TracingViewModel.allParticipantExportSources`,
 `participantDidAnything`, R-059). `<N>` is the number of distinct
 participant ids with a block. CSV/TSV blocks are separated by a
 `# ==================== next participant ====================` line and
@@ -1726,8 +1734,9 @@ the file ends with an enrolment block after a
 line: one row per enrolment on the device (`enrolment_participantId,
 enrolledAt,audioCondition,trainedSubset,protocolRevision,
 comparisonConfiguration,voiceId`, then the device-state and build
-columns), so a child who was enrolled and stopped before any phase row is
-visible there and is not counted in `<N>`. The combined JSON is an array
+columns), so a child who was enrolled and stopped before any phase row (from r40:
+and before doing anything in the letter-knowledge task) is visible there
+and is not counted in `<N>`. The combined JSON is an array
 of participant objects; from r27 it carries the same information as ONE
 extra LAST element of that array (so a consumer that reads participants by
 `participantId` is unchanged: the extra element has none), written only when
@@ -1873,6 +1882,10 @@ the measurement tap and the lifecycle engine pause. Its only r17 change is graph
 * On `endTouch`: the sound is held for the lift hold (r5: 0.8 s; from r17
   adaptive per child, 0.5-2.5 s, see `liftHoldSeconds`) so a re-touch
   inside it continues the sound; otherwise it fades out over 0.4 s.
+* When the letter's last stroke reaches its end in free-writing, there is
+  no hold: the sound fades over `SoundEnvelope.letterEndFadeSeconds`
+  (raised cosine; 100 ms from r40, 50 ms before) and stays off until the
+  next touch.
 
 ### 7.3 Proximity-based playback (guided phase)```swift
 let shouldPlayForStroke = strokeTracker.isNearStroke
@@ -1995,7 +2008,8 @@ MainAppView (root; no onboarding branch in a study build)
   │     └── Gear (2 s long-press → Parent area)
   └── World content
         └── SchuleWorldView (guided 3-phase tracing; in a study session
-                             also the r27 pause + final test, §3.5)
+                             also the r40 letter-knowledge task, §3.0,
+                             and the r27 pause + final test, §3.5)
   (Werkstatt, Fortschritte and the parent Übersicht were deleted with the
    casual code, R-120, 2026-11-30; last at 28748c51.)
 
@@ -2083,7 +2097,9 @@ list is that last version.
 
 ### 9.6 Research dashboard
 
-`Features/Parent/ResearchDashboardView.swift`. Six sections:
+`Features/Parent/ResearchDashboardView.swift`. Its sections include:
+* **Buchstabenkenntnis** (r40) — the letter-knowledge task's state for the
+  live child, the proctor's script, and "Aufgabe überspringen" (§3.0).
 * **Participant header** — UUID + last-session condition.
 * **Schreibmotorik** — four metric tiles (Form / Tempo / Druck /
   Rhythmus) with weight annotations + last-session breakdown.
@@ -2620,7 +2636,7 @@ _Compact one-page architecture map. Drilldown lives in §2 above._
 PrimaeApp                           ← Primae/Primae/PrimaeApp.swift
 └── MainAppView                     ← root, hosts WorldSwitcherRail + worlds
     ├── WorldSwitcherRail           ← persistent left rail; gear long-press → Parent Area
-    ├── SchuleWorldView             ← guided 3-phase letter learning (observe → guided → freeWrite); study: + r27 pause and final test
+    ├── SchuleWorldView             ← guided 3-phase letter learning (observe → guided → freeWrite); study: + r40 letter-knowledge task, r27 pause and final test
     │   └── TracingCanvasView       ← Canvas: glyph + ghost + active path
     └── ParentAreaView (parental gate)
         ├── ResearchDashboardView   ← Schreibmotorik dimensions, KI predictions, condition arms
@@ -2688,7 +2704,7 @@ Every CSV / TSV begins with comment lines starting `#`:
 | `# timezone=<IANA>` | `TimeZone.current.identifier` | Device timezone at export time. Useful for interpreting `recordedAt` columns. |
 | `# droppedPreEnrolmentRows=<n>` | `ParentDashboardExporter.droppedRowCount` | r16. Phase and duration rows held for this block that were NOT exported in it (written before the enrolment, or under another enrolment's id); `0` when none. Always present from r16. |
 
-Then a blank line, followed by five data sections. (In the combined export these headers and sections repeat per participant block; see §6.4.)
+Then a blank line, followed by five data sections and, from r40, a sixth for a child with a letter-knowledge task record. (In the combined export these headers and sections repeat per participant block; see §6.4.)
 
 **Which rows a block holds (r16).** From r16 every phase and duration row carries the id of the enrolment live when it was written (`enrolmentId`, JSON only; the CSV's `participantId` column names the block). A stamped row is exported in the block of that id and in no other, whatever its `recordedAt`, so a device clock corrected backwards after enrolment no longer drops the child's later rows (before r16 they were silently excluded). A row without the stamp — every row written before r16, or while no child was enrolled — keeps the old time rule: exported when `recordedAt >= enrolledAt` (rows without `recordedAt` dropped), or always when the block has no `enrolledAt`. The rows a block's rule excludes are counted in `# droppedPreEnrolmentRows=` (JSON: `droppedPreEnrolmentRows`). In the JSON a raw trace is kept when an exported phase row links to it (`rawTraceID`), else by the time rule.
 
@@ -2749,7 +2765,7 @@ format-version line of its own; rows stay stamped with `protocolRevision`.
 | `participantId` | UUID | the participant block's id | Dedupe/merge key with `rowId`; present on every row (protocol r8, R-123). |
 | `rowId` | UUID / blank | `SessionDurationRecord.rowId` | Row identifier. Blank on rows written before r8. |
 | `trainedSubset` | string / blank | `SessionDurationRecord.trainedSubset` | The session's trained letters. Blank before r8. |
-| `comparisonConfiguration` | string / blank | `SessionDurationRecord.comparisonConfiguration` | The comparison stamp (blank = pilot defaults). Blank before r8. Format: `name=value` pairs joined by `;`, one per setting that is NOT at its default, in the declaration order of `StudyComparisonConfiguration` (`Core/StudyComparisonSettings.swift`, `nonDefaultStamp`); the names are that struct's property names (26 since r18, 28 since r27 with `pauseSeconds` / `glimpseSeconds`; e.g. `observePasses=2;pitchScope=spatialOnly` — since r26 `both` is the default and is not stamped). `docs/DECISIONS.md` r18 lists the switches and their defaults. |
+| `comparisonConfiguration` | string / blank | `SessionDurationRecord.comparisonConfiguration` | The comparison stamp (blank = pilot defaults). Blank before r8. Format: `name=value` pairs joined by `;`, one per setting that is NOT at its default, in the declaration order of `StudyComparisonConfiguration` (`Core/StudyComparisonSettings.swift`, `nonDefaultStamp`); the names are that struct's property names (26 since r18, 28 since r27 with `pauseSeconds` / `glimpseSeconds`; still 28 at r40, with `letterHoldSeconds` added and `cycleAllConditions` gone; e.g. `observePasses=2;pitchScope=spatialOnly` — since r26 `both` is the default and is not stamped). `docs/DECISIONS.md` r18 lists the switches and their defaults. |
 | `protocolRevision` | int / blank | `SessionDurationRecord.protocolRevision` | `StudyProtocol.revision` when the record was written. Blank before r8. |
 
 `condition == threePhase` does not imply four phases ran — the case label predates the `direct` phase.

@@ -50,13 +50,13 @@
 # WHAT IT DOES, per branch of the forge repository:
 #   1. read the branch head SHA from the forge
 #   2. read GitHub's check-runs for that same SHA
-#   3. skip unless the set is non-empty AND fully completed
+#   3. skip unless the set is non-empty, completely listed AND fully completed
 #   4. collapse it to a single success/failure
 #   5. write ONE commit status, and only when the value actually changed
 #
-# IT IS A REPORT, NEVER A GATE. main's branch protection carries
-# `enable_status_check: false`, so nothing posted here can block a merge, and
-# making it required is a separate deliberate act on the forge. The exit code
+# IT IS A REPORT, NEVER A GATE. The status main's branch protection requires is
+# `tier-gate` (MEASURED 2026-12-23, #195), not this context, so nothing posted
+# here can block a merge, and making it required is a separate deliberate act on the forge. The exit code
 # reports whether this SCRIPT worked, never whether CI passed.
 #
 # IT WARNS INSTEAD OF FAILING. A delivery failure must not redden anything, so
@@ -186,6 +186,14 @@ collapse() { # $1 = path to a check-runs document
 		printf 'empty 0 0 0\n'
 		return 0
 	fi
+	# ONE PAGE IS READ (per_page=100, GitHub's cap), and total_count counts ALL
+	# runs. If the page holds fewer, a red run may sit on the next one, and a
+	# verdict from this page could be a false green: no verdict then.
+	_have=$(jq -r '.check_runs | length' "$1")
+	if [ "$_have" -lt "$_total" ]; then
+		printf 'incomplete %s 0 %s\n' "$_total" "$((_total - _have))"
+		return 0
+	fi
 	_pending=$(jq -r '[.check_runs[] | select(.status != "completed")] | length' "$1")
 	if [ "$_pending" -ne 0 ]; then
 		printf 'pending %s 0 %s\n' "$_total" "$_pending"
@@ -261,6 +269,9 @@ self_test() {
 		'{"total_count":2,"check_runs":[{"status":"in_progress","conclusion":null},{"status":"completed","conclusion":"success"}]}'
 	_p "queued is not a verdict" pending \
 		'{"total_count":2,"check_runs":[{"status":"queued","conclusion":null},{"status":"completed","conclusion":"success"}]}'
+
+	_p "a page short of total_count is not a verdict" incomplete \
+		'{"total_count":3,"check_runs":[{"status":"completed","conclusion":"success"},{"status":"completed","conclusion":"success"}]}'
 
 	echo "  fixtures: $_d (kept deliberately)"
 	if [ "$_fail" -eq 0 ]; then
@@ -421,6 +432,9 @@ while read -r BR SHA; do
 			continue ;;
 		pending)
 			log "$BR  $SHA8  skip: CI still running"
+			continue ;;
+		incomplete)
+			warn "$BR  $SHA8  skip: GitHub lists $TOTAL check-runs and one page did not hold them all - no verdict posted"
 			continue ;;
 		success) DESC="$TOTAL/$TOTAL check runs succeeded" ;;
 		failure) DESC="$BAD of $TOTAL check runs did not succeed" ;;

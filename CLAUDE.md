@@ -64,13 +64,13 @@ User-level `~/.claude/CLAUDE.md` has the general output discipline (Bash caps, r
 - **Test target**: Uses `.swiftLanguageMode(.v5)` — do NOT change this
 - **CI**: GitHub Actions on the hosted **`xcode-27`** runner image (simulator matrix: iPad Pro 13-inch (M5) + iPad (A16)). Toolchain pinned by `bin/toolchain.pin` — see "The toolchain pin has landed" below.
 - **Remotes**: `origin` is the Forgejo forge at `https://git.flamingistan.com/David/Primae.git` — that is where you push. The GitHub repo `TheDave94/Primae` is a **push mirror** of the forge, not the origin: branches and workflow files reach it automatically, with nobody pushing to GitHub directly. CI runs there, so `gh run list --repo TheDave94/Primae` is the right way to read results and the wrong way to imagine the data flows.
-- **Learning phases**: observe → guided → freeWrite (`.direct` stays a Codable case but no session runs it, D5), managed by `LearningPhaseController`; from r27 a session adds a silent pause and a final test from memory
+- **Learning phases**: observe → guided → freeWrite (`.direct` stays a Codable case but no session runs it, D5), managed by `LearningPhaseController`; from r27 a session adds a silent pause and a final test from memory. From r40 a session runs, in order: the letter-knowledge task (once per enrolled child, before the first letter; `LetterKnowledgeTask`), the training letters, each followed by a silent, touch-free hold of the finished letter (`letterHoldSeconds`, 2–5 s, default 2), the pause, the final test. No child is excluded for letter knowledge: the task is the recorded baseline (`docs/DECISIONS.md`, "r40" and "NOEXCL")
 - **Stroke data**: JSON files in `Resources/Letters/{weight}/{letter}/strokes.json` (Regular/Light; the study build loads Regular) with normalized coordinates
 - **Audio**: Pen-driven playback (proximity-gated in guided; ungated in free-writing since r6; silent in the r27 final test) driven by TouchDispatcher + StrokeTracker. From protocol r17 the sound is rendered by `LiveSonificationAudio` (TDPSOLA; from r31 the phoneme arm renders with TDPSOLA2, `Core/Sonification/`), hosted by AudioEngine
 
 ## Proctor batch enrolment (one gesture, no relaunch, ONE export)
 
-Enrolling the next child is a **double-tap on the rail bar** → "Nächstes Kind" → confirm. No Settings, no force-quit, no per-child share sheet. The outgoing child is sealed to `ParticipantArchive/` by `resetForNewParticipant()`, and the arms re-derive **in place** (`reapplyParticipantIdentity()`), so the device is ready for the next child immediately — pinned by `NewParticipantResetTests.reappliesIdentityWithoutRelaunch`. **The export is taken ONCE after the last child**: `allParticipantExportSources` is `archived + [current]` — `current` only if that child did anything, by the same predicate that decides the seal (`participantDidAnything`; R-059, #47) — so `ParentDashboardExporter.combinedExportFileURL` writes every ARCHIVED child into one `primae_progress_ALL_<date>_<time>_all<N>` file. **That is not every enrolled child.** `resetForNewParticipant()` seals the outgoing child only if it has a phase row or a session duration (`participantDidAnything`, the #21 phantom guard), so a child who stopped before finishing a letter is not archived and is not in `all<N>`. **Evidence (`9c1499a4`, #22, read bare 2026-10-05):** the per-child export that PR removed wrote `participantId` and `enrolledAt` for every outgoing child, by construction before the wipe confirm could show (`ParentDashboardExporter.jsonData`/`SnapshotWithMetrics`) — but never that child's arm or trained subset; that schema has no `audioCondition`/`trainedSubset` field. So #22 cost a zero-row child its id and enrolment time, not its arm, which no earlier mechanism ever captured for one. Protocol revision 4 (#34) closes both at once: such a child now survives as an `EnrolmentRecord` (`EnrolmentLog.swift`) in the export's trailing enrolment block — id, enrolment time, AND (new) arm, subset, protocol revision; no session data. Revision 8 (#47) adds to the record the comparison stamp, the voice id (from r9 the recorded set, `rec:kiki:<12 hex>`), the device/audio environment stamp and the build stamp (`EnrolmentRecord`, R-017/R-018/R-020/R-021). Do **not** reintroduce a per-child export or a relaunch prompt — both were removed in PR #22 (see `docs/ROADMAP.md`, "Proctor batch enrolment").
+Enrolling the next child is a **double-tap on the rail bar** → "Nächstes Kind" → confirm. No Settings, no force-quit, no per-child share sheet. The outgoing child is sealed to `ParticipantArchive/` by `resetForNewParticipant()`, and the arms re-derive **in place** (`reapplyParticipantIdentity()`), so the device is ready for the next child immediately — pinned by `NewParticipantResetTests.reappliesIdentityWithoutRelaunch`. **The export is taken ONCE after the last child**: `allParticipantExportSources` is `archived + [current]` — `current` only if that child did anything, by the same predicate that decides the seal (`participantDidAnything`; R-059, #47) — so `ParentDashboardExporter.combinedExportFileURL` writes every ARCHIVED child into one `primae_progress_ALL_<date>_<time>_all<N>` file. **That is not every enrolled child.** `resetForNewParticipant()` seals the outgoing child only if it has a phase row, a session duration or, from r40, activity in the letter-knowledge task (a tap, its end or its skip) (`participantDidAnything`, the #21 phantom guard), so a child who was only shown the task is not archived and is not in `all<N>`. **Evidence (`9c1499a4`, #22, read bare 2026-10-05):** the per-child export that PR removed wrote `participantId` and `enrolledAt` for every outgoing child, by construction before the wipe confirm could show (`ParentDashboardExporter.jsonData`/`SnapshotWithMetrics`) — but never that child's arm or trained subset; that schema has no `audioCondition`/`trainedSubset` field. So #22 cost a zero-row child its id and enrolment time, not its arm, which no earlier mechanism ever captured for one. Protocol revision 4 (#34) closes both at once: such a child now survives as an `EnrolmentRecord` (`EnrolmentLog.swift`) in the export's trailing enrolment block — id, enrolment time, AND (new) arm, subset, protocol revision; no session data. Revision 8 (#47) adds to the record the comparison stamp, the voice id (from r9 the recorded set, `rec:kiki:<12 hex>`), the device/audio environment stamp and the build stamp (`EnrolmentRecord`, R-017/R-018/R-020/R-021). Do **not** reintroduce a per-child export or a relaunch prompt — both were removed in PR #22 (see `docs/ROADMAP.md`, "Proctor batch enrolment").
 
 Note the rail is a **64pt vertical bar on the LEFT**, not a top bar: `mainShell` is an `HStack` whose leading child is the rail. An accessibility snapshot once reported its frame as `{{0,0},{820,64}}` — width and height **transposed** — and a "fix the stale rail comment" reading of that frame would have been wrong. Measured on the physical iPad (2732×2048 px screenshot, 2× scale): a vertical edge at x=128 px = 64 pt runs the height of the screen, while a horizontal edge at y=128 px is exactly 0 contrast at every sampled width.
 
@@ -79,7 +79,9 @@ Note the rail is a **64pt vertical bar on the LEFT**, not a top bar: `mainShell`
 - `TracingCanvasView.swift` — Canvas rendering (ghost lines, start dots, ink)
 - `MainAppView.swift` — root host with WorldSwitcherRail + worlds
 - `NextParticipantControl.swift` — the proctor's "next child" action: confirm dialog + a "new child ready" confirmation, shared by the Research Dashboard button and the rail's double-tap. The confirmation depends on the entry point (`NextParticipantControl(presentation:)`): on the rail (default `.toast`) it is a NON-blocking toast in the Schule world with accessibility identifier `newChildReadyToast`, no modal; on the Research Dashboard (`.alert`) it is a modal "Neues Kind bereit" alert (`readyTitle`/`readyMessage`/OK). Exactly one of the two fires. **Never unmount it to hide it** — the rail hides it by opacity/hit-testing, because unmounting also destroys the alert it presents.
-- `SchuleWorldView.swift` — World 1: guided three-phase tracing
+- `SchuleWorldView.swift` — World 1: guided three-phase tracing; shows `LetterKnowledgeTaskView` instead of the canvas while `letterKnowledgePending` (r40)
+- `LetterKnowledgeTask.swift` (`Core/`) — the r40 letter-knowledge task as plain values: per-child tile order, taps, the proctor's judgements, end/skip, export columns (`LetterKnowledgeRecord`, kept in the child's `DashboardSnapshot`)
+- `LetterKnowledgeTaskView.swift` (`Features/Tracing/`) — the task screen: five letter tiles for the child, small grey judgement marks and a long-press end mark for the proctor; no sound, no verdict
 - `WerkstattWorldView.swift`, `FortschritteWorldView.swift` (Worlds 2 and 3) — DELETED with the rest of the casual code (R-120, 2026-11-30); last present at `28748c51`, restorable from there (`docs/DECISIONS.md`, "R-120")
 - `StrokeTracker.swift` — checkpoint proximity detection
 - `AudioEngine.swift` — ⚠️ STABLE AND FRAGILE — changeable only under the careful-change procedure in "DO NOT" below (read `docs/LESSONS.md` first; `AudioEngineTests` on the iPad via `Primae-DeviceTests`). From r17 it hosts `LiveSonificationAudio` (session, route, interruptions, measurement tap); its only r17 change is the `attachLiveSonificationNode` graph wiring (David's L3 ruling, 2026-11-02); SDK27 (2026-11-24, ea8f47a3, DECISIONS.md "SDK27"). Since AUDIOPATH (2026-11-30, R-037/R-087/R-089/R-095) it is ONLY the live voice's host (`LiveSonificationHost`): the r16 player path (player node, time-pitch unit, `loadAudioFile`/`play`/`stop`) is deleted
@@ -320,13 +322,32 @@ either test target is `#if !STUDY_BUILD` any more. The calibrator produced
 the corpus; the bake pipeline (`scripts/generate_strokes_auto.py`) does not
 depend on it.
 
-**And 27 of the app's 100 source files have ZERO references from either
-test target** (re-measured 2026-09-20; NOT re-measured after R-120 deleted
-15 app source files on 2026-11-30 — `PrimaeNative`+`Primae` went from 163
-to 148 `.swift` files — so re-derive before quoting it). The 2026-09-17 sweep said 32;
-**`ce5a6dea` — "test: cover three zero-coverage files" — had already
-remediated three of those the same day the number was written down**, so
-do not re-derive 32. What still matters, by risk:
+**And 14 of the app's 140 source files declare no type that either test
+target names** (MEASURED 2026-12-23 at `7a1999a7`). Method: the names of the
+types each `.swift` file in `PrimaeNative` + `Primae` declares, looked up as
+whole words in `PrimaeNativeTests` + `PrimaeUITests`, `//` comments stripped:
+
+```bash
+python3 - <<'PY'
+import re,subprocess,pathlib
+ls=lambda *p:[x for x in subprocess.check_output(["git","ls-files","-z",*p],text=True).split("\0") if x.endswith(".swift")]
+rd=lambda f:re.sub(r"//.*","",pathlib.Path(f).read_text())
+D=re.compile(r"\b(?:class|struct|enum|actor|protocol|typealias)\s+([A-Z]\w*)")
+tok=set(re.findall(r"\w+"," ".join(map(rd,ls("PrimaeNativeTests","PrimaeUITests")))))
+app=ls("PrimaeNative","Primae");z=[f for f in app if not set(D.findall(rd(f)))&tok]
+print(len(z),"of",len(app));print(*z,sep="\n")
+PY
+```
+
+It is a name search, not coverage, and errs both ways. Five of the 14 declare
+no type at all (extension-only), and tests name members of four of those
+(`AudioEngine+Loudness`, `SonificationAtomics`, `ResearchExportPreparation`,
+`TracingViewModel+ScenePhase`; `git grep -w`). `SchuleWorldView`,
+`LetterKnowledgeTaskView` and `TurnDevicePromptView` are reached only by
+`PrimaeUITests`, through accessibility identifiers, and never in CI. A named
+type is not thereby tested. The earlier figures (32 on 2026-09-17, 27 of 100
+on 2026-09-20) had no recorded method, so do not read 27 → 14 as a trend.
+What still matters, by risk:
 **`SchuleWorldView` and `WorldSwitcherRail` no longer show a star total
 (COVGAP17, 2026-12-14).** The rail's and Schule's star displays and
 `FreeWriteFeedback(score:)` were casual-only and are deleted;
