@@ -130,6 +130,16 @@
 <li>A confirmation appears: <strong>"Neuen Teilnehmer beginnen?"</strong> Tap <strong>"Neues Kind starten."</strong> If the outgoing child cannot be sealed, an alert <strong>"Kein neues Kind begonnen"</strong> says so and nothing is wiped or enrolled.</li>
 <li>An alert reads <strong>"Neues Kind bereit"</strong> (arm re-derived, app ready). No relaunch is asked for or needed by enrolment itself. Enrolment loads the first trained letter <strong>parked</strong>, exactly as a fresh launch does: nothing plays and nothing animates until you start it. (Fixed 2026-10-22, audit R-007: enrolment used to start that letter's observe at once, playing its demonstration and arm sound before its own Vortest. The Vortests themselves are gone since r27, see Section 3.)</li>
 </ol>
+<h3>1b · Letter-knowledge task (protocol r40, before anything else)</h3>
+<p>Right after enrolment, before the first letter, the child sees the <strong>five study letters (I L F A M) as large tiles</strong> in an order shuffled for that child. The app plays no sound and shows no text for the child. <strong>Read the instruction aloud, word for word:</strong></p>
+<blockquote><p><strong>„Welche Buchstaben kennst du schon? Tippe sie an und sag, wie sie heißen."</strong></p></blockquote>
+<ul>
+<li>When the child taps a tile it lifts and gets a blue ring. That is all: no tick, no sound, no verdict.</li>
+<li>After each tap, your marks appear at the <strong>bottom right</strong> (small and grey, with the tapped letter next to them): ✓ said the right name, ✗ said a wrong name, – said no name. Mark every tapped tile. To change a mark, tap the tile again and choose a different mark.</li>
+<li>When every tapped tile has a mark, a grey ⏭ appears at the <strong>top right</strong>. <strong>Press and hold it</strong> (about one second) to finish. Tiles the child did not tap are recorded as not tapped.</li>
+<li>The training letter (parked, Section 4) cannot start until the task is finished. If the child cannot or will not do it, open the parent area → Research dashboard → <strong>"Buchstabenkenntnis" → "Aufgabe überspringen"</strong> and confirm. The skip is recorded.</li>
+<li>The task runs once per child. A relaunch partway through brings it back with the taps already made. A child who only saw the task (no tap, not finished, not skipped) is not a participant.</li>
+</ul>
 <hr>
 <h2>2 · Force the arm for this run</h2>
 <p>The new participant just got a <strong>random</strong> arm assignment (Phonem / Raumklang / Ohne Ton, picked from the fresh ID). Don't leave it to chance — force it explicitly so you know which run is which.</p>
@@ -190,10 +200,10 @@
 <li><strong>There is no "Weiter" button under study mode</strong> — it belongs to the celebration screen, which doesn't exist here. The next trained letter loads <strong>by itself</strong> once a letter's free-writing is recorded (<code>advanceAfterCompletedStudyLetter</code>, called from <code>SchuleWorldView</code> when <code>isPhaseSessionComplete</code> turns true); after the third letter the pause follows instead (Section 5). The <strong>right-arrow (chevron) nav button</strong> (<code>nextLetter()</code>) and the left-arrow (<code>previousLetter()</code>) still move between trained letters by hand. Then 4a–4d repeat. The demonstration in 4a plays again on every letter entry — that's intended (every trace is preceded by the same exposure), not a repeat-content bug.</li>
 </ul>
 <p>After the third trained letter's FreeWrite, training is done. That FreeWrite was <strong>practice</strong>, not the test (protocol r12, 2026-10-21; under r1-r11 it was taken as the trained letters' post-test). <strong>The three trained letters are tested from memory in the final test, which follows by itself (Section 5).</strong></p>
-<p><strong>End of training (protocol r27).</strong> When the LAST trained letter's FreeWrite is recorded in training (<code>PhaseTransitionCoordinator</code>, <code>} else if vm.currentProbe == nil, vm.isLastLetterOfSet, vm.isFinalPassOfLetter {</code>, which calls <code>vm.beginFinalTestPause()</code>):</p>
+<p><strong>End of training (protocol r27).</strong> When the LAST trained letter's FreeWrite is recorded in training (<code>PhaseTransitionCoordinator</code>, <code>} else if vm.currentProbe == nil, vm.isLastLetterOfSet, vm.isFinalPassOfLetter {</code>, which marks the set complete and calls <code>vm.beginLetterHold(then: .finalTestPause)</code>; the pause follows the hold):</p>
 <ul>
 <li><strong>Nothing is said and nothing chimes, in any arm.</strong> "Super gemacht!" no longer plays here (r27: it moved to the end of the final test); no chime in any arm since r13.</li>
-<li><strong>The pause starts at once</strong> (Section 5). The set is marked complete at this point, so a relaunch during the pause or the final test does not reopen training (a test cut short is not resumed).</li>
+<li><strong>The finished letter stays on screen first</strong> for the letter hold (protocol r40; Vergleichsmodus "Pause nach einem Buchstaben", 2.0 s by default, 2.0–5.0 s). It is silent and does not respond to touch. The same hold follows EVERY training letter before the next one loads. <strong>Then the pause starts</strong> (Section 5). The set is marked complete when the last letter finishes, before the hold, so a relaunch during the pause or the final test does not reopen training (a test cut short is not resumed).</li>
 </ul>
 <hr>
 <h2>5 · Pause and final test (protocol r27; runs by itself)</h2>
