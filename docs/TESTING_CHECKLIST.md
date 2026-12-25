@@ -11,6 +11,7 @@
 > badge, the Übersicht tab) are FALSE on the pilot artefact. For the
 > study device dry-run, use `docs/STUDY_DEVICE_DRYRUN.md` instead. Kept
 > here, unmaintained, for the casual app's post-thesis restoration.
+> Exceptions, written for the study build: 4.6 (protocol r40) and 7.3.
 
 A manual end-to-end checklist for verifying the iPad app works as
 expected after a fresh build.
@@ -162,6 +163,25 @@ line numbers — line numbers drift, names don't.
 - [ ] ~~**Celebration overlay** appears: brand-blue panel with 🎉 + "Geschafft!" + a star row showing N-of-4 filled stars + a paper-coloured **Weiter** sticker button.~~ **OBSOLETE:** the view was deleted with the casual code (R-120) and nothing enqueues the overlay (INTEG-COVGAP14-16).
 - [ ] **Tapping Weiter** loads the next recommended letter and lands you on its observe phase.
 
+### 4.6 · Protocol r40 (study build): letter-knowledge task, letter hold, letter-end fade
+
+Added 2026-12-23. Run it once per arm (Phonem, Raumklang, Ohne Ton); the task and the hold
+must look the same and be silent in all three. Procedure: `docs/STUDY_DEVICE_DRYRUN.md`, 1b.
+
+- [ ] **Task comes first**: after enrolment the five study letters (A F I L M) stand as large tiles, in an order fixed for that child (the same after a relaunch). No sound, no canvas, no chevrons.
+  - If broken: `TracingViewModel.letterKnowledgePending`, `LetterKnowledgeTask.tileOrder`.
+- [ ] **Tapping a tile** lifts it and gives it a blue outline, with no verdict. Grey marks (✓ / ✗ / –) appear bottom right for the tile tapped last; tapping a tile again lets you re-judge it.
+  - If broken: `LetterKnowledgeTaskView.swift`, `LetterKnowledgeRecord.tap` / `.judge`.
+- [ ] **End mark** (top right) is offered only while no tapped tile is unjudged. A short tap does nothing; a long press (0.8 s) ends the task and the first training letter appears, parked.
+- [ ] **Skip**: Forschungs-Daten → Buchstabenkenntnis → "Aufgabe überspringen" → "Überspringen" also releases the training.
+- [ ] **No exclusion**: training starts whatever the marks were, including all five correct (`docs/DECISIONS.md`, "NOEXCL").
+- [ ] **Letter hold**: after each training letter's free writing the finished letter stays on screen with the child's ink for 2 s (or the value set in 7.3, after closing and reopening the app), silent and without reacting to touch; then the next letter loads, or after the last one the bubble pause begins.
+  - If broken: `TracingViewModel.beginLetterHold(then:)`.
+- [ ] **Letter-end fade** (Phonem and Raumklang only): in free writing the sound fades out softly (100 ms) when the last stroke reaches its end, with no abrupt cut. Ohne Ton: silent throughout.
+  - If broken: `SoundEnvelope.letterEndFadeSeconds`.
+- [ ] **Export**: the child's CSV/TSV block ends with five `letterKnowledge` rows (tile order, taps, judgement, `skipped`); the JSON participant has a `letterKnowledge` object.
+  - If broken: `ParentDashboardExporter.letterKnowledgeRows`.
+
 ---
 
 ## 5 · Werkstatt world — freeform writing
@@ -232,7 +252,7 @@ Sprechgeschwindigkeit, Einführung, …) are hidden or deleted there and are no 
 - [ ] After the child's first letter both pickers are disabled and the lock note appears (`assignment-override-locked-note`).
 
 **Vergleichsmodus (Studienleitung)**
-- [ ] Pickers: **Vorzeigen**, **Wiederholungen je Buchstabe**, **Höhe steuert Tonhöhe**, **Tonumfang der Höhe**, **Ton-Trigger: Nähe zum Buchstaben**, **Ton-Trigger: Bewegung**; each default option labelled "(Vorgabe)" (`ComparisonControlDomains`).
+- [ ] Pickers: **Vorzeigen**, **Wiederholungen je Buchstabe**, **Höhe steuert Tonhöhe**, **Tonumfang der Höhe**, **Pause nach einem Buchstaben** (r40: 2,0–5,0 s in 0,5-s steps, default 2,0 s), **Ton-Trigger: Nähe zum Buchstaben**, **Ton-Trigger: Bewegung**; each default option labelled "(Vorgabe)" (`ComparisonControlDomains`).
 - [ ] Toggles: **Sprachausgabe im Studienmodus**, **Startpunkte anzeigen (Anschauen/Nachspuren)**, **Panning (Stereo-Ortung)**, **Tempo folgt dem Stift**, **Klang: Abstand vom Strich (dunkler, leiser)**, **Klang: Richtung am Strich (rückwärts stumm)**, **Stiftdruck steuert die Lautstärke (Apple Pencil)**, **Achsen-Vorführung (Raumklang, Glissando)**, **Klang: Stocken → Rauheit**, **Vorführung nur einmal je Kondition**, **Ton nur auf dem Buchstaben**.
 - [ ] Steppers: Abstand dB and Hz, Richtung threshold, Stiftdruck dB, Rauheit Tiefe and Rate, **Abstand zwischen Buchstaben**. Each sub-setting is disabled while its parent switch is off (Tonumfang while Höhe is "Aus").
 - [ ] **Vergleichsmodus zurücksetzen** puts every row back to its default; the footer text states that an off-default session is a comparison run.

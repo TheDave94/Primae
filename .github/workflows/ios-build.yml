@@ -42,8 +42,18 @@ on:
   # should not spend two macOS runners on it. If a `chore/` branch ever
   # carries a change that must be verified, add it then — on evidence, not
   # on speculation.
+  #
+  # `worktree-*` added 2026-12-25, the SAME gap a fourth time: a landing now
+  # goes from a worktree under .claude/worktrees/, whose branch is named
+  # `worktree-<name>` (`worktree-integ-c14-16`, `worktree-covgap17`,
+  # `worktree-cifix-sign`). MEASURED on GitHub 2026-12-25: since 12-10 no
+  # `worktree-*` branch had a run, and #192, #193 and #194 carried a stale
+  # rendered document that only the run on main found, after each merge.
+  # scripts/tests/test_ci_triggers.py pins this list. A
+  # push run REPORTS on the branch; it does not hold the merge, because the
+  # forge requires only `tier-gate`.
   push:
-    branches: ["main", "ux/**", "roadmap-*", "feat/**", "fix/**", "test/**"]
+    branches: ["main", "ux/**", "roadmap-*", "feat/**", "fix/**", "test/**", "worktree-*"]
   pull_request:
     branches: ["main", "ux/**", "roadmap-*", "feat/**", "fix/**", "test/**"]
   workflow_dispatch:

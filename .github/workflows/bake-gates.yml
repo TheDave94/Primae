@@ -38,6 +38,8 @@ name: "Bake gates (G1/G3/G4/G6)"
 # `test/...` now — see the long note in ios-build.yml for the three-time
 # history of this same gap). Without it a `test/...` push skipped this gate
 # exactly the way it skipped the build: silently, and with the board green.
+# `worktree-*` added 2026-12-25 for the same reason (ios-build.yml has the note).
+# scripts/tests/test_ci_triggers.py compares the lists of the two files.
 # `pull_request.branches` is NOT extended to match: it filters the PR BASE
 # branch, and every pull request here targets `main`.
 #
@@ -47,7 +49,7 @@ name: "Bake gates (G1/G3/G4/G6)"
 # reads as complete in the diff.
 on:
   push:
-    branches: ["main", "ux/**", "roadmap-*", "feat/**", "fix/**", "test/**"]
+    branches: ["main", "ux/**", "roadmap-*", "feat/**", "fix/**", "test/**", "worktree-*"]
     paths:
       - "PrimaeNative/Resources/Letters/Regular/**/strokes.json"
       - "PrimaeNative/Resources/Letters/Light/**/strokes.json"
@@ -63,6 +65,7 @@ on:
       - "scripts/verify_bake.sh"
       - "scripts/render_checklist.py"
       - "scripts/render_dryrun.py"
+      - "scripts/ipad_lock.sh"
       - ".gitignore"
       - "docs/TESTING_CHECKLIST.md"
       - "docs/testing_checklist.html"
@@ -91,6 +94,7 @@ on:
       - "scripts/verify_bake.sh"
       - "scripts/render_checklist.py"
       - "scripts/render_dryrun.py"
+      - "scripts/ipad_lock.sh"
       - ".gitignore"
       - "docs/TESTING_CHECKLIST.md"
       - "docs/testing_checklist.html"
@@ -222,7 +226,9 @@ jobs:
             scripts/tests/test_bake_cli_safety.py \
             scripts/tests/test_skeleton_audit.py \
             scripts/tests/test_scripts_hygiene.py \
-            scripts/tests/test_rendered_docs_in_sync.py
+            scripts/tests/test_rendered_docs_in_sync.py \
+            scripts/tests/test_ipad_lock.py \
+            scripts/tests/test_ci_triggers.py
 
       - name: Bake smoke - dry-bake every LETTERS spec (advisory)
         if: always()
