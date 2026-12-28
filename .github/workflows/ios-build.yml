@@ -1280,10 +1280,7 @@ jobs:
   # dropping US ones (8-node probe, 2026-10-15: ch2/it2/nl1/pt1/uk1 answered;
   # us3/br1/ir7/ca1 timed out).
   #
-  # The verdict is PULLED from inside the network instead now: the scheduled
-  # Forgejo workflow `.forgejo/workflows/ci-verdict-bridge.yml` reads these
-  # same check-runs by API and posts one commit status to the forge, running
-  # `scripts/forge_ci_verdict_bridge.sh`. No verdict this workflow produces
-  # changed; the delivery moved, and the job that could not deliver went with
-  # it. Git history keeps it: if the inbound path is ever opened, the push
-  # design can come back — it would just be redundant while the poller runs.
+  # The poller that then pulled the verdict to the forge is retired too, with
+  # no replacement (2026-12-28): no program was found that reads its status, and
+  # `main` requires `tier-gate` alone. The result of these runs reaches a pull request through
+  # its review comment now: CLAUDE.md, "CI status".
