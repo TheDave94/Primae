@@ -1155,6 +1155,10 @@ not be read as current.
    ```bash
    gh run list --repo TheDave94/Primae --limit 3
    ```
+   **For the reviewer of every PR** (rule of 2026-12-28): nothing carries GitHub's
+   result to the forge. The CTRL sitter reads it on the Mac for the exact head and
+   files it for you. Write it, with that head, into the review comment. If GitHub's
+   result for the head could not be read, the comment says "not seen".
 
 ## Study builds
 

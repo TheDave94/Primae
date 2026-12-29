@@ -75,6 +75,7 @@ on:
       - "scripts/generate_strokes_auto.py"
       - "design-system/fonts/**"
       - ".github/workflows/bake-gates.yml"
+      - ".github/workflows/ios-build.yml"
   pull_request:
     branches: ["main"]
     paths:
@@ -107,6 +108,7 @@ on:
       - "scripts/generate_strokes_auto.py"
       - "design-system/fonts/**"
       - ".github/workflows/bake-gates.yml"
+      - ".github/workflows/ios-build.yml"
   workflow_dispatch:
 
 permissions:
@@ -268,10 +270,9 @@ jobs:
 
   # THE PUSH BRIDGE WAS HERE, AND IT IS GONE — same measurement and the same
   # reason as ios-build.yml's removed `report_forge_status` job (see the note
-  # at the end of that file). The verdict is pulled from inside the network by
-  # `.forgejo/workflows/ci-verdict-bridge.yml` instead.
+  # at the end of that file, which also says how the result reaches a pull
+  # request now).
   #
-  # THE `push:` TRIGGER ABOVE STAYS, and it matters MORE now than it did
-  # before: it is what makes GitHub run these gates at all for a push that
-  # originated on the forge. The poller has no verdict to read if this workflow
-  # never runs on the mirrored commit.
+  # THE `push:` TRIGGER ABOVE STAYS: it is what makes GitHub run these gates at
+  # all for a push that originated on the forge. The reviewer has no result to
+  # name if this workflow never runs on the mirrored commit.
