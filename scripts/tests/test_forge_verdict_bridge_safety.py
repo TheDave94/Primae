@@ -106,7 +106,7 @@ body=''; code=200
 case "$url" in
 	*/statuses/*) body='{"ok":true}'; code=201 ;;
 	*/statuses) body='[]' ;;
-	*/check-runs*) body='{"total_count":1,"check_runs":[{"status":"completed","conclusion":"success"}]}' ;;
+	*/check-runs*) body='{"total_count":'"${STUB_CR_TOTAL:-1}"',"check_runs":[{"status":"completed","conclusion":"success"}]}' ;;
 	*/branches*) body='[{"name":"main","commit":{"id":"1111222233334444555566667777888899990000"}}]' ;;
 	*/repos/David/Primae) body='{"full_name":"David/Primae"}' ;;
 	*/repos/TheDave94/Primae) body='{"full_name":"TheDave94/Primae"}' ;;
@@ -378,6 +378,19 @@ class AuthHeaderTests(unittest.TestCase):
 		         if ln.startswith("HDRFILE ")]
 		self._assert_files_removed(files)
 		self.assertEqual(rc, 0, f"{out}\n{err}")
+
+
+@needs_macos
+class IncompletePageTests(unittest.TestCase):
+	"""One page of check-runs that does not hold them all gives no verdict."""
+
+	def test_short_page_posts_nothing(self):
+		h = StubHome()
+		self.addCleanup(h._tmp.cleanup)
+		rc, out, err = h.run(["/bin/sh", str(POLLER), "--go"], STUB_CR_TOTAL="101")
+		self.assertEqual(rc, 0, f"{out}\n{err}")
+		self.assertNotIn("POSTED", out + err)
+		self.assertIn("GitHub lists 101 check-runs", out + err)
 
 
 @needs_macos

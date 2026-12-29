@@ -41,9 +41,9 @@
 # drives BOTH of its verdicts. There is no second copy of the collapse policy
 # here to drift from the first.
 #
-# IT IS A REPORT, NEVER A GATE. main's branch protection carries
-# `enable_status_check: false`; enabling that setting is a separate, deliberate
-# act and this file does not touch it. Note also the trap named in the removed
+# IT IS A REPORT, NEVER A GATE. The status main's branch protection requires is
+# `tier-gate` (MEASURED 2026-12-23, #195), not this context; requiring this one
+# too is a separate, deliberate act and this file does not touch it. Note also the trap named in the removed
 # push reporter: a path-filtered workflow posts NO status on a push that misses
 # its paths, so a context that is required but sometimes absent reads as pending
 # forever. This one is unfiltered.
@@ -72,9 +72,9 @@
 #      it. If it is empty or lacks write scope, the fix is a named repo secret
 #      carrying write:repository, passed as FORGE_TOKEN below.
 #   2. UNVERIFIED — that this repo has a `GH_READ_TOKEN` secret, and that the
-#      token behind it can read check-runs. GitHub is private, so an anonymous
-#      read is not possible and there is no free token on THIS side: the token
-#      has to be minted on GitHub and stored here. A fine-grained PAT with
+#      token behind it can read check-runs. The GitHub repo is public (MEASURED
+#      2026-12-25), but the script asks for a token and there is no free one
+#      on THIS side: the token has to be minted on GitHub and stored here. A fine-grained PAT with
 #      `Checks: read` (+ `Metadata: read`) on TheDave94/Primae is enough; the
 #      push mirror's own credential would also do and adds no new surface.
 #   3. UNVERIFIED — that jq is present in the runner image
@@ -120,7 +120,7 @@ jobs:
           set -u
 
           if [ -z "${GH_TOKEN:-}" ]; then
-            echo "::warning title=verdict bridge is unwired::GH_READ_TOKEN is empty, so GitHub's check-runs cannot be read and no commit status was posted. GitHub is private, so this token must be minted there (a fine-grained PAT with 'Checks: read' on TheDave94/Primae is enough) and stored here as GH_READ_TOKEN."
+            echo "::warning title=verdict bridge is unwired::GH_READ_TOKEN is empty, so GitHub's check-runs cannot be read and no commit status was posted. The script needs a token, minted there (a fine-grained PAT with 'Checks: read' on TheDave94/Primae is enough) and stored here as GH_READ_TOKEN."
             exit 0
           fi
 

@@ -338,7 +338,7 @@ For **each of the three trained letters** (the ones named on the
     adapts to the child: 0.8 s at the start of each child, then twice the
     median of that child's last five lift-to-next-touch gaps, between
     0.5 s and 2.5 s. When the letter's last stroke ends the sound fades
-    out at once (50 ms) and stays off until the next touch.
+    out at once (100 ms) and stays off until the next touch.
   - **Ohne Ton:** silent throughout, by design.
 - **No haptics anywhere in this phase, in any arm.** Under study mode
   the haptic engine is a silent no-op (same substitution as 4b), so

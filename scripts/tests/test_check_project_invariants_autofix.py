@@ -40,9 +40,10 @@ EDIT_MARKER = "<!-- uncommitted developer edit, R-057 fixture -->\n"
 
 
 def git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
+    # A host's own git hooks may refuse a commit in this throwaway repo; off for these calls only.
     return subprocess.run(
         ["git", "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
-         "-c", "commit.gpgsign=false", "-C", str(cwd), *args],
+         "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-C", str(cwd), *args],
         capture_output=True, text=True, check=True)
 
 
