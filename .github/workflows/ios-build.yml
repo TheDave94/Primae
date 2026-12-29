@@ -52,9 +52,12 @@ on:
   #
   # `cc/**` added 2026-12-26, a fifth time: a landing from the seat VM is
   # pushed as `cc/<role>-<task>`. MEASURED 2026-12-26: three such branches
-  # are on GitHub at the forge's heads. NOT measured: a run for this pattern.
+  # are on GitHub at the forge's heads. The push of #197's branch started both
+  # workflows (2026-12-29, read on GitHub by the CTRL sitter).
   #
-  # scripts/tests/test_ci_triggers.py pins this list. A
+  # scripts/tests/test_ci_triggers.py checks the branch names once forgotten,
+  # and that bake-gates.yml has the same list. It does not pin every pattern:
+  # `ux/**` or `roadmap-*` dropped from both files would stay green. A
   # push run REPORTS on the branch; it does not hold the merge, because the
   # forge requires only `tier-gate`.
   push:

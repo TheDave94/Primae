@@ -75,6 +75,7 @@ on:
       - "scripts/generate_strokes_auto.py"
       - "design-system/fonts/**"
       - ".github/workflows/bake-gates.yml"
+      - ".github/workflows/ios-build.yml"
   pull_request:
     branches: ["main"]
     paths:
@@ -107,6 +108,7 @@ on:
       - "scripts/generate_strokes_auto.py"
       - "design-system/fonts/**"
       - ".github/workflows/bake-gates.yml"
+      - ".github/workflows/ios-build.yml"
   workflow_dispatch:
 
 permissions:
